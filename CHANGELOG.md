@@ -79,3 +79,10 @@ the `PositionStore` interface.
 - Removed the second exchange latency profile and all references
   to it. Binance is the only pre-defined exchange profile until
   the exchange decision is made.
+
+### Fixed
+
+- Realized P&L now accumulates across closes: a full close after a
+  partial close used to overwrite `RealizedPnL` with only the final
+  fraction's P&L, dropping what the partial close realised. The final
+  closed position now holds the trade's total realised P&L.

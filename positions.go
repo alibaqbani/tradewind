@@ -333,6 +333,8 @@ func (m *Positions) resolveExitFeeRate(ctx context.Context, p *Position, reason 
 }
 
 // ClosePosition marks a position as closed and calculates realized P&L.
+// Realized P&L accumulates across partial closes, so the final close
+// holds the trade's total realised P&L, not just the last fraction's.
 func (m *Positions) ClosePosition(ctx context.Context, userID, id string, price float64, reason string) (*Position, error) {
 	store := m.ensureStore()
 	p, err := store.Get(ctx, userID, id)
@@ -431,7 +433,11 @@ func (m *Positions) updateClosedPositionFields(ctx context.Context, p *Position,
 		p.GrossPnL = (p.EntryPrice - price) * qty
 	}
 
-	p.RealizedPnL = p.GrossPnL - p.TotalFees
+	// RealizedPnL accumulates across closes: a partial close already
+	// recorded its share in RealizedPnL, so this close adds only its
+	// own fraction's net P&L. GrossPnL and TotalFees describe this
+	// final fraction only; RealizedPnL is the trade total.
+	p.RealizedPnL += p.GrossPnL - p.TotalFees
 	p.UnrealizedPnL = 0
 }
 
