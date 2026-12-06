@@ -31,6 +31,9 @@ golangci-lint run ./...
 CI runs the same config. Keep `go.mod` and `go.sum` tidy
 (`go mod tidy` must produce no diff).
 
+There is deliberately no Makefile: the five commands above are the
+whole workflow, and they are the same commands CI runs.
+
 ## Code style
 
 - `gofmt` everywhere; no unnecessary comments (one-line why-comments only).

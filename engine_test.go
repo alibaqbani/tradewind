@@ -393,6 +393,30 @@ func TestPaperMatchingEngine_ApplyFunding(t *testing.T) {
 	assert.InDelta(t, 9990.0, updatedPos.Collateral, 1e-6)
 }
 
+func TestPaperMatchingEngine_ApplyFunding_InvalidMarkPrice(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	engine := tradewind.NewPaperMatchingEngine(ctx, nil)
+	defer func() {
+		_ = engine.Close()
+	}()
+
+	engine.SetPosition(&tradewind.MarginPosition{
+		ID:         "pos-fund",
+		UserID:     "user-1",
+		Symbol:     "BTCUSDT",
+		Side:       tradewind.PositionSideLong,
+		Quantity:   2.0,
+		EntryPrice: 50000.0,
+		Collateral: 10000.0,
+	})
+
+	now := time.Date(2025, 1, 1, 8, 0, 5, 0, time.UTC)
+	require.Error(t, engine.ApplyFunding("BTCUSDT", 0, 0.0001, now))
+	require.Error(t, engine.ApplyFunding("BTCUSDT", -1, 0.0001, now))
+}
+
 func TestPaperMatchingEngine_PrecisionRulesAndOrderValidation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

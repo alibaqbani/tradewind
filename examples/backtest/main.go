@@ -25,6 +25,9 @@ type smaCrossover struct {
 	slow int
 }
 
+// OnCandle implements backtest.Strategy: it returns ActionOpenLong when
+// the fast average crosses above the slow average, ActionClose when it
+// crosses back below, and ActionNone otherwise.
 func (s smaCrossover) OnCandle(_ context.Context, state backtest.State) (backtest.Action, error) {
 	closes := state.Candles
 	if len(closes) < s.slow+1 {

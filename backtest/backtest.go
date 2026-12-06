@@ -57,7 +57,7 @@ type Request struct {
 // Engine replays historical candles through a strategy against the
 // paper-trading engine. It holds only the history store; a Replay
 // builds fresh paper services (positions, risk, adapter) so replays
-// never share state.
+// never share state. The zero value is not usable; use NewEngine.
 type Engine struct {
 	store HistoryStore
 }
