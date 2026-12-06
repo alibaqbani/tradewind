@@ -36,8 +36,8 @@ the `PositionStore` interface.
 - CI: GitHub Actions workflow (gofmt, vet, tidy check, race tests,
   golangci-lint, govulncheck) and a golangci-lint v2 configuration.
 - Runnable quick-start program (`examples/quickstart`).
-- Example-first README: quick start, one runnable snippet per
-  subpackage, tutorials for a first paper-trading account, positions
+- Example-first README: quick start, one runnable snippet per area,
+  tutorials for a first paper-trading account, positions
   and risk, custom sizing, and bringing your own stores, plus
   supported Go versions, contributing and license sections.
 - Community files: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`
@@ -50,6 +50,14 @@ the `PositionStore` interface.
 
 ### Changed
 
+- Flat single package: the `types`, `engine`, `positions`, `risk` and
+  `execution` subpackages and the root facade are gone. The 215
+  exported names are now real declarations in the root package, one
+  import path. `CorrelationTracker` and `CachedSettingsStore` are now
+  unexported: the tracker was never wired into `Risk` and the store
+  had no callers, so neither is frozen as public API. The
+  `LogError`/`LogWarn`/`LogInfo`/`LogActivity` helpers are now
+  reachable from the root package.
 - One fee table everywhere: maker 0.02%, taker 0.05% (engine,
   enforcer and default settings). The source platform had two
   different taker rates (0.05% engine vs 0.06% enforcer); v1
