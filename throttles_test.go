@@ -3,11 +3,10 @@ package papertrade
 import (
 	"context"
 	"fmt"
-	"testing"
-	"time"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"testing"
+	"time"
 )
 
 func TestThrottler_SmartDrawdownDefense(t *testing.T) {

@@ -1,9 +1,8 @@
 package papertrade
 
 import (
-	"testing"
-
 	"github.com/stretchr/testify/assert"
+	"testing"
 )
 
 type mockAdapter struct {

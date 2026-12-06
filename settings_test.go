@@ -3,9 +3,8 @@ package papertrade
 import (
 	"encoding/json"
 	"errors"
-	"testing"
-
 	"github.com/stretchr/testify/assert"
+	"testing"
 )
 
 func TestSettings_Validate(t *testing.T) {
