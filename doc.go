@@ -29,6 +29,10 @@
 // replays historical candles through a host strategy against the same
 // engine; see its package documentation.
 //
+// The feed subpackage (github.com/alibaqbani/tradewind/feed) streams
+// live Trade and Depth events from the public Binance WebSocket
+// streams; see its package documentation.
+//
 // State is in memory by default. A restart loses the live order book and
 // open orders; positions survive only if the caller persists them through
 // the PositionStore interface.
