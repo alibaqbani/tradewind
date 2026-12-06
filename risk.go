@@ -72,14 +72,30 @@ func (m *Risk) ensureStore() PositionStore {
 	return m.positionStore
 }
 
+// RiskOption configures a Risk manager.
+type RiskOption func(*Risk)
+
+// WithSizer supplies the Sizer the risk manager uses for position
+// sizing. When no Sizer is supplied, or a nil one, the risk manager
+// uses DefaultSizer.
+func WithSizer(sizer Sizer) RiskOption {
+	return func(r *Risk) {
+		if sizer != nil {
+			r.sizer = sizer
+		}
+	}
+}
+
 // NewRisk creates a new Risk manager with the given stores and publisher.
-func NewRisk(store PositionStore, settingsStore SettingsStore, publisher EventPublisher) *Risk {
+// Options configure it; WithSizer supplies a custom Sizer, and without
+// one the risk manager uses DefaultSizer.
+func NewRisk(store PositionStore, settingsStore SettingsStore, publisher EventPublisher, opts ...RiskOption) *Risk {
 	if store == nil || isNilStore(store) {
 		store = NewMemPositionStore()
 	}
 	shadowEngine := NewShadowRecoveryEngine()
 
-	return &Risk{
+	r := &Risk{
 		positionStore:  store,
 		settingsStore:  newCachedSettingsStore(settingsStore),
 		publisher:      publisher,
@@ -90,6 +106,13 @@ func NewRisk(store PositionStore, settingsStore SettingsStore, publisher EventPu
 		shadowEngine:   shadowEngine,
 		userStates:     make(map[string]*userRiskState),
 	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(r)
+		}
+	}
+
+	return r
 }
 
 // GetRequiredConfidence returns the escalated confidence threshold based on behavioral loss streaks.

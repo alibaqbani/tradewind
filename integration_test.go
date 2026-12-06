@@ -177,15 +177,15 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 	require.InDelta(t, (51000-fillPrice)*0.005, storedPos.RealizedPnL, 1e-9)
 
 	// Full close of the rest at 52000, about $9.50 for the remaining
-	// 0.005 BTC. Note: ClosePosition overwrites RealizedPnL with the
-	// remaining fraction's P&L only; the $4.50 realised by the partial
-	// close is not carried into the final close.
+	// 0.005 BTC. RealizedPnL accumulates across closes, so the final
+	// record holds the trade total: about $14.00 ($4.50 from the
+	// partial close plus $9.50 from this close).
 	closed, err := positions.ClosePosition(ctx, userID, pos.ID, 52000, "take-profit")
 	require.NoError(t, err)
 	require.Equal(t, tradewind.PositionStatusClosed, closed.Status)
 	require.InDelta(t, 52000.0, closed.CurrentPrice, 1e-12)
 	require.InDelta(t, (52000-fillPrice)*0.005, closed.GrossPnL, 1e-9)
-	require.InDelta(t, (52000-fillPrice)*0.005, closed.RealizedPnL, 1e-9)
+	require.InDelta(t, (51000-fillPrice)*0.005+(52000-fillPrice)*0.005, closed.RealizedPnL, 1e-9)
 	require.InDelta(t, 0.0, closed.UnrealizedPnL, 1e-12)
 
 	open, err = positions.ListOpen(ctx, userID)

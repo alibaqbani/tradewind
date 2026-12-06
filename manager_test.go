@@ -1173,6 +1173,55 @@ func TestPositions_ClosePartialPosition(t *testing.T) {
 	})
 }
 
+func TestPositions_ClosePosition_AccumulatesRealizedPnL(t *testing.T) {
+	ctx := context.Background()
+
+	// A partial close followed by a full close: the final closed
+	// position's RealizedPnL is the sum of both closes, not just the
+	// final fraction's P&L.
+	store := NewMemPositionStore()
+	positions := NewPositions(store, nil, nil)
+	userID := testUserID
+
+	pos := &Position{
+		ID:         "pos-accumulate-1",
+		UserID:     userID,
+		Symbol:     "BTCUSDT",
+		Side:       PositionSideLong,
+		Status:     PositionStatusOpen,
+		Quantity:   2.0,
+		Size:       2.0,
+		Notional:   100000.0,
+		Margin:     10000.0,
+		EntryPrice: 50000.0,
+		FeeRate:    0.001,
+		EntryFee:   100.0,
+	}
+	_ = store.Save(ctx, userID, pos)
+
+	// Partial close of 1.0 BTC at 52000. Paper-only exit slippage
+	// (0.001 default, no settings store) resolves the price to
+	// 52000 * (1 - 0.001) = 51948.
+	// Fraction = 0.5; partial entry fee = 50.0; partial exit fee =
+	// 51948 * 1.0 * 0.001 = 51.948; partial gross = 1948.0;
+	// partial realised = 1948.0 - (50 + 51.948) = 1846.052.
+	remaining, err := positions.ClosePartialPosition(ctx, userID, pos.ID, 52000.0, 1.0, "TP1")
+	assert.NoError(t, err)
+	assert.Equal(t, PositionStatusOpen, remaining.Status)
+	assert.InDelta(t, 1846.052, remaining.RealizedPnL, 1e-6)
+
+	// Full close of the remaining 1.0 BTC at 52000: the final
+	// fraction's realised P&L is again 1846.052, so the closed
+	// position must hold the total, 3692.104.
+	closed, err := positions.ClosePosition(ctx, userID, pos.ID, 52000.0, "TP2")
+	assert.NoError(t, err)
+	assert.Equal(t, PositionStatusClosed, closed.Status)
+	// GrossPnL describes the final fraction only.
+	assert.InDelta(t, 1948.0, closed.GrossPnL, 1e-6)
+	assert.InDelta(t, 3692.104, closed.RealizedPnL, 1e-6)
+	assert.InDelta(t, 0.0, closed.UnrealizedPnL, 1e-12)
+}
+
 func TestPositions_ListPositionsClosedSince(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()

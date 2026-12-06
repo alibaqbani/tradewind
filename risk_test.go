@@ -330,6 +330,57 @@ func TestRisk_CalculateSize(t *testing.T) {
 	})
 }
 
+// fixedSizeSizer is a test Sizer that returns one fixed size for every
+// setup. It proves the risk manager calls the supplied Sizer instead
+// of DefaultSizer.
+type fixedSizeSizer struct{ size float64 }
+
+func (s fixedSizeSizer) CalculateSize(_ context.Context, _ *Setup, _ float64) (float64, error) {
+	return s.size, nil
+}
+
+func TestRisk_WithSizer(t *testing.T) {
+	ctx := context.Background()
+
+	// The full setup from the README sizing example, which DefaultSizer
+	// sizes at 2500.00 for $10,000 of equity.
+	setup := &Setup{
+		UserID:     "user-1",
+		Symbol:     "BTCUSDT",
+		Exchange:   "binance",
+		Direction:  DirectionLong,
+		EntryZone:  [2]float64{50000, 50100},
+		StopLoss:   49000,
+		Confidence: 0.8,
+		Context: SetupContext{
+			Price:         50000,
+			Sigma:         0.02,
+			RealizedVol:   0.02,
+			BaselineSigma: 0.02,
+		},
+	}
+
+	// A custom Sizer supplied through WithSizer is the one the risk
+	// manager calls: the fixed 777.0 comes back unchanged, not the
+	// 2500.00 DefaultSizer would return for this setup.
+	risk := NewRisk(nil, nil, nil, WithSizer(fixedSizeSizer{size: 777.0}))
+	size, err := risk.CalculateSize(ctx, setup, 0.8)
+	require.NoError(t, err)
+	assert.Equal(t, 777.0, size)
+
+	// WithSizer(nil) keeps the default: the same setup sizes through
+	// DefaultSizer, exactly as a Risk built without options.
+	plain := NewRisk(nil, nil, nil, WithSizer(nil))
+	size, err = plain.CalculateSize(ctx, setup, 0.8)
+	require.NoError(t, err)
+	assert.Equal(t, 2500.0, size)
+
+	withoutOptions := NewRisk(nil, nil, nil)
+	size, err = withoutOptions.CalculateSize(ctx, setup, 0.8)
+	require.NoError(t, err)
+	assert.Equal(t, 2500.0, size)
+}
+
 func TestRisk_CheckKillSwitch(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()

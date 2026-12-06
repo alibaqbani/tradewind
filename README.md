@@ -29,6 +29,7 @@ only. **No real money moves, ever.**
   - [4. Bringing your own stores](#4-bringing-your-own-stores)
 - [Usage](#usage)
 - [Backtesting](#backtesting)
+- [Market data feed](#market-data-feed)
 - [Layout](#layout)
 - [Rules that shape v1](#rules-that-shape-v1)
 - [Documentation](#documentation)
@@ -46,8 +47,8 @@ only. **No real money moves, ever.**
 - **Risk** — circuit breaker, kill switch, loss-streak throttling,
   correlation caps, shadow-recovery mode, and volatility-scaled sizing
   through the `Sizer` interface. `DefaultSizer` ships with the library.
-  Implement `Sizer` with your own formula and call it directly; the
-  risk manager uses `DefaultSizer`.
+  Implement `Sizer` with your own formula and plug it into the risk
+  manager with `WithSizer`, or call it directly.
 - **Settings** — per-user risk limits, fees, slippage, and protection
   parameters, validated against `Limits`.
 - **Simulated adapter** — the `ExecutionAdapter` implementation that
@@ -59,6 +60,10 @@ only. **No real money moves, ever.**
   max drawdown, Sharpe ratio, and an equity curve in the result. The
   library ships no real strategy; the example is a trivial
   moving-average demo.
+- **Market-data feed** — live Trade and Depth events from the public
+  Binance WebSocket streams with the `feed` subpackage: connect,
+  subscribe, automatic reconnect with backoff and resubscribe. Public
+  streams only, no API keys, no auth, no order placement, no backfill.
 - **One fee table** — maker 0.02%, taker 0.05% everywhere (engine,
   enforcer, default settings).
 - **Funds check** — `PlaceOrder` rejects an order with
@@ -71,7 +76,8 @@ only. **No real money moves, ever.**
   `MemSettingsStore` are provided. Bring your own store by implementing
   `PositionStore`, `OrderStore`, or `SettingsStore`.
 - **Minimal dependencies** — standard library plus `github.com/google/uuid`
-  at runtime. (`github.com/stretchr/testify` is test-only.)
+  and `github.com/gorilla/websocket` at runtime (`golang.org/x/net`
+  comes in through gorilla's proxy support). (`github.com/stretchr/testify` is test-only.)
 
 ## What it is not
 
@@ -299,12 +305,14 @@ the reason when it is not.
 ### 3. Custom sizing with the Sizer interface
 
 `Sizer` has one method: `CalculateSize(ctx, setup, accountEquity)`.
-Implement it with your own formula and call it directly. The risk
-manager uses `DefaultSizer`; a custom sizer does not plug into it.
+Implement it with your own formula and call it directly, or plug it
+into the risk manager with `WithSizer`. Without one, the risk manager
+uses `DefaultSizer`.
 
-This program sizes the same setup twice: once with a fixed-fraction
-sizer (2% of equity on every trade) and once with `DefaultSizer`
-(volatility-scaled sizing).
+This program sizes the same setup three times: once with a
+fixed-fraction sizer (2% of equity on every trade), once with
+`DefaultSizer` (volatility-scaled sizing), and once through the risk
+manager with the fixed-fraction sizer plugged in.
 
 ```go
 package main
@@ -357,6 +365,12 @@ func main() {
 	def := tradewind.NewDefaultSizer(nil)
 	size, err = def.CalculateSize(ctx, setup, 10000)
 	fmt.Printf("default sizer: %.2f %v\n", size, err)
+
+	// Plug the custom sizer into the risk manager: it sizes through
+	// the fixed-fraction sizer instead of DefaultSizer.
+	risk := tradewind.NewRisk(nil, nil, nil, tradewind.WithSizer(mine))
+	size, err = risk.CalculateSize(ctx, setup, 0.8)
+	fmt.Printf("risk manager with custom sizer: %.2f %v\n", size, err)
 }
 ```
 
@@ -365,6 +379,7 @@ Output:
 ```
 fixed fraction: 200.00 <nil>
 default sizer: 2500.00 <nil>
+risk manager with custom sizer: 200.00 <nil>
 ```
 
 The fixed-fraction sizer shows the interface; it does not recommend
@@ -671,6 +686,43 @@ before the strategy sees the candle, so the strategy never acts on a
 position that already stopped out, and the strategy never sees future
 candles.
 
+## Market data feed
+
+Stream live trades and top-of-book depth from the public Binance
+WebSocket streams with the `feed` subpackage. One connection carries
+every subscription; the client reconnects with backoff and
+resubscribes automatically when the server drops the connection
+(Binance closes a connection after 24 hours). A runnable demo is in
+[`examples/feed`](examples/feed) (`go run ./examples/feed`); it needs
+network and is run by hand, so CI does not run it.
+
+```go
+client := feed.NewClient(feed.Config{})
+if err := client.Connect(ctx); err != nil {
+	// handle error
+}
+defer func() { _ = client.Close() }()
+
+_ = client.SubscribeTrade(ctx, "BTCUSDT")
+_ = client.SubscribeDepth(ctx, "BTCUSDT", 20)
+
+for ev := range client.Events() {
+	switch ev.Kind {
+	case feed.KindTrade:
+		// ev.Trade.Price, ev.Trade.Quantity, ev.Trade.Side
+	case feed.KindDepth:
+		// ev.Depth.BestBidAsk(), ev.Depth.Spread()
+	}
+}
+```
+
+Trades arrive as `tradewind.Trade` (price, quantity, side, time) and
+depth as `tradewind.Depth` (top 5, 10 or 20 levels; 0 means 20). The
+feed is market data only: it never places an order, holds no API keys,
+and reads no account data. If the host reads slowly and the events
+channel fills, the newest event is dropped and counted (see
+`Dropped`); a slow host never blocks the read loop.
+
 ## Layout
 
 One flat package, files named by concern:
@@ -695,6 +747,9 @@ One flat package, files named by concern:
 - Backtesting: `backtest/` — replay engine, `Strategy` and
   `HistoryStore` interfaces, results and metrics;
   `examples/backtest/` — the moving-average demo.
+- Market-data feed: `feed/` — Binance public WebSocket client:
+  connect, reconnect, subscribe, event delivery;
+  `examples/feed/` — the live stream demo (needs network, run by hand).
 
 The logging helpers `LogError`, `LogWarn`, `LogInfo` and `LogActivity`
 share the one logger installed with `SetLogger`.

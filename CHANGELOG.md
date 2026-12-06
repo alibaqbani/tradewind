@@ -30,11 +30,22 @@ the `PositionStore` interface.
   profit factor, max drawdown, Sharpe ratio, trades and an equity
   curve in the result. Runnable moving-average demo in
   `examples/backtest`. The library ships no real strategy.
+- Market-data feed client (`feed` subpackage): live Trade and Depth
+  events from the public Binance WebSocket streams (trade and
+  partial-book depth), automatic reconnect with backoff and
+  resubscribe, no API keys, no auth. New runtime dependency:
+  `github.com/gorilla/websocket` v1.5.4-0.20240701034025-d67f41855da4
+  (a pinned pre-release commit: it fixes the weak-PRNG WebSocket mask
+  key, GO-2026-6278, and no v1.5.4 release exists yet), plus
+  `golang.org/x/net` v0.60.0, which gorilla needs for proxy support.
 - Positions: open/close/partial close, stop-loss and take-profit,
   breakeven stops, trailing stops, PnL and drawdown tracking.
 - Risk: circuit breaker, kill switch, loss-streak throttling,
   correlation caps, shadow-recovery mode, volatility-scaled sizing via
   the `Sizer` interface (`DefaultSizer` ships with the library).
+- `WithSizer` option on `NewRisk`: a custom `Sizer` can now be plugged
+  into the risk manager. Without one, the risk manager uses
+  `DefaultSizer`.
 - Settings: per-user risk limits, fees, slippage and protection
   parameters, validated against `Limits`.
 - Simulated adapter: the `ExecutionAdapter` implementation that wires
@@ -79,3 +90,10 @@ the `PositionStore` interface.
 - Removed the second exchange latency profile and all references
   to it. Binance is the only pre-defined exchange profile until
   the exchange decision is made.
+
+### Fixed
+
+- Realized P&L now accumulates across closes: a full close after a
+  partial close used to overwrite `RealizedPnL` with only the final
+  fraction's P&L, dropping what the partial close realised. The final
+  closed position now holds the trade's total realised P&L.
