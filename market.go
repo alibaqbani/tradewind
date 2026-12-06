@@ -1,0 +1,60 @@
+package papertrade
+
+import "time"
+
+// Level is one price level of an order book.
+type Level struct {
+	Price    float64
+	Quantity float64
+}
+
+// Trade is one executed trade observed on a market feed.
+type Trade struct {
+	Exchange  string
+	Symbol    string
+	Price     float64
+	Quantity  float64
+	Side      Side
+	Timestamp time.Time
+}
+
+// Depth is a snapshot of an order book at one moment.
+type Depth struct {
+	Exchange  string
+	Symbol    string
+	Bids      []Level
+	Asks      []Level
+	Timestamp time.Time
+}
+
+// BestBidAsk returns the best bid and best ask price from the snapshot.
+// Either may be 0 when that side of the book is empty.
+func (d *Depth) BestBidAsk() (float64, float64) {
+	var bid, ask float64
+	if len(d.Bids) > 0 {
+		bid = d.Bids[0].Price
+	}
+	if len(d.Asks) > 0 {
+		ask = d.Asks[0].Price
+	}
+	return bid, ask
+}
+
+// Spread returns ask minus bid. It is 0 when either side is empty.
+func (d *Depth) Spread() float64 {
+	bid, ask := d.BestBidAsk()
+	if bid == 0 || ask == 0 {
+		return 0
+	}
+	return ask - bid
+}
+
+// MidPrice returns the midpoint of best bid and best ask. It is 0 when
+// either side is empty.
+func (d *Depth) MidPrice() float64 {
+	bid, ask := d.BestBidAsk()
+	if bid == 0 || ask == 0 {
+		return 0
+	}
+	return (bid + ask) / 2
+}

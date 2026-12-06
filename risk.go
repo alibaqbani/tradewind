@@ -1,0 +1,863 @@
+package papertrade
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"sync"
+	"time"
+)
+
+var (
+	ErrInvalidConviction = errors.New("invalid conviction: must be between 0 and 1")
+	ErrConvictionTooLow  = errors.New("conviction too low")
+	ErrNilSetup          = errors.New("setup is nil")
+	// ErrUserIDEmpty is returned when a user ID is required but not provided.
+	ErrUserIDEmpty = errors.New("user ID cannot be empty")
+	ErrSymbolEmpty = errors.New("symbol cannot be empty")
+)
+
+// Risk handles risk-related checks for trading operations.
+type Risk struct {
+	mu            sync.RWMutex
+	positionStore PositionStore
+	settingsStore *CachedSettingsStore
+	publisher     EventPublisher
+	sizer         Sizer
+
+	// Technical Kill Switch (Global)
+	killSwitch *KillSwitch
+
+	// Circuit Breaker (Multi-tenant aware)
+	circuitBreaker *CircuitBreaker
+
+	// Behavioral Throttles (TASK-307)
+	throttler *Throttler
+
+	// Shadow Recovery Engine
+	shadowEngine *ShadowRecoveryEngine
+
+	// Cache for per-user breaker status
+	userStates map[string]*userRiskState
+}
+
+type userRiskState struct {
+	lastBreakerCheck  time.Time
+	lastBreakerResult bool
+	lastBreakerReason string
+	halted            bool
+	reason            string
+
+	// Behavioral State
+	sizeMultiplier    float64
+	behavioralHalt    bool
+	behavioralUntil   time.Time
+	behavioralReason  string
+	lastThrottleCheck time.Time
+}
+
+func (m *Risk) ensureStore() PositionStore {
+	if m == nil {
+		return NewMemPositionStore()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.positionStore == nil || isNilStore(m.positionStore) {
+		m.positionStore = NewMemPositionStore()
+	}
+
+	return m.positionStore
+}
+
+// NewRisk creates a new Risk manager with the given stores and publisher.
+func NewRisk(store PositionStore, settingsStore SettingsStore, publisher EventPublisher) *Risk {
+	if store == nil || isNilStore(store) {
+		store = NewMemPositionStore()
+	}
+	shadowEngine := NewShadowRecoveryEngine()
+
+	return &Risk{
+		positionStore:  store,
+		settingsStore:  NewCachedSettingsStore(settingsStore),
+		publisher:      publisher,
+		sizer:          NewDefaultSizer(settingsStore),
+		killSwitch:     NewKillSwitch(publisher),
+		circuitBreaker: NewCircuitBreaker(store, publisher),
+		throttler:      NewThrottler(store, shadowEngine),
+		shadowEngine:   shadowEngine,
+		userStates:     make(map[string]*userRiskState),
+	}
+}
+
+// GetRequiredConfidence returns the escalated confidence threshold based on behavioral loss streaks.
+func (m *Risk) GetRequiredConfidence(ctx context.Context, userID string, s *Settings) (float64, error) {
+	if m == nil || m.throttler == nil {
+		if s != nil && s.ConfidenceThreshold > 0 {
+			return s.ConfidenceThreshold, nil
+		}
+
+		return 0.70, nil
+	}
+
+	return m.throttler.GetRequiredConfidence(ctx, userID, s)
+}
+
+// ShadowRecoveryEngine returns the shadow recovery engine instance.
+func (m *Risk) ShadowRecoveryEngine() *ShadowRecoveryEngine {
+	if m == nil {
+		return nil
+	}
+
+	return m.shadowEngine
+}
+
+// KillSwitch returns the technical kill switch instance.
+func (m *Risk) KillSwitch() *KillSwitch {
+	if m == nil {
+		return nil
+	}
+
+	return m.killSwitch
+}
+
+// Halt manually halts the system via the kill switch.
+func (m *Risk) Halt(ctx context.Context, reason, haltType string) {
+	if m == nil || m.killSwitch == nil {
+		return
+	}
+	m.killSwitch.Halt(ctx, reason, haltType)
+}
+
+// Resume manually resumes trading via the kill switch.
+func (m *Risk) Resume(ctx context.Context) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.userStates = make(map[string]*userRiskState)
+	m.mu.Unlock()
+
+	if m.killSwitch != nil {
+		m.killSwitch.Resume(ctx)
+	}
+}
+
+// ResetUserState clears the cached risk and breaker state for a specific user.
+func (m *Risk) ResetUserState(userID string) {
+	if m == nil || userID == "" {
+		return
+	}
+	m.mu.Lock()
+	delete(m.userStates, userID)
+	m.mu.Unlock()
+}
+
+// IsHalted returns the current halt status and reason.
+func (m *Risk) IsHalted() (halted bool, reason string) {
+	if m == nil || m.killSwitch == nil {
+		return false, ""
+	}
+
+	return m.killSwitch.IsHalted()
+}
+
+// GetSizeMultiplier returns the current behavioral size multiplier for a user.
+func (m *Risk) GetSizeMultiplier(userID string) float64 {
+	if m == nil {
+		return 1.0
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	state, ok := m.userStates[userID]
+	if !ok || state.sizeMultiplier <= 0 {
+		return 1.0
+	}
+
+	return state.sizeMultiplier
+}
+
+// GetOpenPositions returns all open positions for a given exchange and symbol.
+func (m *Risk) GetOpenPositions(ctx context.Context, exchange, symbol string) ([]*Position, error) {
+	if m == nil {
+		return nil, nil
+	}
+	store := m.ensureStore()
+	// Multi-Tenancy: Passing empty userID to list across all users
+	positions, err := store.ListOpenBySymbol(ctx, "", symbol)
+	if err != nil {
+		logError(ctx, "❌ Failed to check for open positions by symbol", "symbol", symbol, "error", err)
+
+		return nil, fmt.Errorf("list open positions by symbol %s: %w", symbol, err)
+	}
+
+	var results []*Position
+	for _, p := range positions {
+		if p.Exchange == exchange {
+			results = append(results, p)
+		}
+	}
+
+	return results, nil
+}
+
+// HasPosition returns true if there is an open position for the given exchange and symbol.
+func (m *Risk) HasPosition(ctx context.Context, exchange, symbol string) (bool, error) {
+	positions, err := m.GetOpenPositions(ctx, exchange, symbol)
+	if err != nil {
+		return false, err
+	}
+
+	return len(positions) > 0, nil
+}
+
+// Sync initializes the manager state for a user by calculating current daily P&L.
+func (m *Risk) Sync(ctx context.Context, userID string) error {
+	_, _, err := m.CheckKillSwitch(ctx, userID)
+
+	return err
+}
+
+// ClosePosition implements the processor.PositionProvider interface by publishing
+// a closure request to the execution service.
+func (m *Risk) ClosePosition(ctx context.Context, userID, id string, price float64, reason string) error {
+	if m == nil {
+		return nil
+	}
+	req := &PositionCloseRequest{
+		UserID:    userID,
+		PosID:     id,
+		Price:     price,
+		Reason:    reason,
+		Timestamp: time.Now().UTC(),
+	}
+
+	// We need the symbol for routing. If it's empty, the executor will attempt to resolve it.
+	// But ideally we should fetch it from the store if possible.
+	store := m.ensureStore()
+	p, err := store.Get(ctx, userID, id)
+	if err == nil && p != nil {
+		req.Symbol = p.Symbol
+	}
+
+	if m.publisher == nil {
+		return nil
+	}
+
+	return m.publisher.PublishPositionCloseRequest(ctx, req)
+}
+
+// HandleSettingsUpdate updates the internal settings cache for a user.
+func (m *Risk) HandleSettingsUpdate(ctx context.Context, set *Settings) {
+	if set == nil {
+		return
+	}
+	logInfo(ctx, "🛡️ Risk Manager: Updating cached settings", "userID", set.UserID)
+	m.settingsStore.Update(set)
+}
+
+// CheckKillSwitch checks if any kill switch trigger (technical or drawdown) has been reached for a user.
+func (m *Risk) CheckKillSwitch(ctx context.Context, userID string) (halted bool, reason string, err error) {
+	if halted, reason := m.killSwitch.IsHalted(); halted {
+		if m.killSwitch.GetHaltType() == "TECHNICAL" {
+			return true, reason, nil
+		}
+	}
+
+	state := m.getOrCreateUserState(userID)
+
+	userSettings, err := m.getSettings(ctx, userID)
+	if err != nil {
+		logError(ctx, "❌ Failed to fetch user settings", "user", userID, "error", err)
+	}
+
+	if userSettings == nil {
+		userSettings = NewDefaultSettings(userID)
+	}
+
+	if tripped, breakerReason, err := m.performBreakerCheck(ctx, userID, state, userSettings); tripped || err != nil {
+		return tripped, breakerReason, err
+	}
+
+	return m.performThrottleCheck(ctx, userID, state, userSettings)
+}
+
+func (m *Risk) getOrCreateUserState(userID string) *userRiskState {
+	m.mu.RLock()
+	state, ok := m.userStates[userID]
+	m.mu.RUnlock()
+
+	if !ok {
+		m.mu.Lock()
+		state, ok = m.userStates[userID]
+
+		if !ok {
+			state = &userRiskState{
+				sizeMultiplier: 1.0,
+			}
+			m.userStates[userID] = state
+		}
+		m.mu.Unlock()
+	}
+
+	return state
+}
+
+func (m *Risk) performBreakerCheck(ctx context.Context, userID string, state *userRiskState, s *Settings) (tripped bool, reason string, err error) {
+	m.mu.RLock()
+	lastCheck := state.lastBreakerCheck
+	lastResult := state.lastBreakerResult
+	lastReason := state.lastBreakerReason
+	m.mu.RUnlock()
+
+	if time.Since(lastCheck) < 1*time.Second {
+		return lastResult, lastReason, nil
+	}
+
+	tripped, reason, _, err = m.circuitBreaker.Check(ctx, userID, s.MaxExposure, s.DailyLossLimitPct/100.0, s.ConsecutiveLossLimit)
+	if err != nil {
+		return false, "", fmt.Errorf("circuit breaker check: %w", err)
+	}
+
+	m.mu.Lock()
+	state.lastBreakerCheck = time.Now().UTC()
+	state.lastBreakerResult = tripped
+	state.lastBreakerReason = reason
+	state.halted = tripped
+	state.reason = reason
+	m.mu.Unlock()
+
+	if tripped {
+		logActivity(ctx, "RISK", "WARN", fmt.Sprintf("Circuit breaker trip evaluated: %s", reason), "", nil)
+	}
+
+	return tripped, reason, nil
+}
+
+func (m *Risk) performThrottleCheck(ctx context.Context, userID string, state *userRiskState, s *Settings) (halted bool, reason string, err error) {
+	m.mu.RLock()
+	lastCheck := state.lastThrottleCheck
+	m.mu.RUnlock()
+
+	if time.Since(lastCheck) > 5*time.Second {
+		multiplier, behHalted, until, behReason, err := m.throttler.CalculateThrottles(ctx, userID, s)
+		if err != nil {
+			logError(ctx, "❌ Failed to calculate behavioral throttles", "user", userID, "error", err)
+		} else {
+			m.mu.Lock()
+			state.sizeMultiplier = multiplier
+			state.behavioralHalt = behHalted
+			state.behavioralUntil = until
+			state.behavioralReason = behReason
+			state.lastThrottleCheck = time.Now().UTC()
+			m.mu.Unlock()
+		}
+	}
+
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	if state.behavioralHalt && time.Now().UTC().Before(state.behavioralUntil) {
+		return true, state.behavioralReason, nil
+	}
+
+	return false, "", nil
+}
+
+// CanTrade checks if a new trade can be placed based on risk limits for a specific user.
+// The price argument (if > 0) is used to convert base asset quantity/size to quote notional if size is given in base units,
+// or directly as requested trade notional if size is already in quote currency.
+func (m *Risk) CanTrade(ctx context.Context, userID string, size, price float64) (allowed bool, reason string, err error) {
+	if m == nil {
+		return true, "", nil
+	}
+
+	// 0. Check Kill Switch
+	halted, reason, err := m.CheckKillSwitch(ctx, userID)
+	if err != nil {
+		return false, "", err
+	}
+	if halted {
+		return false, reason, nil
+	}
+
+	// Fetch settings outside the lock
+	userSettings, err := m.getSettings(ctx, userID)
+	if err != nil {
+		logError(ctx, "❌ Failed to fetch user settings for trade check", "user", userID, "error", err)
+	}
+
+	if userSettings == nil {
+		userSettings = NewDefaultSettings(userID)
+	}
+
+	// 1. Enforce maximum number of open positions for this user
+	store := m.ensureStore()
+	positions, err := store.ListOpen(ctx, userID)
+	if err != nil {
+		return false, "", fmt.Errorf("failed to check open positions: %w", err)
+	}
+
+	if len(positions) >= userSettings.MaxOpenPositions {
+		return false, fmt.Sprintf("Maximum number of open positions (%d) reached", userSettings.MaxOpenPositions), nil
+	}
+
+	// Requested trade size in quote currency notional
+	tradeNotional := size
+
+	// 2. Enforce maximum single position size (in quote notional)
+	maxPositionSizePercent := userSettings.RiskLimitPct / 100.0
+	maxAllowedSize := userSettings.MaxExposure * maxPositionSizePercent
+	if tradeNotional > maxAllowedSize {
+		return false, fmt.Sprintf("Position size %.2f exceeds maximum allowed (%.2f, %.0f%% of portfolio)",
+			tradeNotional, maxAllowedSize, maxPositionSizePercent*100), nil
+	}
+
+	// 3. Enforce maximum total open exposure against total open notionals
+	currentOpenNotional := calculateTotalOpenNotional(positions)
+
+	if currentOpenNotional+tradeNotional > userSettings.MaxExposure {
+		return false, fmt.Sprintf("Total exposure %.2f (open: %.2f + new: %.2f) exceeds maximum exposure limit (%.2f)",
+			currentOpenNotional+tradeNotional, currentOpenNotional, tradeNotional, userSettings.MaxExposure), nil
+	}
+
+	return true, "", nil
+}
+
+// CanTradeSetup validates a trade setup against symbol position limits, exposure heat budgets, and portfolio cluster caps.
+func (m *Risk) CanTradeSetup(ctx context.Context, setup *Setup, size float64) (allowed bool, reason string, err error) {
+	if reason, err := m.validateSetupInput(setup); err != nil || reason != "" {
+		return false, reason, err
+	}
+
+	halted, reason, err := m.CheckKillSwitch(ctx, setup.UserID)
+	if err != nil || halted {
+		logActivity(ctx, "RISK", "WARN", fmt.Sprintf("Candidate setup for %s blocked by kill switch: %s", setup.Symbol, reason), setup.Symbol, nil)
+
+		return false, reason, err
+	}
+
+	userSettings, err := m.getSettings(ctx, setup.UserID)
+	if err != nil {
+		logError(ctx, "❌ Failed to fetch user settings for trade setup check", "user", setup.UserID, "error", err)
+	}
+	if userSettings == nil {
+		userSettings = NewDefaultSettings(setup.UserID)
+	}
+
+	allowed, reason, err = m.validateSetupRiskLimits(ctx, setup, size, userSettings)
+	if !allowed {
+		logActivity(ctx, "RISK", "WARN", fmt.Sprintf("Risk limits rejected candidate for %s: %s", setup.Symbol, reason), setup.Symbol, nil)
+	} else {
+		logActivity(ctx, "RISK", "INFO", fmt.Sprintf("Risk limits cleared candidate setup for %s", setup.Symbol), setup.Symbol, nil)
+	}
+
+	return allowed, reason, err
+}
+
+func (m *Risk) validateSetupRiskLimits(ctx context.Context, setup *Setup, size float64, userSettings *Settings) (allowed bool, reason string, err error) {
+	store := m.ensureStore()
+	positions, err := store.ListOpen(ctx, setup.UserID)
+	if err != nil {
+		return false, "", fmt.Errorf("failed to check open positions: %w", err)
+	}
+
+	if len(positions) >= userSettings.MaxOpenPositions {
+		return false, fmt.Sprintf("Maximum number of open positions (%d) reached", userSettings.MaxOpenPositions), nil
+	}
+
+	if userSettings.SmartDrawdownDefenseEnabled && userSettings.PerSymbolQuarantineEnabled {
+		if quarantined, qReason, qErr := m.throttler.IsSymbolQuarantined(ctx, setup.UserID, setup.Symbol, userSettings); qErr == nil && quarantined {
+			return false, qReason, nil
+		}
+	}
+
+	if ok, reason := checkSetupRiskRewardAndGuard(setup, userSettings); !ok {
+		return false, reason, nil
+	}
+
+	symbolPositions := filterSymbolPositions(positions, setup.Symbol)
+
+	if ok, reason := checkSymbolPositionLimits(setup, symbolPositions, userSettings); !ok {
+		return false, reason, nil
+	}
+
+	ok, reason := checkExposureAndClusterLimits(setup, size, positions, symbolPositions, userSettings)
+
+	return ok, reason, nil
+}
+
+func checkSetupRiskRewardAndGuard(setup *Setup, userSettings *Settings) (allowed bool, reason string) {
+	if setup.RiskReward > 0 && userSettings.MinRiskRewardRatio > 0 {
+		if setup.RiskReward < userSettings.MinRiskRewardRatio {
+			return false, fmt.Sprintf("setup risk/reward ratio %.2f is below minimum requirement %.2f", setup.RiskReward, userSettings.MinRiskRewardRatio)
+		}
+	}
+
+	if userSettings.OFIGuardEnabled {
+		if setup.Direction == DirectionLong && setup.Context.OFI < -1.5 {
+			return false, fmt.Sprintf("OFI guard active: negative order flow imbalance %.2f opposes long direction", setup.Context.OFI)
+		}
+		if setup.Direction == DirectionShort && setup.Context.OFI > 1.5 {
+			return false, fmt.Sprintf("OFI guard active: positive order flow imbalance %.2f opposes short direction", setup.Context.OFI)
+		}
+	}
+
+	return true, ""
+}
+
+func (m *Risk) validateSetupInput(setup *Setup) (string, error) {
+	if setup == nil {
+		return "setup is nil", ErrNilSetup
+	}
+	if setup.UserID == "" {
+		return "user ID cannot be empty", ErrUserIDEmpty
+	}
+	if setup.Symbol == "" {
+		return "symbol cannot be empty", ErrSymbolEmpty
+	}
+
+	return "", nil
+}
+
+func filterSymbolPositions(positions []*Position, symbol string) []*Position {
+	var symbolPositions []*Position
+	for _, p := range positions {
+		if p.Symbol == symbol {
+			symbolPositions = append(symbolPositions, p)
+		}
+	}
+
+	return symbolPositions
+}
+
+func isOpposingDirection(posSide, setupDir string) bool {
+	return (posSide == DirectionLong && setupDir == DirectionShort) ||
+		(posSide == DirectionShort && setupDir == DirectionLong)
+}
+
+func checkOpposingPositions(setup *Setup, symbolPositions []*Position) (allowed bool, reason string) {
+	for _, p := range symbolPositions {
+		if string(p.Side) != "" && setup.Direction != "" {
+			if isOpposingDirection(string(p.Side), setup.Direction) {
+				return false, fmt.Sprintf("opposing position (%s) already exists for %s in One-Way mode", p.Side, setup.Symbol)
+			}
+		}
+	}
+
+	return true, ""
+}
+
+func checkPyramidingLimits(setup *Setup, symbolPositions []*Position, userSettings *Settings) (allowed bool, reason string) {
+	minR := userSettings.PyramidingMinRMultiple
+	if minR <= 0 {
+		minR = 1.0
+	}
+	riskCapital := userSettings.MaxExposure * (userSettings.RiskLimitPct / 100.0)
+	if riskCapital <= 0 {
+		riskCapital = 100.0
+	}
+
+	for _, p := range symbolPositions {
+		if p.UnrealizedPnL <= 0 {
+			return false, fmt.Sprintf("scale-in rejected: existing position %s is not de-risked (PnL: %.2f)", p.ID, p.UnrealizedPnL)
+		}
+		currentR := p.UnrealizedPnL / riskCapital
+		if currentR < minR {
+			return false, fmt.Sprintf("scale-in rejected: existing position %s R-multiple %.2fR is below required minimum %.2fR", p.ID, currentR, minR)
+		}
+	}
+
+	entryPrice := setup.EntryZone[0]
+	for _, p := range symbolPositions {
+		if p.EntryPrice > 0 && math.Abs(entryPrice-p.EntryPrice)/p.EntryPrice < 0.005 {
+			return false, fmt.Sprintf("scale-in rejected: entry price %.2f too close to existing entry %.2f", entryPrice, p.EntryPrice)
+		}
+	}
+
+	return true, ""
+}
+
+func checkSymbolPositionLimits(
+	setup *Setup,
+	symbolPositions []*Position,
+	userSettings *Settings,
+) (allowed bool, reason string) {
+	if allowed, reason := checkOpposingPositions(setup, symbolPositions); !allowed {
+		return false, reason
+	}
+
+	maxPerSym := userSettings.MaxPositionsPerSymbol
+	if maxPerSym <= 0 {
+		maxPerSym = 1
+	}
+
+	if len(symbolPositions) < maxPerSym {
+		return true, ""
+	}
+
+	if !userSettings.PyramidingAllowed {
+		return false, fmt.Sprintf("maximum open positions for symbol %s (%d) reached", setup.Symbol, maxPerSym)
+	}
+
+	return checkPyramidingLimits(setup, symbolPositions, userSettings)
+}
+
+func checkDirectionalClusterLimit(
+	setup *Setup,
+	positions []*Position,
+	userSettings *Settings,
+) (allowed bool, reason string) {
+	if len(positions) < 3 {
+		return true, ""
+	}
+
+	maxClusterPct := userSettings.MaxDirectionalClusterPct
+	if maxClusterPct <= 0 {
+		maxClusterPct = 70.0
+	}
+
+	sameDirCount := 0
+	for _, p := range positions {
+		if string(p.Side) == setup.Direction {
+			sameDirCount++
+		}
+	}
+
+	ratio := float64(sameDirCount+1) / float64(len(positions)+1)
+	if ratio > (maxClusterPct / 100.0) {
+		return false, fmt.Sprintf("portfolio directional cluster cap reached (%.0f%% in %s)", ratio*100.0, setup.Direction)
+	}
+
+	return true, ""
+}
+
+func checkExposureAndClusterLimits(
+	setup *Setup,
+	size float64,
+	positions, symbolPositions []*Position,
+	userSettings *Settings,
+) (allowed bool, reason string) {
+	maxSymbolPct := userSettings.MaxSymbolExposurePct
+	if maxSymbolPct <= 0 {
+		maxSymbolPct = 25.0
+	}
+	maxAllowedSymbolNotional := userSettings.MaxExposure * (maxSymbolPct / 100.0)
+	currentSymbolNotional := calculateTotalOpenNotional(symbolPositions)
+	if currentSymbolNotional+size > maxAllowedSymbolNotional {
+		return false, fmt.Sprintf("symbol exposure %.2f (current: %.2f + new: %.2f) exceeds symbol heat limit %.2f",
+			currentSymbolNotional+size, currentSymbolNotional, size, maxAllowedSymbolNotional)
+	}
+
+	currentTotalNotional := calculateTotalOpenNotional(positions)
+	if currentTotalNotional+size > userSettings.MaxExposure {
+		return false, fmt.Sprintf("total exposure %.2f exceeds maximum exposure limit %.2f", currentTotalNotional+size, userSettings.MaxExposure)
+	}
+
+	return checkDirectionalClusterLimit(setup, positions, userSettings)
+}
+
+func calculateTotalOpenNotional(positions []*Position) float64 {
+	var total float64
+	for _, p := range positions {
+		pNotional := p.Notional
+		if pNotional == 0 {
+			switch {
+			case p.Quantity > 0 && p.CurrentPrice > 0:
+				pNotional = p.Quantity * p.CurrentPrice
+			case p.Quantity > 0 && p.EntryPrice > 0:
+				pNotional = p.Quantity * p.EntryPrice
+			default:
+				pNotional = p.Size
+			}
+		}
+		total += pNotional
+	}
+
+	return total
+}
+
+func (m *Risk) getSettings(ctx context.Context, userID string) (*Settings, error) {
+	if userID == "" || m.settingsStore == nil {
+		return nil, nil
+	}
+	s, err := m.settingsStore.GetSettings(ctx, userID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, nil
+		}
+
+		return nil, err
+	}
+
+	return s, nil
+}
+
+func applyFixedFractionalRisk(targetSize float64, setup *Setup, userSettings *Settings) float64 {
+	entryPrice := 0.0
+	if len(setup.EntryZone) > 0 {
+		entryPrice = setup.EntryZone[0]
+	}
+	stopLossPrice := setup.StopLoss
+
+	if entryPrice <= 0 || stopLossPrice <= 0 {
+		return targetSize
+	}
+
+	stopDistancePct := math.Abs(entryPrice-stopLossPrice) / entryPrice
+	if stopDistancePct < 0.002 { // minimum 0.2% distance
+		return targetSize
+	}
+
+	riskCapital := userSettings.MaxExposure * (userSettings.RiskLimitPct / 100.0)
+	riskSizedNotional := riskCapital / stopDistancePct
+	if targetSize > riskSizedNotional {
+		return riskSizedNotional
+	}
+
+	return targetSize
+}
+
+func applyExposureBoundaries(targetSize float64, userSettings *Settings) float64 {
+	maxSymPct := userSettings.MaxSymbolExposurePct
+	if maxSymPct <= 0 {
+		maxSymPct = 25.0
+	}
+	maxAllowedSymbol := userSettings.MaxExposure * (maxSymPct / 100.0)
+	if targetSize > maxAllowedSymbol {
+		targetSize = maxAllowedSymbol
+	}
+	if targetSize > userSettings.MaxExposure {
+		targetSize = userSettings.MaxExposure
+	}
+
+	return targetSize
+}
+
+// CalculatePositionSize is an alias for CalculateSize.
+func (m *Risk) CalculatePositionSize(ctx context.Context, setup *Setup, conviction float64) (float64, error) {
+	return m.CalculateSize(ctx, setup, conviction)
+}
+
+func resolveSetupSigma(setup *Setup) float64 {
+	if setup == nil {
+		return 0.01
+	}
+
+	switch {
+	case setup.Context.Sigma > 0:
+		return setup.Context.Sigma
+	case setup.Context.RealizedVol > 0:
+		return setup.Context.RealizedVol
+	case setup.Context.BaselineSigma > 0:
+		return setup.Context.BaselineSigma
+	default:
+		return 0.01
+	}
+}
+
+func extractSetupAlphaComposite(setup *Setup, conviction float64) float64 {
+	alphaComposite := math.Abs(conviction)
+	if setup != nil && setup.Context.Analytics != nil {
+		if val, ok := setup.Context.Analytics["alpha_composite"].(float64); ok {
+			alphaComposite = math.Abs(val)
+		} else if val, ok := setup.Context.Analytics["alpha_total"].(float64); ok {
+			alphaComposite = math.Abs(val)
+		}
+	}
+
+	return math.Max(0.0, math.Min(1.0, alphaComposite))
+}
+
+// calculateVolatilityScaledSize sizes a setup from realised volatility:
+// it targets a fixed fractional risk per trade, scales the size down
+// when volatility is high relative to its baseline, and caps total
+// exposure. The conviction used is the setup's own Confidence (the
+// Sizer interface carries no separate conviction argument); when the
+// setup carries an alpha composite in its analytics, that overrides
+// the confidence value.
+func calculateVolatilityScaledSize(ctx context.Context, setup *Setup, accountEquity float64, userSettings *Settings) (float64, error) {
+	if setup == nil {
+		return 0, ErrNilSetup
+	}
+	if accountEquity <= 0 {
+		accountEquity = 10000.0
+	}
+	if userSettings == nil {
+		userSettings = NewDefaultSettings("")
+	}
+
+	alphaComposite := extractSetupAlphaComposite(setup, setup.Confidence)
+
+	lambdaRisk := userSettings.SizingRiskMultiplier
+	if lambdaRisk <= 0 {
+		lambdaRisk = 0.50
+	}
+
+	sigma := resolveSetupSigma(setup)
+	sigmaSq := sigma * sigma
+	if sigmaSq < 1e-6 {
+		sigmaSq = 1e-6
+	}
+
+	sMax := 0.25
+	if userSettings.MaxSymbolExposurePct > 0 {
+		sMax = userSettings.MaxSymbolExposurePct / 100.0
+	}
+
+	rawFraction := alphaComposite / (lambdaRisk * sigmaSq)
+	clampedFraction := math.Max(0.0, math.Min(sMax, rawFraction))
+
+	targetSize := accountEquity * clampedFraction
+	targetSize = applyFixedFractionalRisk(targetSize, setup, userSettings)
+
+	return applyExposureBoundaries(targetSize, userSettings), nil
+}
+
+// CalculateSize determines the recommended position size based on continuous volatility-scaled position sizing.
+// The conviction argument is validated (it must be between 0 and 1.1)
+// and the sizing itself reads the setup's Confidence via the sizer.
+func (m *Risk) CalculateSize(ctx context.Context, setup *Setup, conviction float64) (float64, error) {
+	if setup == nil {
+		return 0, ErrNilSetup
+	}
+	if conviction < 0 || conviction > 1.1 {
+		return 0, ErrInvalidConviction
+	}
+
+	userSettings, err := m.getSettings(ctx, setup.UserID)
+	if err != nil {
+		logError(ctx, "❌ Failed to fetch user settings for size calculation", "user", setup.UserID, "error", err)
+	}
+
+	if userSettings == nil {
+		userSettings = NewDefaultSettings(setup.UserID)
+	}
+
+	accountEquity := userSettings.MaxExposure
+	if accountEquity <= 0 {
+		accountEquity = 10000.0
+	}
+
+	// The origin applied the behavioral size multiplier inside the
+	// volatility-scaled calculation. That calculation is now a
+	// package-level function with no access to per-user state, so the
+	// multiplier is folded into the equity passed to the sizer: sizing
+	// is linear in equity, so this reproduces the origin's result
+	// exactly for the default sizer (multiplier applied before the
+	// fixed-fractional cap and exposure boundaries).
+	accountEquity *= m.GetSizeMultiplier(setup.UserID)
+
+	sizer := m.sizer
+	if sizer == nil {
+		sizer = NewDefaultSizer(m.settingsStore)
+	}
+
+	targetSize, err := sizer.CalculateSize(ctx, setup, accountEquity)
+	if err != nil {
+		return 0, err
+	}
+
+	return math.Round(targetSize*100) / 100, nil
+}
