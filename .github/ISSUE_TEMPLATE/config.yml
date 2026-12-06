@@ -1,0 +1,12 @@
+# Issue tracker configuration.
+# Discussions is off for now, so there is no questions link here yet;
+# it will be added when Discussions is enabled (see the pre-launch
+# checklist). Security reports must never be public issues.
+blank_issues_enabled: false
+contact_links:
+  - name: Security reports
+    url: https://github.com/alibaqbani/papertrade/blob/main/SECURITY.md
+    about: Report a vulnerability privately — do not open a public issue.
+  - name: Contributing guide
+    url: https://github.com/alibaqbani/papertrade/blob/main/CONTRIBUTING.md
+    about: How to run the checks, style rules, and the pull request process.
