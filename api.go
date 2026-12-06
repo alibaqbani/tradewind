@@ -568,9 +568,6 @@ var ProcessFunding = engine.ProcessFunding
 // Pre-defined exchange profiles.
 var ProfileBinance = engine.ProfileBinance
 
-// Pre-defined exchange profiles.
-var ProfileCoinEx = engine.ProfileCoinEx
-
 // Publisher defines the interface for position-related event broadcasting.
 type Publisher = positions.Publisher
 

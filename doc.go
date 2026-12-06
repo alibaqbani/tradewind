@@ -5,7 +5,7 @@
 // simulates order matching against a local order book, applies latency,
 // market impact, fees and margin rules, and tracks positions in memory.
 // There is no live order code in this library: no exchange API keys, no
-// order execution against Binance, CoinEx or any other venue, and no
+// order execution against Binance or any other venue, and no
 // strategy or signal code. Strategies and signals stay in the host
 // application; this library is order-based only.
 //

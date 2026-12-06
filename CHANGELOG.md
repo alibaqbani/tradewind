@@ -18,6 +18,12 @@ All notable changes to this project are documented here, following
 - Quick-start program now prints open positions and unrealised P&L,
   and the README quick start mirrors it exactly.
 
+### Removed
+
+- Removed the second exchange latency profile and all references
+  to it. Binance is the only pre-defined exchange profile until
+  the exchange decision is made.
+
 ## [0.1.0] - Unreleased
 
 The first tagged release will be `v0.1.0`. Until then the API is

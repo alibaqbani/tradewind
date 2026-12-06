@@ -37,21 +37,17 @@ var (
 		Mean:   25 * time.Millisecond,
 		StdDev: 5 * time.Millisecond,
 	}
-
-	ProfileCoinEx = ExchangeProfile{
-		Name:   "CoinEx",
-		Mean:   80 * time.Millisecond,
-		StdDev: 20 * time.Millisecond,
-	}
 )
 
 // GetLatencyProfile returns the exchange profile for the specified exchange.
+// Binance is currently the only pre-defined profile; any other name falls
+// back to it. This default is temporary until the exchange decision is made.
 func GetLatencyProfile(exchange string) ExchangeProfile {
 	switch strings.ToLower(exchange) {
 	case "binance":
 		return ProfileBinance
 	default:
-		return ProfileCoinEx
+		return ProfileBinance
 	}
 }
 

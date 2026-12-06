@@ -16,7 +16,9 @@ func TestLatencySampling(t *testing.T) {
 	t.Run("Binance profile sampling", func(t *testing.T) {
 		rng := rand.New(rand.NewSource(42))
 		lb := NewLatencyBuffer(context.Background(), &LatencyConfig{
-			Profile: ProfileCoinEx, // initialized with CoinEx
+			// Initialized with a slow custom profile so the test proves
+			// the dynamic lookup overrides it.
+			Profile: ExchangeProfile{Name: "Custom", Mean: 200 * time.Millisecond, StdDev: 10 * time.Millisecond},
 			Rand:    rng,
 		})
 		defer func() { _ = lb.Close() }()
@@ -28,10 +30,10 @@ func TestLatencySampling(t *testing.T) {
 		}
 	})
 
-	t.Run("CoinEx profile sampling", func(t *testing.T) {
+	t.Run("Default profile sampling", func(t *testing.T) {
 		rng := rand.New(rand.NewSource(100))
 		lb := NewLatencyBuffer(context.Background(), &LatencyConfig{
-			Profile: ProfileCoinEx,
+			Profile: ProfileBinance,
 			Rand:    rng,
 		})
 		defer func() { _ = lb.Close() }()

@@ -319,7 +319,7 @@ one logger installed with `SetLogger`.
 
 ## What is NOT in this repo
 
-Live order code (Binance/CoinEx production adapters), exchange API keys
+Live order code (Binance production adapter), exchange API keys
 or secrets, strategies, signals, analysts, backtesters, arbitrage
 detection, NATS, Postgres, Supabase auth, or any order-execution
 endpoint. If you find any of those here, that is a bug — please report it.
