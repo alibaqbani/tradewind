@@ -1,9 +1,8 @@
 package papertrade
 
 import (
-	"testing"
-
 	"github.com/stretchr/testify/assert"
+	"testing"
 )
 
 func TestPosition_UpdatePnL(t *testing.T) {

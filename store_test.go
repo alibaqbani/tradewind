@@ -3,10 +3,9 @@ package papertrade
 import (
 	"context"
 	"fmt"
+	"github.com/stretchr/testify/assert"
 	"sync"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
 )
 
 func TestMemStore_CRUD(t *testing.T) {

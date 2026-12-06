@@ -2,10 +2,9 @@ package papertrade
 
 import (
 	"context"
-	"testing"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"testing"
 )
 
 // MockExecutionGateway is a mock implementation of ExecutionAdapter and

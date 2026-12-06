@@ -1,12 +1,11 @@
 package papertrade
 
 import (
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestQueueTracker_RegisterAndGetOrder(t *testing.T) {

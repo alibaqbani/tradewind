@@ -1,6 +1,11 @@
 # papertrade
 
-Paper (simulated) trading for Go. One package, no exchange connections.
+Paper (simulated) trading for Go. Five focused packages under one import
+path, no exchange connections. The root package re-exports the full v1 API,
+so `papertrade.NewSimulatedAdapter` and friends keep working unchanged;
+import a subpackage directly (`papertrade/types`, `papertrade/engine`,
+`papertrade/positions`, `papertrade/risk`, `papertrade/execution`) when you
+want only that part.
 
 **Paper only.** This library never places a real order on any exchange. It
 simulates order matching against a local order book, applies latency,
@@ -69,6 +74,31 @@ func main() {
 Feed market data with `ApplyDepth` on the engine (via the adapter's
 `Execute` path or directly on a `PaperMatchingEngine`), and close
 positions through `Positions.ClosePosition` / `ClosePartialPosition`.
+
+## Layout
+
+```
+papertrade            root package: the full v1 API, re-exported
+├── types             shared types, interfaces, in-memory stores,
+│                     settings, limits, market data types, errors,
+│                     Logger
+├── engine            paper matching engine: order book, queue tracking,
+│                     latency, market impact, margin, precision
+├── positions         position management: open/close/partial close,
+│                     stop-loss and take-profit, PnL tracking
+├── risk              circuit breaker, kill switch, throttling,
+│                     correlation caps, shadow recovery, DefaultSizer
+└── execution         simulated adapter and risk enforcer
+```
+
+The dependency direction is one-way: `types` is the leaf every other
+package builds on; `engine` and `positions` build on `types`; `risk`
+builds on `types` and `positions`; `execution` builds on all four. There
+are no import cycles. Two helpers are intentionally duplicated rather
+than shared across packages: `isNilStore` (in `positions` and `risk`,
+unexported in both) and the logging helpers, which live in `types` as
+`LogError`/`LogWarn`/`LogInfo`/`LogActivity` so all subpackages share the
+one logger installed with `SetLogger`.
 
 ## What is in v1
 
