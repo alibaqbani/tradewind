@@ -63,7 +63,7 @@ const (
 	TimeInForcePostOnly TimeInForce = "POST_ONLY"
 )
 
-// Order is a single paper order.
+// Order is a single paper-trading order.
 type Order struct {
 	ID            string
 	ClientOrderID string
@@ -145,7 +145,7 @@ var (
 
 	// ErrInsufficientFunds is returned by PlaceOrder when the order's
 	// notional, added to the notional already committed to open positions
-	// and open orders, would exceed the user's initial paper funds. It is
+	// and open orders, would exceed the user's initial paper-trading funds. It is
 	// a check only: no ledger is kept and no funds are reserved.
 	ErrInsufficientFunds = errors.New("insufficient paper funds: order notional exceeds available funds")
 )

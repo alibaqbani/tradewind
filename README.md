@@ -4,45 +4,74 @@
 [![License](https://img.shields.io/github/license/alibaqbani/tradewind)](./LICENSE)
 [![CI](https://github.com/alibaqbani/tradewind/actions/workflows/ci.yml/badge.svg)](https://github.com/alibaqbani/tradewind/actions/workflows/ci.yml)
 
-Paper-trading library for Go — simulate orders, positions and risk
-against a local order book without risking real money.
+tradewind is a paper-trading library for Go. It simulates orders,
+positions, and risk against a local order book. You use it when your
+application needs simulated trading: a paper-trading app, a demo, or a
+test harness for trading logic.
 
-**Paper only.** This library never places a real order on any exchange.
-It simulates order matching against a local order book, applies latency,
-market impact, fees and margin rules, and tracks positions in memory.
-There is no live order code here: no exchange API keys, no order
-execution against any venue, and no strategy or signal code. Strategies
-and signals stay in the host application; this library is order-based
+**Paper only.** tradewind never places a real order on any exchange.
+It matches orders against a local order book, applies latency, market
+impact, fees, and margin rules, and tracks positions in memory. It
+holds no exchange API keys and no strategy or signal code. Strategies
+and signals stay in your application; this library is order-based
 only. **No real money moves, ever.**
+
+## Contents
+
+- [Features](#features)
+- [What it is not](#what-it-is-not)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Tutorials](#tutorials)
+  - [1. First paper-trading account](#1-first-paper-trading-account)
+  - [2. Positions and risk](#2-positions-and-risk)
+  - [3. Custom sizing with the Sizer interface](#3-custom-sizing-with-the-sizer-interface)
+  - [4. Bringing your own stores](#4-bringing-your-own-stores)
+- [Usage](#usage)
+- [Layout](#layout)
+- [Rules that shape v1](#rules-that-shape-v1)
+- [Documentation](#documentation)
+- [Supported Go versions](#supported-go-versions)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Features
 
-- **Paper matching engine** — limit/market orders, VWAP fills, queue
+- **Paper-trading engine** — limit and market orders, VWAP fills, queue
   position tracking, latency simulation, market impact, tiered margin,
   funding payments, precision rules (tick size, step size, min notional).
 - **Positions** — open/close/partial close, stop-loss and take-profit,
   breakeven stops, trailing stops, PnL and drawdown tracking.
 - **Risk** — circuit breaker, kill switch, loss-streak throttling,
-  correlation caps, shadow-recovery mode, volatility-scaled sizing via
-  the `Sizer` interface (`DefaultSizer` ships with the library; plug in
-  your own formula without changing the risk manager).
-- **Settings** — per-user risk limits, fees, slippage and protection
+  correlation caps, shadow-recovery mode, and volatility-scaled sizing
+  through the `Sizer` interface. `DefaultSizer` ships with the library.
+  Implement `Sizer` with your own formula and call it directly; the
+  risk manager uses `DefaultSizer`.
+- **Settings** — per-user risk limits, fees, slippage, and protection
   parameters, validated against `Limits`.
 - **Simulated adapter** — the `ExecutionAdapter` implementation that
-  wires the engine, positions and risk together, plus the `RiskEnforcer`.
+  wires the engine, positions, and risk together, plus the `RiskEnforcer`.
 - **One fee table** — maker 0.02%, taker 0.05% everywhere (engine,
   enforcer, default settings).
 - **Funds check** — `PlaceOrder` rejects an order with
   `ErrInsufficientFunds` when its notional, added to the notional
   already committed to open positions and open orders, would exceed the
-  user's initial paper funds (default $10,000, from
+  user's initial paper-trading funds (default $10,000, from
   `Settings.InitialFunds`). It is a check only: no ledger is kept and no
   funds are reserved. Reduce-only orders are exempt.
-- **In-memory by default** — `MemPositionStore`, `MemOrderStore` and
+- **In-memory by default** — `MemPositionStore`, `MemOrderStore`, and
   `MemSettingsStore` are provided. Bring your own store by implementing
-  `PositionStore`, `OrderStore` or `SettingsStore`.
+  `PositionStore`, `OrderStore`, or `SettingsStore`.
 - **Minimal dependencies** — standard library plus `github.com/google/uuid`
   at runtime. (`github.com/stretchr/testify` is test-only.)
+
+## What it is not
+
+tradewind does not place live orders, hold exchange API keys or secrets,
+or run strategies, signals, analysts, backtests, or arbitrage detection.
+It has no NATS bus, no Postgres store, no Supabase auth, and no
+order-execution endpoint. If you find any of those here, that is a bug —
+please report it.
 
 ## Install
 
@@ -55,15 +84,15 @@ Requires Go 1.27. See
 
 ## Quick start
 
-A complete, runnable program: open a paper account, place a market
-order, open the position from the fill, print the open positions and
-their unrealised P&L. Also runnable as
+A complete, runnable program: open a paper-trading account, place a
+market order, open the position from the fill, print the open positions
+and their unrealized P&L. Also runnable as
 [`examples/quickstart`](examples/quickstart) (`go run ./examples/quickstart`).
 
 ```go
 // Command quickstart is the runnable version of the README quick start:
 // one paper market order through the simulated adapter, then the open
-// positions and their unrealised P&L.
+// positions and their unrealized P&L.
 //
 // A fill does not open a position by itself: the host opens positions
 // from fills, so this program opens the position explicitly from the
@@ -142,7 +171,7 @@ func main() {
 		panic(err)
 	}
 	for _, p := range open {
-		fmt.Printf("open %s %s %.4f @ %.2f, unrealised PnL %.2f\n",
+		fmt.Printf("open %s %s %.4f @ %.2f, unrealized PnL %.2f\n",
 			p.Side, p.Symbol, p.Quantity, p.EntryPrice, p.UnrealizedPnL)
 	}
 }
@@ -152,8 +181,314 @@ Output:
 
 ```
 order paper-...: FILLED, filled 0.0100 @ 50100.00
-open LONG BTCUSDT 0.0100 @ 50100.00, unrealised PnL 0.00
+open LONG BTCUSDT 0.0100 @ 50100.00, unrealized PnL 0.00
 ```
+
+## Tutorials
+
+### 1. First paper-trading account
+
+Follow the quick start above. It walks through the five steps every
+paper-trading account needs:
+
+1. Create the in-memory stores (`NewMemPositionStore`,
+   `NewMemOrderStore`, `NewMemSettingsStore`). A restart loses the live
+   order book and open orders; persist positions through your own
+   `PositionStore` if you need them to survive.
+2. Create the positions manager and the risk manager from the stores.
+3. Create the simulated adapter from the positions manager and the risk
+   manager. The adapter returns an error when the positions manager or
+   the risk manager is nil.
+4. Feed the book with `ApplyDepth`. Without market data a market order
+   has nothing to fill against.
+5. Place the order with `PlaceOrder`, then open the position from the
+   fill with `OpenPosition`. A fill does not open a position by itself:
+   the adapter fills orders and publishes fill events, and you open
+   positions from fills.
+
+Run it with `go run ./examples/quickstart`.
+
+### 2. Positions and risk
+
+This program opens a long position with a stop-loss and a take-profit,
+checks the unrealized PnL at a new price, asks risk before the next
+trade, and closes at the take-profit.
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/alibaqbani/tradewind"
+)
+
+func main() {
+	ctx := context.Background()
+	posStore := tradewind.NewMemPositionStore()
+	settingsStore := tradewind.NewMemSettingsStore()
+	positions := tradewind.NewPositions(posStore, nil, nil)
+	risk := tradewind.NewRisk(posStore, settingsStore, nil)
+
+	pos, err := positions.OpenPosition(ctx, tradewind.OpenPositionParams{
+		UserID:     "user-1",
+		Exchange:   "binance",
+		Symbol:     "BTCUSDT",
+		Side:       tradewind.PositionSideLong,
+		EntryPrice: 50000,
+		Quantity:   0.01,
+		StopLoss:   49000,
+		TakeProfit: 51000,
+	})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("opened:", pos.Status)
+
+	// The position object you hold is yours to update: UpdatePnL
+	// recomputes its unrealized PnL at the new price.
+	pos.UpdatePnL(50500)
+	fmt.Printf("unrealized PnL at 50500: %.2f\n", pos.UnrealizedPnL)
+
+	// Record the latest price for subscribers and future closes.
+	// UpdatePrice does not rewrite the stored position.
+	if err := positions.UpdatePrice(ctx, "BTCUSDT", 50500); err != nil {
+		panic(err)
+	}
+
+	allowed, reason, err := risk.CanTrade(ctx, "user-1", 1000, 50500)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("can trade 1000: allowed=%v reason=%q\n", allowed, reason)
+
+	closed, err := positions.ClosePosition(ctx, "user-1", pos.ID, 51000, "take-profit")
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("closed: %s, realized PnL %.2f\n", closed.Status, closed.RealizedPnL)
+}
+```
+
+Output:
+
+```
+opened: OPEN
+unrealized PnL at 50500: 5.00
+can trade 1000: allowed=false reason="Position size 1000.00 exceeds maximum allowed (100.00, 1% of portfolio)"
+closed: CLOSED, realized PnL 9.49
+```
+
+Two details matter here. First, the position object you hold is yours
+to update: `UpdatePnL` recomputes its unrealized PnL at the new price.
+`UpdatePrice` records the latest price for subscribers and future
+closes; it does not rewrite the stored position. Second, `CanTrade`
+answers before you trade: it returns whether the trade is allowed and
+the reason when it is not.
+
+### 3. Custom sizing with the Sizer interface
+
+`Sizer` has one method: `CalculateSize(ctx, setup, accountEquity)`.
+Implement it with your own formula and call it directly. The risk
+manager uses `DefaultSizer`; a custom sizer does not plug into it.
+
+This program sizes the same setup twice: once with a fixed-fraction
+sizer (2% of equity on every trade) and once with `DefaultSizer`
+(volatility-scaled sizing).
+
+```go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/alibaqbani/tradewind"
+)
+
+// fixedFractionSizer sizes every trade as a fixed fraction of equity.
+// It ignores the setup's market context on purpose: it shows the
+// interface, it does not recommend this formula.
+type fixedFractionSizer struct{ fraction float64 }
+
+func (s fixedFractionSizer) CalculateSize(_ context.Context, setup *tradewind.Setup, accountEquity float64) (float64, error) {
+	if setup == nil {
+		return 0, errors.New("fixed fraction sizer: setup is nil")
+	}
+	if accountEquity <= 0 {
+		return 0, errors.New("fixed fraction sizer: account equity must be positive")
+	}
+	return accountEquity * s.fraction, nil
+}
+
+func main() {
+	ctx := context.Background()
+	setup := &tradewind.Setup{
+		UserID:     "user-1",
+		Symbol:     "BTCUSDT",
+		Exchange:   "binance",
+		Direction:  tradewind.DirectionLong,
+		EntryZone:  [2]float64{50000, 50100},
+		StopLoss:   49000,
+		Confidence: 0.8,
+		Context: tradewind.SetupContext{
+			Price:         50000,
+			Sigma:         0.02,
+			RealizedVol:   0.02,
+			BaselineSigma: 0.02,
+		},
+	}
+
+	mine := fixedFractionSizer{fraction: 0.02}
+	size, err := mine.CalculateSize(ctx, setup, 10000)
+	fmt.Printf("fixed fraction: %.2f %v\n", size, err)
+
+	def := tradewind.NewDefaultSizer(nil)
+	size, err = def.CalculateSize(ctx, setup, 10000)
+	fmt.Printf("default sizer: %.2f %v\n", size, err)
+}
+```
+
+Output:
+
+```
+fixed fraction: 200.00 <nil>
+default sizer: 2500.00 <nil>
+```
+
+The fixed-fraction sizer shows the interface; it does not recommend
+that formula. For the sizing the risk manager applies, see
+[`ExampleDefaultSizer`](example_test.go).
+
+### 4. Bringing your own stores
+
+The library persists through three interfaces: `PositionStore`,
+`OrderStore`, and `SettingsStore`. Implement one to replace the
+in-memory default. This program implements `SettingsStore` on a
+`sync.Map` and wires it into the risk manager and the adapter.
+
+```go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/alibaqbani/tradewind"
+)
+
+// mapSettingsStore is a SettingsStore backed by a sync.Map. It keeps
+// settings in memory, exactly like MemSettingsStore, but it shows the
+// four methods you implement to bring your own store. An empty Symbols
+// list means the settings apply to every symbol.
+type mapSettingsStore struct {
+	m sync.Map // string -> *tradewind.Settings
+}
+
+func (s *mapSettingsStore) GetSettings(_ context.Context, userID string) (*tradewind.Settings, error) {
+	v, ok := s.m.Load(userID)
+	if !ok {
+		return nil, errors.New("map settings store: no settings for user")
+	}
+	return v.(*tradewind.Settings), nil
+}
+
+func (s *mapSettingsStore) SaveSettings(_ context.Context, st *tradewind.Settings) error {
+	s.m.Store(st.UserID, st)
+	return nil
+}
+
+func (s *mapSettingsStore) ListAll(_ context.Context) ([]*tradewind.Settings, error) {
+	var out []*tradewind.Settings
+	s.m.Range(func(_, v any) bool {
+		out = append(out, v.(*tradewind.Settings))
+		return true
+	})
+	return out, nil
+}
+
+func (s *mapSettingsStore) GetSettingsBySymbol(_ context.Context, exchange, symbol string) ([]*tradewind.Settings, error) {
+	var out []*tradewind.Settings
+	s.m.Range(func(_, v any) bool {
+		st := v.(*tradewind.Settings)
+		if st.ExchangeName != exchange {
+			return true
+		}
+		if len(st.Symbols) == 0 {
+			out = append(out, st)
+			return true
+		}
+		for _, sym := range st.Symbols {
+			if sym == symbol {
+				out = append(out, st)
+				break
+			}
+		}
+		return true
+	})
+	return out, nil
+}
+
+func main() {
+	ctx := context.Background()
+	store := &mapSettingsStore{}
+	settings := tradewind.NewDefaultSettings("user-1")
+	settings.InitialFunds = 100000
+	if err := store.SaveSettings(ctx, settings); err != nil {
+		panic(err)
+	}
+
+	posStore := tradewind.NewMemPositionStore()
+	positions := tradewind.NewPositions(posStore, nil, nil)
+	risk := tradewind.NewRisk(posStore, store, nil)
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, store)
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = adapter.Close() }()
+
+	_ = adapter.ApplyDepth(&tradewind.Depth{
+		Symbol:    "BTCUSDT",
+		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
+		Asks:      []tradewind.Level{{Price: 50100, Quantity: 10}},
+		Timestamp: time.Now(),
+	})
+
+	// A 1 BTC order is about $50,000 notional, above the $10,000 default
+	// funds. It fills here only because this store sets InitialFunds
+	// to $100,000, which proves the adapter reads settings from it.
+	order, err := adapter.PlaceOrder(ctx, &tradewind.Order{
+		UserID:      "user-1",
+		Exchange:    "binance",
+		Symbol:      "BTCUSDT",
+		Side:        tradewind.SideBuy,
+		Type:        tradewind.OrderTypeMarket,
+		Quantity:    1,
+		Price:       50000,
+		TimeInForce: tradewind.TimeInForceGTC,
+	})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("order: %s, filled %.4f @ %.2f\n", order.Status, order.FilledQty, order.AvgFillPrice)
+}
+```
+
+Output:
+
+```
+order: FILLED, filled 1.0000 @ 50100.02
+```
+
+The order proves the adapter reads settings from your store: a 1 BTC
+order is about $50,000 notional, above the $10,000 default funds, so it
+fills only because this store sets `InitialFunds` to $100,000. The fill
+lands a little above the ask: market impact moves the price.
 
 ## Usage
 
@@ -164,6 +499,9 @@ friends keep working unchanged; import a subpackage directly
 `tradewind/risk`, `tradewind/execution`) when you want only that part.
 For the full API, see the
 [package documentation](https://pkg.go.dev/github.com/alibaqbani/tradewind).
+
+The snippets assume the imports and `ctx` from the quick start. Each
+one creates what it needs.
 
 ### engine — match orders against a local book
 
@@ -218,6 +556,8 @@ closed, err := positions.ClosePosition(ctx, "user-1", pos.ID, 51000, "take-profi
 ### risk — ask before you trade
 
 ```go
+posStore := tradewind.NewMemPositionStore()
+settingsStore := tradewind.NewMemSettingsStore()
 risk := tradewind.NewRisk(posStore, settingsStore, nil)
 
 allowed, reason, err := risk.CanTrade(ctx, "user-1", 1000, 50000)
@@ -232,17 +572,21 @@ positions through the `Sizer` interface (see `types` below).
 ### execution — the simulated adapter
 
 ```go
+posStore := tradewind.NewMemPositionStore()
+settingsStore := tradewind.NewMemSettingsStore()
+positions := tradewind.NewPositions(posStore, nil, nil)
+risk := tradewind.NewRisk(posStore, settingsStore, nil)
 adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
 defer func() { _ = adapter.Close() }()
 
 order, err := adapter.PlaceOrder(ctx, &tradewind.Order{
 	UserID:      "user-1",
-	Exchange:    "binance",
-	Symbol:      "BTCUSDT",
-	Side:        tradewind.SideBuy,
-	Type:        tradewind.OrderTypeLimit,
-	Quantity:    0.01,
-	Price:       49000,
+	Exchange:   "binance",
+	Symbol:     "BTCUSDT",
+	Side:       tradewind.SideBuy,
+	Type:       tradewind.OrderTypeLimit,
+	Quantity:   0.01,
+	Price:      49000,
 	TimeInForce: tradewind.TimeInForceGTC,
 })
 
@@ -254,7 +598,7 @@ cancelled, err := adapter.CancelOrder(ctx, order.ID)
 
 ```go
 settings := tradewind.NewDefaultSettings("user-1")
-// $10,000 paper funds, moderate risk profile
+// $10,000 paper-trading funds, moderate risk profile
 
 sizer := tradewind.NewDefaultSizer(nil)
 size, err := sizer.CalculateSize(ctx, &tradewind.Setup{
@@ -282,7 +626,7 @@ tradewind            root package: the full v1 API, re-exported
 ├── types             shared types, interfaces, in-memory stores,
 │                     settings, limits, market data types, errors,
 │                     Logger
-├── engine            paper matching engine: order book, queue tracking,
+├── engine            paper-trading engine: order book, queue tracking,
 │                     latency, market impact, margin, precision
 ├── positions         position management: open/close/partial close,
 │                     stop-loss and take-profit, PnL tracking
@@ -316,13 +660,6 @@ one logger installed with `SetLogger`.
 - **A fill does not open a position.** The adapter fills orders and
   publishes fill events; the host opens positions from fills (see the
   quick start).
-
-## What is NOT in this repo
-
-Live order code (Binance production adapter), exchange API keys
-or secrets, strategies, signals, analysts, backtesters, arbitrage
-detection, NATS, Postgres, Supabase auth, or any order-execution
-endpoint. If you find any of those here, that is a bug — please report it.
 
 ## Documentation
 

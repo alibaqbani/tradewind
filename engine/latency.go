@@ -151,7 +151,7 @@ func (lb *LatencyBuffer) SampleLatency(exchange string) time.Duration {
 		if lb.rng != nil {
 			r = lb.rng.Float64()
 		} else {
-			//nolint:gosec // math/rand is sufficient for simulated paper trading network latency
+			//nolint:gosec // math/rand is sufficient for simulated paper-trading network latency
 			r = rand.Float64()
 		}
 		lb.rngMu.Unlock()
@@ -173,7 +173,7 @@ func (lb *LatencyBuffer) SampleLatency(exchange string) time.Duration {
 	if lb.rng != nil {
 		r = lb.rng.NormFloat64()
 	} else {
-		//nolint:gosec // math/rand is sufficient for simulated paper trading network latency
+		//nolint:gosec // math/rand is sufficient for simulated paper-trading network latency
 		r = rand.NormFloat64()
 	}
 	lb.rngMu.Unlock()

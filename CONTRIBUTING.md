@@ -43,8 +43,8 @@ CI runs the same config. Keep `go.mod` and `go.sum` tidy
 - Errors are values: return them, wrap with `%w` when adding context,
   never discard with `_`. Error strings are lowercase and unpunctuated.
 - No live order code, exchange API keys, secrets, strategies or
-  signals — this library is paper trading only. See the
-  ["What is NOT in this repo"](README.md#what-is-not-in-this-repo)
+  signals — this library is paper-trading only. See the
+  ["What is NOT in this repo"](README.md#what-it-is-not)
   section of the README.
 
 ## Commits
@@ -59,7 +59,7 @@ process possible. Sign your commits off with `git commit -s`
 ## Pull requests
 
 1. Fork the repo and branch from `main`.
-2. Make the change, with tests for new behaviour and updated docs
+2. Make the change, with tests for new behavior and updated docs
    (README, doc comments, `CHANGELOG.md` under `[Unreleased]`) where
    they apply.
 3. Run the checks above.

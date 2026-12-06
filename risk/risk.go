@@ -775,7 +775,7 @@ func extractSetupAlphaComposite(setup *types.Setup, conviction float64) float64 
 	return math.Max(0.0, math.Min(1.0, alphaComposite))
 }
 
-// calculateVolatilityScaledSize sizes a setup from realised volatility:
+// calculateVolatilityScaledSize sizes a setup from realized volatility:
 // it targets a fixed fractional risk per trade, scales the size down
 // when volatility is high relative to its baseline, and caps total
 // exposure. The conviction used is the setup's own Confidence (the

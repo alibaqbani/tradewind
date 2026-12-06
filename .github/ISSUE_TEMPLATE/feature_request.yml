@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for suggesting something. This library is paper trading
+        Thanks for suggesting something. This library is paper-trading
         only — it never places real orders, holds no credentials, and
         carries no strategy or signal code — so proposals should fit
         that scope.
@@ -20,8 +20,8 @@ body:
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed API / behaviour
-      description: How should it work? A short sketch of the API or behaviour is ideal.
+      label: Proposed API / behavior
+      description: How should it work? A short sketch of the API or behavior is ideal.
     validations:
       required: true
   - type: textarea

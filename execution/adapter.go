@@ -111,7 +111,7 @@ func (g *SimulatedAdapter) PaperEngine() *engine.PaperMatchingEngine {
 	return g.paperEngine
 }
 
-// ApplyDepth ingests normalized order book depth into the paper matching engine.
+// ApplyDepth ingests normalized order book depth into the paper-trading engine.
 func (g *SimulatedAdapter) ApplyDepth(depth *types.Depth) error {
 	if g.paperEngine == nil {
 		return nil
@@ -174,7 +174,7 @@ func (g *SimulatedAdapter) PlaceOrder(ctx context.Context, order *types.Order) (
 
 // checkSufficientFunds rejects an order whose notional, added to the
 // notional already committed to the user's open positions and open
-// orders, would exceed the user's initial paper funds. It is a check
+// orders, would exceed the user's initial paper-trading funds. It is a check
 // only: no ledger is kept and no funds are reserved.
 //
 // The reference price is the order price when set, otherwise the best

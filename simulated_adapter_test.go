@@ -340,7 +340,7 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil).Once()
 		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*tradewind.Order{}, nil).Once()
 
-		// Notional 50000 exceeds the default 10000 paper funds.
+		// Notional 50000 exceeds the default 10000 paper-trading funds.
 		order := &tradewind.Order{
 			UserID:   "user-1",
 			Symbol:   "BTCUSDT",
@@ -447,7 +447,7 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
 		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeRejected).Return(nil).Once()
 
-		// Notional 250000 far exceeds paper funds, but reduce-only
+		// Notional 250000 far exceeds paper-trading funds, but reduce-only
 		// orders are exempt from the check. The engine rejects it for
 		// lack of a position; the point here is that the rejection is
 		// not an insufficient-funds rejection.
@@ -516,7 +516,7 @@ func TestSimulatedAdapter_OtherMethods(t *testing.T) {
 	}()
 
 	t.Run("CancelOrder", func(t *testing.T) {
-		// Place a limit order first so paper matching engine has it registered
+		// Place a limit order first so the paper-trading engine has it registered
 		limitOrder := &tradewind.Order{
 			ID:          "oid-1",
 			UserID:      "user-1",

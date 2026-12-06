@@ -49,7 +49,7 @@ type PositionService interface {
 	UpdatePosition(ctx context.Context, p *Position) error
 }
 
-// ExecutionAdapter executes paper orders against the simulated engine.
+// ExecutionAdapter executes paper-trading orders against the simulated engine.
 type ExecutionAdapter interface {
 	PlaceOrder(ctx context.Context, order *Order) (*Order, error)
 	CancelOrder(ctx context.Context, orderID string) (*Order, error)

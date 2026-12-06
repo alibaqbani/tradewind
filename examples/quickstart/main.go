@@ -1,6 +1,6 @@
 // Command quickstart is the runnable version of the README quick start:
 // one paper market order through the simulated adapter, then the open
-// positions and their unrealised P&L.
+// positions and their unrealized P&L.
 //
 // A fill does not open a position by itself: the host opens positions
 // from fills, so this program opens the position explicitly from the
@@ -79,7 +79,7 @@ func main() {
 		panic(err)
 	}
 	for _, p := range open {
-		fmt.Printf("open %s %s %.4f @ %.2f, unrealised PnL %.2f\n",
+		fmt.Printf("open %s %s %.4f @ %.2f, unrealized PnL %.2f\n",
 			p.Side, p.Symbol, p.Quantity, p.EntryPrice, p.UnrealizedPnL)
 	}
 }

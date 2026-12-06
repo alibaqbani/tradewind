@@ -11,7 +11,7 @@ import (
 	"github.com/alibaqbani/tradewind/types"
 )
 
-// Standard paper matching engine error definitions.
+// Standard paper-trading engine error definitions.
 var (
 	ErrPostOnlyWouldCross = errors.New("post-only order would cross order book")
 	ErrOrderFOKFailed     = errors.New("fok order cannot be fully filled")
