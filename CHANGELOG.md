@@ -6,26 +6,6 @@ All notable changes to this project are documented here, following
 
 ## [Unreleased]
 
-### Added
-
-- Example-first README: quick start, one runnable snippet per
-  subpackage, supported Go versions, contributing and licence sections.
-- Community files: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`
-  (Contributor Covenant v2.1), `SECURITY.md`.
-- Issue templates (bug report, feature request) and a pull request
-  template.
-- Dependabot configuration for Go modules and GitHub Actions (weekly).
-- Quick-start program now prints open positions and unrealised P&L,
-  and the README quick start mirrors it exactly.
-
-### Removed
-
-- Removed the second exchange latency profile and all references
-  to it. Binance is the only pre-defined exchange profile until
-  the exchange decision is made.
-
-## [0.1.0] - Unreleased
-
 The first tagged release will be `v0.1.0`. Until then the API is
 unstable and may change. Paper only: the library never places a real
 order on any exchange. No live order code, no exchange API keys, no
@@ -38,7 +18,7 @@ the `PositionStore` interface.
 
 ### Added
 
-- Paper matching engine: limit and market orders, VWAP fills, queue
+- Paper-trading engine: limit and market orders, VWAP fills, queue
   position tracking, latency simulation, market impact, tiered margin,
   funding payments, precision rules (tick size, step size, min
   notional).
@@ -56,6 +36,17 @@ the `PositionStore` interface.
 - CI: GitHub Actions workflow (gofmt, vet, tidy check, race tests,
   golangci-lint, govulncheck) and a golangci-lint v2 configuration.
 - Runnable quick-start program (`examples/quickstart`).
+- Example-first README: quick start, one runnable snippet per
+  subpackage, tutorials for a first paper-trading account, positions
+  and risk, custom sizing, and bringing your own stores, plus
+  supported Go versions, contributing and license sections.
+- Community files: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`
+  (Contributor Covenant v2.1), `SECURITY.md`.
+- Issue templates (bug report, feature request) and a pull request
+  template.
+- Dependabot configuration for Go modules and GitHub Actions (weekly).
+- Quick-start program now prints open positions and unrealized P&L,
+  and the README quick start mirrors it exactly.
 
 ### Changed
 
@@ -64,7 +55,11 @@ the `PositionStore` interface.
   different taker rates (0.05% engine vs 0.06% enforcer); v1
   reconciles them to the engine's 0.05%.
 - Flat single package split into `types`, `engine`, `positions`,
-  `risk` and `execution` subpackages behind a root facade; all 216
+  `risk` and `execution` subpackages behind a root facade; all 215
   exported names unchanged.
-- Root tests converted to the external `tradewind_test` package;
-  subpackage tests stay internal where they use unexported identifiers.
+
+### Removed
+
+- Removed the second exchange latency profile and all references
+  to it. Binance is the only pre-defined exchange profile until
+  the exchange decision is made.

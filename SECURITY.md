@@ -26,7 +26,7 @@ Please include:
 - Steps to reproduce, ideally a minimal program or test.
 - The impact as you see it (what an attacker could do with it).
 
-You can expect an acknowledgement **within 3 business days** and a fix
+You can expect an acknowledgment **within 3 business days** and a fix
 or a plan within a reasonable window after that, depending on severity.
 We follow coordinated disclosure: please give the maintainer time to fix
 and release before disclosing publicly — 90 days by default, or sooner
@@ -34,8 +34,8 @@ once a fixed release exists.
 
 ## Scope
 
-This library is paper trading only: it holds no credentials, places no
+This library is paper-trading only: it holds no credentials, places no
 real orders, and makes no network calls. The most relevant risk classes
 are incorrect simulation (fills, fees, PnL) and unsafe concurrent use.
-Reports about live-trading behaviour are out of scope — there is no live
+Reports about live-trading behavior are out of scope — there is no live
 trading code in this repository by design.

@@ -44,7 +44,7 @@ body:
   - type: textarea
     id: expected-actual
     attributes:
-      label: Expected vs actual behaviour
+      label: Expected vs actual behavior
       description: What you expected to happen, and what happened instead.
     validations:
       required: true

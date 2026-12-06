@@ -6,7 +6,7 @@ import (
 	"github.com/alibaqbani/tradewind/types"
 )
 
-// DefaultSizer sizes positions from realised volatility: it targets a
+// DefaultSizer sizes positions from realized volatility: it targets a
 // fixed fractional risk per trade, scales the size down when volatility
 // is high relative to its baseline, and caps total exposure. It uses
 // only the setup's market context (Sigma, RealizedVol, BaselineSigma,

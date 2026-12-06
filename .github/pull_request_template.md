@@ -28,13 +28,13 @@ Closes #
 
 ## Docs / changelog
 
-- [ ] README or doc comments updated (if behaviour or API changed)
+- [ ] README or doc comments updated (if behavior or API changed)
 - [ ] `CHANGELOG.md` updated under `[Unreleased]`
 
 ## Breaking change
 
-<!-- If this changes or removes public API, describe the old behaviour,
-the new behaviour, and what callers must do. Otherwise delete this
+<!-- If this changes or removes public API, describe the old behavior,
+the new behavior, and what callers must do. Otherwise delete this
 section. -->
 
 ## Checklist

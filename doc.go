@@ -1,4 +1,4 @@
-// Package tradewind is a paper (simulated) trading library extracted from
+// Package tradewind is a paper-trading library extracted from
 // the Nonstop trading platform.
 //
 // PAPER ONLY: this library never places a real order on any exchange. It
@@ -15,7 +15,7 @@
 //
 //   - types: shared types, interfaces, in-memory stores, settings,
 //     limits, market data types, errors and the Logger interface.
-//   - engine: the paper matching engine (order book, queue tracking,
+//   - engine: the paper-trading engine (order book, queue tracking,
 //     latency, market impact, margin, precision).
 //   - positions: position management (open/close/partial close,
 //     stop-loss and take-profit, PnL tracking).

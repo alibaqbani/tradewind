@@ -107,12 +107,12 @@ var ErrConvictionTooLow = risk.ErrConvictionTooLow
 // ErrCrossedBook is returned when an updated depth results in BestBid >= BestAsk.
 var ErrCrossedBook = engine.ErrCrossedBook
 
-// Standard paper matching engine error definitions.
+// Standard paper-trading engine error definitions.
 var ErrEngineClosed = engine.ErrEngineClosed
 
 // ErrInsufficientFunds is returned by PlaceOrder when the order's
 // notional, added to the notional already committed to open positions
-// and open orders, would exceed the user's initial paper funds. It is
+// and open orders, would exceed the user's initial paper-trading funds. It is
 // a check only: no ledger is kept and no funds are reserved.
 var ErrInsufficientFunds = types.ErrInsufficientFunds
 
@@ -143,7 +143,7 @@ var ErrInvalidLotSize = engine.ErrInvalidLotSize
 // ErrInvalidMargin is returned when a collateral margin is negative.
 var ErrInvalidMargin = engine.ErrInvalidMargin
 
-// Standard paper matching engine error definitions.
+// Standard paper-trading engine error definitions.
 var ErrInvalidOrder = engine.ErrInvalidOrder
 
 // ErrInvalidPrice is returned when a price is not positive.
@@ -191,7 +191,7 @@ var ErrOrderAlreadyCanceled = engine.ErrOrderAlreadyCanceled
 // ErrOrderAlreadyFilled is returned when a cancel request arrives after an order has already filled.
 var ErrOrderAlreadyFilled = engine.ErrOrderAlreadyFilled
 
-// Standard paper matching engine error definitions.
+// Standard paper-trading engine error definitions.
 var ErrOrderFOKFailed = engine.ErrOrderFOKFailed
 
 // ErrOrderNil is returned when a nil order is passed to PlaceOrder
@@ -213,7 +213,7 @@ var ErrPositionNil = types.ErrPositionNil
 // ErrPositionNotFound is returned when a position ID is not found in the store.
 var ErrPositionNotFound = types.ErrPositionNotFound
 
-// Standard paper matching engine error definitions.
+// Standard paper-trading engine error definitions.
 var ErrPostOnlyWouldCross = engine.ErrPostOnlyWouldCross
 
 // Errors returned when opening, closing or updating positions.
@@ -253,7 +253,7 @@ const EventTypeUpdated = types.EventTypeUpdated
 // ExchangeProfile defines the normal distribution parameters (\mu, \sigma) for network latency.
 type ExchangeProfile = engine.ExchangeProfile
 
-// ExecutionAdapter executes paper orders against the simulated engine.
+// ExecutionAdapter executes paper-trading orders against the simulated engine.
 type ExecutionAdapter = types.ExecutionAdapter
 
 // ExecutionRegistry manages multiple ExecutionAdapter instances keyed by trading mode.
@@ -443,7 +443,7 @@ type OpenPositionParams = types.OpenPositionParams
 // Option defines a functional option for configuring SimulatedAdapter.
 type Option = execution.Option
 
-// Order is a single paper order.
+// Order is a single paper-trading order.
 type Order = types.Order
 
 // OrderBook maintains a thread-safe L2 order book with sorted bids and asks.
