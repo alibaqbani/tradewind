@@ -1,0 +1,139 @@
+package papertrade
+
+import (
+	"errors"
+	"time"
+)
+
+// Side is the direction of an order: buy or sell.
+type Side string
+
+const (
+	SideBuy  Side = "BUY"
+	SideSell Side = "SELL"
+)
+
+// PositionSide is the direction of a position: long or short.
+type PositionSide string
+
+const (
+	PositionSideLong  PositionSide = "LONG"
+	PositionSideShort PositionSide = "SHORT"
+)
+
+// OrderType is the type of an order. v1 supports market and limit orders
+// only; stop orders are not part of the library.
+type OrderType string
+
+const (
+	OrderTypeMarket OrderType = "MARKET"
+	OrderTypeLimit  OrderType = "LIMIT"
+
+	// OrderTypeLimitPassive marks a limit order expected to rest in the
+	// book (maker). Used for fee resolution.
+	OrderTypeLimitPassive = "LIMIT_PASSIVE"
+	// OrderTypeMarketableLimit marks a limit order expected to cross the
+	// spread (taker). Used for fee resolution.
+	OrderTypeMarketableLimit = "MARKETABLE_LIMIT"
+)
+
+// OrderStatus is the lifecycle state of an order.
+type OrderStatus string
+
+const (
+	OrderStatusNew             OrderStatus = "NEW"
+	OrderStatusPartiallyFilled OrderStatus = "PARTIALLY_FILLED"
+	OrderStatusFilled          OrderStatus = "FILLED"
+	OrderStatusCancelled       OrderStatus = "CANCELLED"
+	OrderStatusRejected        OrderStatus = "REJECTED"
+)
+
+// TimeInForce controls how long an order stays active.
+type TimeInForce string
+
+const (
+	TimeInForceGTC      TimeInForce = "GTC"
+	TimeInForceIOC      TimeInForce = "IOC"
+	TimeInForceFOK      TimeInForce = "FOK"
+	TimeInForcePostOnly TimeInForce = "POST_ONLY"
+)
+
+// Order is a single paper order.
+type Order struct {
+	ID            string
+	ClientOrderID string
+	UserID        string
+	Exchange      string
+	Symbol        string
+	Side          Side
+	Type          OrderType
+	Status        OrderStatus
+	Price         float64
+	Quantity      float64
+	FilledQty     float64
+	AvgFillPrice  float64
+	Fee           float64
+	TimeInForce   TimeInForce
+	PositionID    string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	ReduceOnly    bool
+	ExternalID    string
+	Notional      float64
+}
+
+// OrderEvent describes a lifecycle transition of an order.
+type OrderEvent struct {
+	Order *Order
+	Type  string
+}
+
+const (
+	OrderEventTypePlaced    = "PLACED"
+	OrderEventTypeFilled    = "FILLED"
+	OrderEventTypeCancelled = "CANCELLED"
+	OrderEventTypeRejected  = "REJECTED"
+)
+
+// PositionEvent describes a lifecycle transition of a position.
+type PositionEvent struct {
+	Pos  *Position
+	Type string
+}
+
+const (
+	EventTypeOpened  = "OPENED"
+	EventTypeClosed  = "CLOSED"
+	EventTypeUpdated = "UPDATED"
+)
+
+// TradingModePaper is the only trading mode this library supports.
+const TradingModePaper = "paper"
+
+// DefaultInitialFunds is the starting paper balance (USD) when no
+// settings are available.
+const DefaultInitialFunds = 10000.0
+
+// DefaultMakerFeeRate and DefaultTakerFeeRate are the single fee table
+// used by the engine, the enforcer and the default settings: maker
+// 0.02%, taker 0.05%.
+const (
+	DefaultMakerFeeRate = 0.0002
+	DefaultTakerFeeRate = 0.0005
+)
+
+// FeeRates carries maker/taker fee rates for a user on an exchange/symbol.
+type FeeRates struct {
+	Maker float64
+	Taker float64
+}
+
+var (
+	ErrOrderNotFound = errors.New("order not found")
+
+	// ErrInsufficientFunds is returned by PlaceOrder when the order's
+	// notional, added to the notional already committed to open positions
+	// and open orders, would exceed the user's initial paper funds. It is
+	// a check only: no ledger is kept and no funds are reserved.
+	ErrInsufficientFunds = errors.New("insufficient paper funds: order notional exceeds available funds")
+)

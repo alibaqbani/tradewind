@@ -1,0 +1,231 @@
+package papertrade
+
+import (
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestQueueTracker_RegisterAndGetOrder(t *testing.T) {
+	qt := NewQueueTracker()
+
+	order := qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 1.5, 10.0)
+	assert.Equal(t, "ord-1", order.OrderID)
+	assert.Equal(t, "BTC/USDT", order.Symbol)
+	assert.Equal(t, SideBuy, order.Side)
+	assert.Equal(t, 50000.0, order.Price)
+	assert.Equal(t, 1.5, order.Quantity)
+	assert.Equal(t, 0.0, order.FilledQty)
+	assert.Equal(t, 10.0, order.VolumeAhead)
+
+	fetched, exists := qt.GetOrder("ord-1")
+	require.True(t, exists)
+	assert.Equal(t, order, fetched)
+
+	ordersAtLevel := qt.GetOrdersByLevel("BTC/USDT", 50000.0)
+	require.Len(t, ordersAtLevel, 1)
+	assert.Equal(t, "ord-1", ordersAtLevel[0].OrderID)
+
+	assert.Equal(t, 1, qt.ActiveOrderCount())
+}
+
+func TestQueueTracker_RegisterNegativeDepthAhead(t *testing.T) {
+	qt := NewQueueTracker()
+
+	order := qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 1.0, -5.0)
+	assert.Equal(t, 0.0, order.VolumeAhead)
+}
+
+func TestQueueTracker_ReRegisterOrder(t *testing.T) {
+	qt := NewQueueTracker()
+
+	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 1.0, 10.0)
+	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50100.0, 2.0, 5.0)
+
+	assert.Equal(t, 1, qt.ActiveOrderCount())
+	require.Empty(t, qt.GetOrdersByLevel("BTC/USDT", 50000.0))
+
+	ordersAtNew := qt.GetOrdersByLevel("BTC/USDT", 50100.0)
+	require.Len(t, ordersAtNew, 1)
+	assert.Equal(t, 2.0, ordersAtNew[0].Quantity)
+	assert.Equal(t, 5.0, ordersAtNew[0].VolumeAhead)
+}
+
+func TestQueueTracker_CancelOrder(t *testing.T) {
+	qt := NewQueueTracker()
+
+	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 1.0, 10.0)
+	assert.True(t, qt.CancelOrder("ord-1"))
+	assert.False(t, qt.CancelOrder("ord-1"))
+
+	_, exists := qt.GetOrder("ord-1")
+	assert.False(t, exists)
+	assert.Empty(t, qt.GetOrdersByLevel("BTC/USDT", 50000.0))
+	assert.Equal(t, 0, qt.ActiveOrderCount())
+}
+
+func TestQueueTracker_OnTrade_VolumeAheadDecrement(t *testing.T) {
+	qt := NewQueueTracker()
+
+	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 2.0, 10.0)
+
+	// Trade with volume less than VolumeAhead -> decrement VolumeAhead, no fill
+	trades := qt.OnTrade(&Trade{
+		Symbol:    "BTC/USDT",
+		Price:     50000.0,
+		Quantity:  4.0,
+		Timestamp: time.Now(),
+	})
+	assert.Empty(t, trades)
+
+	ord, exists := qt.GetOrder("ord-1")
+	require.True(t, exists)
+	assert.Equal(t, 6.0, ord.VolumeAhead)
+	assert.Equal(t, 0.0, ord.FilledQty)
+}
+
+func TestQueueTracker_OnTrade_PartialAndFullFill(t *testing.T) {
+	qt := NewQueueTracker()
+
+	// Order with 10.0 VolumeAhead and 2.0 Quantity
+	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 2.0, 10.0)
+
+	// Trade of 11.0 volume: depletes 10.0 VolumeAhead, leaving 1.0 excess volume for fill -> partial fill of 1.0
+	now := time.Now()
+	events := qt.OnTrade(&Trade{
+		Symbol:    "BTC/USDT",
+		Price:     50000.0,
+		Quantity:  11.0,
+		Timestamp: now,
+	})
+
+	require.Len(t, events, 1)
+	assert.Equal(t, "ord-1", events[0].OrderID)
+	assert.Equal(t, 1.0, events[0].FillQty)
+	assert.Equal(t, 1.0, events[0].FilledQty)
+	assert.Equal(t, 2.0, events[0].TotalQty)
+	assert.False(t, events[0].IsFull)
+
+	ord, exists := qt.GetOrder("ord-1")
+	require.True(t, exists)
+	assert.Equal(t, 0.0, ord.VolumeAhead)
+	assert.Equal(t, 1.0, ord.FilledQty)
+
+	// Second trade of 2.0 volume at same level: VolumeAhead is 0, available fill is 2.0.
+	// Order remaining quantity is 1.0 -> full fill of 1.0.
+	events2 := qt.OnTrade(&Trade{
+		Symbol:    "BTC/USDT",
+		Price:     50000.0,
+		Quantity:  2.0,
+		Timestamp: now,
+	})
+
+	require.Len(t, events2, 1)
+	assert.Equal(t, "ord-1", events2[0].OrderID)
+	assert.Equal(t, 1.0, events2[0].FillQty)
+	assert.Equal(t, 2.0, events2[0].FilledQty)
+	assert.True(t, events2[0].IsFull)
+
+	_, exists = qt.GetOrder("ord-1")
+	assert.False(t, exists)
+	assert.Equal(t, 0, qt.ActiveOrderCount())
+}
+
+func TestQueueTracker_OnTrade_EdgeCases(t *testing.T) {
+	qt := NewQueueTracker()
+
+	// Nil or zero quantity trade
+	assert.Nil(t, qt.OnTrade(nil))
+	assert.Nil(t, qt.OnTrade(&Trade{Symbol: "BTC/USDT", Price: 50000.0, Quantity: 0}))
+
+	// Trade on symbol / price without orders
+	assert.Nil(t, qt.OnTrade(&Trade{Symbol: "ETH/USDT", Price: 3000.0, Quantity: 1.0}))
+
+	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 1.0, 5.0)
+	assert.Nil(t, qt.OnTrade(&Trade{Symbol: "BTC/USDT", Price: 50001.0, Quantity: 10.0}))
+}
+
+func TestQueueTracker_OnDepthDelta_QuotePulling(t *testing.T) {
+	qt := NewQueueTracker()
+
+	// Register order with VolumeAhead = 40.0
+	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 1.0, 40.0)
+
+	// Total level depth = 100.0.
+	// Depth drops by 30 (-30.0), matching trades = 10.0.
+	// CanceledVol = max(0, -(-30) - 10) = 20.0.
+	// CancellationsAhead = 20.0 * (40.0 / 100.0) = 8.0.
+	// Expected VolumeAhead = 40.0 - 8.0 = 32.0.
+	qt.OnDepthDelta("BTC/USDT", 50000.0, -30.0, 100.0, 10.0)
+
+	ord, exists := qt.GetOrder("ord-1")
+	require.True(t, exists)
+	assert.InDelta(t, 32.0, ord.VolumeAhead, 1e-6)
+
+	// Ignore positive deltaDepth or when deltaDepth matched by trades
+	qt.OnDepthDelta("BTC/USDT", 50000.0, 10.0, 100.0, 0.0)
+	ord, _ = qt.GetOrder("ord-1")
+	assert.InDelta(t, 32.0, ord.VolumeAhead, 1e-6)
+
+	// Depth drops by 20 with 20 trade volume -> CanceledVol = 0 -> no change
+	qt.OnDepthDelta("BTC/USDT", 50000.0, -20.0, 100.0, 20.0)
+	ord, _ = qt.GetOrder("ord-1")
+	assert.InDelta(t, 32.0, ord.VolumeAhead, 1e-6)
+
+	// Zero or negative totalLevelDepth resets VolumeAhead to 0
+	qt.OnDepthDelta("BTC/USDT", 50000.0, -10.0, 0.0, 0.0)
+	ord, _ = qt.GetOrder("ord-1")
+	assert.Equal(t, 0.0, ord.VolumeAhead)
+}
+
+func TestQueueTracker_ConcurrencySafety(t *testing.T) {
+	qt := NewQueueTracker()
+	var wg sync.WaitGroup
+
+	// Concurrent registers
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			qt.RegisterOrder("ord-id", "BTC/USDT", SideBuy, 50000.0, 1.0, 100.0)
+		}(i)
+	}
+
+	// Concurrent trades
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			qt.OnTrade(&Trade{
+				Symbol:   "BTC/USDT",
+				Price:    50000.0,
+				Quantity: 2.0,
+			})
+		}()
+	}
+
+	// Concurrent depth deltas
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			qt.OnDepthDelta("BTC/USDT", 50000.0, -10.0, 100.0, 2.0)
+		}()
+	}
+
+	// Concurrent reads
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			qt.GetOrder("ord-id")
+			qt.GetOrdersByLevel("BTC/USDT", 50000.0)
+			qt.ActiveOrderCount()
+		}()
+	}
+
+	wg.Wait()
+}
