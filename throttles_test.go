@@ -67,18 +67,18 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		s.LossStreakSniperThreshold = 0.85
 
 		// 0 losses -> base 0.70
-		conf0 := throttler.GetRequiredConfidenceThreshold(0, s)
+		conf0 := throttler.RequiredConfidenceThreshold(0, s)
 		assert.InDelta(t, 0.70, conf0, 1e-4)
 
 		// 1 loss -> escalated 0.775
-		conf1 := throttler.GetRequiredConfidenceThreshold(1, s)
+		conf1 := throttler.RequiredConfidenceThreshold(1, s)
 		assert.InDelta(t, 0.775, conf1, 1e-4)
 
 		// 2 losses -> sniper threshold 0.85
-		conf2 := throttler.GetRequiredConfidenceThreshold(2, s)
+		conf2 := throttler.RequiredConfidenceThreshold(2, s)
 		assert.InDelta(t, 0.85, conf2, 1e-4)
 
-		// GetRequiredConfidence method with store positions
+		// RequiredConfidence method with store positions
 		p1 := &tradewind.Position{
 			ID:          "loss-c1",
 			UserID:      userID,
@@ -88,7 +88,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		}
 		require.NoError(t, store.Save(ctx, userID, p1))
 
-		confFromStore, err := throttler.GetRequiredConfidence(ctx, userID, s)
+		confFromStore, err := throttler.RequiredConfidence(ctx, userID, s)
 		assert.NoError(t, err)
 		assert.InDelta(t, 0.775, confFromStore, 1e-4)
 	})
@@ -116,7 +116,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		assert.Equal(t, 0.0, multiplier)
 		assert.Contains(t, reason, "Smart drawdown defense: 3 consecutive losses shifted system to shadow recovery mode")
 
-		status, err := shadowEngine.GetRiskStatus(ctx)
+		status, err := shadowEngine.RiskStatus(ctx)
 		assert.NoError(t, err)
 		assert.Equal(t, tradewind.RiskStatusShadowVerification, status)
 

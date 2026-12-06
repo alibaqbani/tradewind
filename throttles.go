@@ -108,7 +108,7 @@ func (t *Throttler) checkShadowRecoveryState(ctx context.Context, s *Settings) (
 		return true, 1.0, "Shadow recovery verified: Trading resumed"
 	}
 
-	status, err := t.shadowEngine.GetRiskStatus(ctx)
+	status, err := t.shadowEngine.RiskStatus(ctx)
 	if err == nil && status == RiskStatusShadowVerification {
 		return true, 0.0, "Shadow recovery mode active: trading paused until 2 consecutive paper wins"
 	}
@@ -190,8 +190,8 @@ func (t *Throttler) isLossStreakSingleSymbol(closed []*Position, lossStreak int)
 	return false, ""
 }
 
-// GetRequiredConfidenceThreshold computes the confidence threshold escalated during loss streaks.
-func (t *Throttler) GetRequiredConfidenceThreshold(lossStreak int, s *Settings) float64 {
+// RequiredConfidenceThreshold computes the confidence threshold escalated during loss streaks.
+func (t *Throttler) RequiredConfidenceThreshold(lossStreak int, s *Settings) float64 {
 	baseConf := 0.70
 	if s != nil && s.ConfidenceThreshold > 0 {
 		baseConf = s.ConfidenceThreshold
@@ -224,8 +224,8 @@ func (t *Throttler) GetRequiredConfidenceThreshold(lossStreak int, s *Settings) 
 	return baseConf + (sniper-baseConf)*step
 }
 
-// GetRequiredConfidence gets the escalated confidence threshold for a user.
-func (t *Throttler) GetRequiredConfidence(ctx context.Context, userID string, s *Settings) (float64, error) {
+// RequiredConfidence gets the escalated confidence threshold for a user.
+func (t *Throttler) RequiredConfidence(ctx context.Context, userID string, s *Settings) (float64, error) {
 	if userID == "" || s == nil {
 		return 0.70, nil
 	}
@@ -237,7 +237,7 @@ func (t *Throttler) GetRequiredConfidence(ctx context.Context, userID string, s 
 
 	_, lossStreak, _ := t.calculateStreaks(closed)
 
-	return t.GetRequiredConfidenceThreshold(lossStreak, s), nil
+	return t.RequiredConfidenceThreshold(lossStreak, s), nil
 }
 
 // IsSymbolQuarantined checks if a specific symbol is quarantined due to symbol-level loss streak.

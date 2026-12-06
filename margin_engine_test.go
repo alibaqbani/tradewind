@@ -85,27 +85,27 @@ func TestMarginTierLookupAndRequirement(t *testing.T) {
 	engine := tradewind.NewMarginEngine()
 
 	// Test Tier 1: 0 - 50,000 (0.5% MMR)
-	tier1 := engine.GetTier(25000)
+	tier1 := engine.Tier(25000)
 	assert.Equal(t, 1, tier1.Tier)
 	assert.Equal(t, 0.005, tier1.MaintenanceMarginRate)
 	assert.InDelta(t, 125.0, engine.CalculateMaintenanceMargin(25000), 1e-6) // 25000 * 0.005
 
 	// Test Tier 2: 50,000 - 250,000 (1.0% MMR, MaintenanceAmount 250)
-	tier2 := engine.GetTier(100000)
+	tier2 := engine.Tier(100000)
 	assert.Equal(t, 2, tier2.Tier)
 	assert.Equal(t, 0.010, tier2.MaintenanceMarginRate)
 	// 100,000 * 0.01 - 250 = 1000 - 250 = 750
 	assert.InDelta(t, 750.0, engine.CalculateMaintenanceMargin(100000), 1e-6)
 
 	// Test Tier 3: 250,000 - 1,000,000 (2.5% MMR, MaintenanceAmount 4000)
-	tier3 := engine.GetTier(500000)
+	tier3 := engine.Tier(500000)
 	assert.Equal(t, 3, tier3.Tier)
 	assert.Equal(t, 0.025, tier3.MaintenanceMarginRate)
 	// 500,000 * 0.025 - 4000 = 12500 - 4000 = 8500
 	assert.InDelta(t, 8500.0, engine.CalculateMaintenanceMargin(500000), 1e-6)
 
 	// Test Tier 5: > 10,000,000 (10% MMR)
-	tier5 := engine.GetTier(20000000)
+	tier5 := engine.Tier(20000000)
 	assert.Equal(t, 5, tier5.Tier)
 	assert.Equal(t, 0.100, tier5.MaintenanceMarginRate)
 
@@ -128,18 +128,18 @@ func TestMarginTierLookupAndRequirement(t *testing.T) {
 	}
 
 	customEngine := tradewind.NewMarginEngine(tradewind.WithMarginTiers(customTiers), tradewind.WithClearancePenaltyRate(0.02))
-	assert.Equal(t, 2, customEngine.GetTier(50000).Tier)
+	assert.Equal(t, 2, customEngine.Tier(50000).Tier)
 
 	err := engine.SetTiers(customTiers)
 	require.NoError(t, err)
-	assert.Equal(t, 2, engine.GetTier(50000).Tier)
+	assert.Equal(t, 2, engine.Tier(50000).Tier)
 
 	err = engine.SetTiers(nil)
 	assert.ErrorIs(t, err, tradewind.ErrInvalidTiers)
 
 	// Empty tiers in engine fallback check
 	emptyEngine := &tradewind.MarginEngine{}
-	defaultTier := emptyEngine.GetTier(5000)
+	defaultTier := emptyEngine.Tier(5000)
 	assert.Equal(t, 1, defaultTier.Tier)
 }
 

@@ -1,18 +1,17 @@
-package tradewind_test
+package tradewind
 
 import (
 	"testing"
 
-	"github.com/alibaqbani/tradewind"
 	"github.com/stretchr/testify/assert"
 )
 
 type mockAdapter struct {
-	tradewind.ExecutionAdapter
+	ExecutionAdapter
 }
 
 func TestExecutionRegistry(t *testing.T) {
-	registry := tradewind.NewExecutionRegistry()
+	registry := newExecutionRegistry()
 	adapter := &mockAdapter{}
 
 	t.Run("Register and GetAdapter", func(t *testing.T) {
@@ -24,7 +23,7 @@ func TestExecutionRegistry(t *testing.T) {
 
 	t.Run("GetAdapter Not Found", func(t *testing.T) {
 		res, err := registry.GetAdapter("live")
-		assert.ErrorIs(t, err, tradewind.ErrAdapterNotFound)
+		assert.ErrorIs(t, err, ErrAdapterNotFound)
 		assert.Nil(t, res)
 	})
 

@@ -7,14 +7,14 @@ import (
 	"strings"
 )
 
-// CorrelationGroup represents a group of correlated assets.
-type CorrelationGroup struct {
+// correlationGroup represents a group of correlated assets.
+type correlationGroup struct {
 	Name    string
 	Symbols []string
 }
 
-// DefaultCorrelationGroups defines common asset correlations.
-var DefaultCorrelationGroups = []CorrelationGroup{
+// defaultCorrelationGroups defines common asset correlations.
+var defaultCorrelationGroups = []correlationGroup{
 	{
 		Name:    "BTC-related",
 		Symbols: []string{"BTCUSDT", "STXUSDT", "ORDIUSDT", "RIFUSDT"},
@@ -32,7 +32,7 @@ var DefaultCorrelationGroups = []CorrelationGroup{
 // correlationTracker calculates exposure across correlated asset groups.
 type correlationTracker struct {
 	positionStore PositionStore
-	groups        []CorrelationGroup
+	groups        []correlationGroup
 	threshold     float64 // percentage of total risk budget/portfolio (e.g. 0.40)
 }
 
@@ -55,7 +55,7 @@ func newCorrelationTracker(store PositionStore, threshold float64) *correlationT
 
 	return &correlationTracker{
 		positionStore: store,
-		groups:        DefaultCorrelationGroups,
+		groups:        defaultCorrelationGroups,
 		threshold:     threshold,
 	}
 }
@@ -127,7 +127,7 @@ func (t *correlationTracker) checkThreshold(
 	return warnings, nil
 }
 
-func (t *correlationTracker) isSymbolInGroup(symbol string, group CorrelationGroup) bool {
+func (t *correlationTracker) isSymbolInGroup(symbol string, group correlationGroup) bool {
 	cleanSymbol := strings.ReplaceAll(symbol, "/", "")
 
 	// Extract base asset. This logic could be made more robust by including more quote currencies.

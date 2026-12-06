@@ -209,8 +209,8 @@ func (pv *PrecisionValidator) SetRule(rule MarketRules) {
 	pv.rules[canonicalizeSymbol(rule.Symbol)] = rule
 }
 
-// GetRule retrieves market rules for a symbol.
-func (pv *PrecisionValidator) GetRule(symbol string) (MarketRules, bool) {
+// Rule retrieves market rules for a symbol.
+func (pv *PrecisionValidator) Rule(symbol string) (MarketRules, bool) {
 	pv.mu.RLock()
 	defer pv.mu.RUnlock()
 
@@ -352,7 +352,7 @@ func (pv *PrecisionValidator) ProcessOrder(order *Order) (*Order, error) {
 	if order == nil {
 		return nil, ErrNilOrder
 	}
-	rule, ok := pv.GetRule(order.Symbol)
+	rule, ok := pv.Rule(order.Symbol)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrMissingRules, order.Symbol)
 	}

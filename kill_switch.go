@@ -88,8 +88,8 @@ func (ks *KillSwitch) IsHalted() (halted bool, reason string) {
 	return ks.halted, ks.haltReason
 }
 
-// GetHaltType returns the current halt type.
-func (ks *KillSwitch) GetHaltType() string {
+// HaltType returns the current halt type.
+func (ks *KillSwitch) HaltType() string {
 	ks.mu.RLock()
 	defer ks.mu.RUnlock()
 

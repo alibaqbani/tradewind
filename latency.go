@@ -30,22 +30,22 @@ type ExchangeProfile struct {
 
 // Pre-defined exchange profiles.
 var (
-	ProfileBinance = ExchangeProfile{
+	profileBinance = ExchangeProfile{
 		Name:   "Binance",
 		Mean:   25 * time.Millisecond,
 		StdDev: 5 * time.Millisecond,
 	}
 )
 
-// GetLatencyProfile returns the exchange profile for the specified exchange.
+// LatencyProfile returns the exchange profile for the specified exchange.
 // Binance is currently the only pre-defined profile; any other name falls
 // back to it. This default is temporary until the exchange decision is made.
-func GetLatencyProfile(exchange string) ExchangeProfile {
+func LatencyProfile(exchange string) ExchangeProfile {
 	switch strings.ToLower(exchange) {
 	case "binance":
-		return ProfileBinance
+		return profileBinance
 	default:
-		return ProfileBinance
+		return profileBinance
 	}
 }
 
@@ -140,7 +140,7 @@ func (lb *LatencyBuffer) SampleLatency(exchange string) time.Duration {
 
 	prof := lb.profile
 	if exchange != "" {
-		prof = GetLatencyProfile(exchange)
+		prof = LatencyProfile(exchange)
 	}
 
 	if prof.Mean == 0 && lb.minLatency > 0 {

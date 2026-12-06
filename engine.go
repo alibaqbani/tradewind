@@ -113,7 +113,7 @@ func NewPaperMatchingEngine(ctx context.Context, cfg *PaperEngineConfig) *PaperM
 	}
 
 	if impactCfg == nil {
-		impactCfg = DefaultImpactConfig
+		impactCfg = defaultImpactConfig
 	}
 
 	lb := NewLatencyBuffer(subCtx, &latencyCfg)
@@ -247,8 +247,8 @@ func (pme *PaperMatchingEngine) SetPosition(pos *MarginPosition) {
 	pme.positions[key] = pos
 }
 
-// GetPosition retrieves an internal margin position by userID and symbol.
-func (pme *PaperMatchingEngine) GetPosition(userID, symbol string) (*MarginPosition, bool) {
+// Position retrieves an internal margin position by userID and symbol.
+func (pme *PaperMatchingEngine) Position(userID, symbol string) (*MarginPosition, bool) {
 	pme.mu.RLock()
 	defer pme.mu.RUnlock()
 

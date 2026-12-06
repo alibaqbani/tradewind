@@ -86,7 +86,7 @@ func TestRisk_NilSafety(t *testing.T) {
 		risk := NewRisk(nilStore, nil, nil)
 		require.NotNil(t, risk)
 
-		positions, err := risk.GetOpenPositions(ctx, "binance", "BTCUSDT")
+		positions, err := risk.OpenPositions(ctx, "binance", "BTCUSDT")
 		assert.NoError(t, err)
 		assert.Nil(t, positions)
 
@@ -110,7 +110,7 @@ func TestRisk_NilSafety(t *testing.T) {
 	t.Run("Nil Risk pointer methods do not panic", func(t *testing.T) {
 		var nilRisk *Risk
 
-		positions, err := nilRisk.GetOpenPositions(ctx, "binance", "BTCUSDT")
+		positions, err := nilRisk.OpenPositions(ctx, "binance", "BTCUSDT")
 		assert.NoError(t, err)
 		assert.Nil(t, positions)
 
@@ -129,13 +129,13 @@ func TestRisk_NilSafety(t *testing.T) {
 		assert.Nil(t, nilRisk.KillSwitch())
 		assert.Nil(t, nilRisk.ShadowRecoveryEngine())
 
-		assert.Equal(t, 1.0, nilRisk.GetSizeMultiplier("user1"))
+		assert.Equal(t, 1.0, nilRisk.SizeMultiplier("user1"))
 
 		nilRisk.Halt(ctx, "reason", "MANUAL")
 		nilRisk.Resume(ctx)
 		nilRisk.ResetUserState("user1")
 
-		conf, err := nilRisk.GetRequiredConfidence(ctx, "user1", nil)
+		conf, err := nilRisk.RequiredConfidence(ctx, "user1", nil)
 		assert.NoError(t, err)
 		assert.Equal(t, 0.70, conf)
 	})
@@ -556,12 +556,12 @@ func TestRisk_KillSwitchMethods(t *testing.T) {
 	assert.NotNil(t, risk.KillSwitch())
 	assert.NotNil(t, risk.ShadowRecoveryEngine())
 
-	conf, err := risk.GetRequiredConfidence(ctx, "u1", nil)
+	conf, err := risk.RequiredConfidence(ctx, "u1", nil)
 	assert.NoError(t, err)
 	assert.Equal(t, 0.70, conf)
 
 	s := &Settings{ConfidenceThreshold: 0.82}
-	conf2, err2 := risk.GetRequiredConfidence(ctx, "u1", s)
+	conf2, err2 := risk.RequiredConfidence(ctx, "u1", s)
 	assert.NoError(t, err2)
 	assert.Equal(t, 0.82, conf2)
 
@@ -711,7 +711,7 @@ func TestRisk_PositionAndSyncMethods(t *testing.T) {
 	assert.NoError(t, err)
 	assert.False(t, hasNo)
 
-	openPositions, err := risk.GetOpenPositions(ctx, "binance", "BTC/USDT")
+	openPositions, err := risk.OpenPositions(ctx, "binance", "BTC/USDT")
 	assert.NoError(t, err)
 	assert.Len(t, openPositions, 1)
 
@@ -721,7 +721,7 @@ func TestRisk_PositionAndSyncMethods(t *testing.T) {
 	err = risk.ClosePosition(ctx, userID, "p1", 50000.0, "take_profit")
 	assert.NoError(t, err)
 
-	mult := risk.GetSizeMultiplier(userID)
+	mult := risk.SizeMultiplier(userID)
 	assert.Equal(t, 1.0, mult)
 }
 

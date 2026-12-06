@@ -37,7 +37,7 @@ the `PositionStore` interface.
   `github.com/gorilla/websocket` v1.5.4-0.20240701034025-d67f41855da4
   (a pinned pre-release commit: it fixes the weak-PRNG WebSocket mask
   key, GO-2026-6278, and no v1.5.4 release exists yet), plus
-  `golang.org/x/net` v0.60.0, which gorilla needs for proxy support.
+  `golang.org/x/net` v0.62.0, which gorilla needs for proxy support.
 - Positions: open/close/partial close, stop-loss and take-profit,
   breakeven stops, trailing stops, PnL and drawdown tracking.
 - Risk: circuit breaker, kill switch, loss-streak throttling,
@@ -84,12 +84,37 @@ the `PositionStore` interface.
 - Flat single package split into `types`, `engine`, `positions`,
   `risk` and `execution` subpackages behind a root facade; all 215
   exported names unchanged.
+- Renamed 15 property getters to drop the `Get` prefix, per Go
+  naming conventions: `GetRequiredConfidence` →
+  `RequiredConfidence` (on `Risk` and on `Throttler`),
+  `GetRequiredConfidenceThreshold` →
+  `RequiredConfidenceThreshold`, `GetSizeMultiplier` →
+  `SizeMultiplier`, `GetRiskStatus` → `RiskStatus`, `GetTier` →
+  `Tier`, `GetHaltType` → `HaltType`, `GetLatencyProfile` →
+  `LatencyProfile`, `GetPrecisionRule` → `PrecisionRule`,
+  `GetRule` → `Rule`, `GetOrdersByLevel` → `OrdersByLevel`,
+  `GetLossStreakConsecutiveCount` →
+  `LossStreakConsecutiveCount`, `GetRiskThrottlingScaleRatio` →
+  `RiskThrottlingScaleRatio`, `GetOpenPositions` →
+  `OpenPositions`, `GetPosition` → `Position` (on
+  `PaperMatchingEngine`). Store lookups keep `Get` (`GetOrder`,
+  `GetSettings`, `GetOrderStatus`, `GetAdapter`). Breaking before
+  v0.1.0, as expected; the API is still unstable.
 
 ### Removed
 
 - Removed the second exchange latency profile and all references
   to it. Binance is the only pre-defined exchange profile until
   the exchange decision is made.
+- Internalised names with no host use: `CorrelationGroup` and
+  `DefaultCorrelationGroups` are now unexported
+  (`correlationGroup`, `defaultCorrelationGroups`);
+  `ExecutionRegistry` and `NewExecutionRegistry` are now
+  unexported (`executionRegistry`, `newExecutionRegistry`);
+  `DefaultImpactConfig` and `ProfileBinance` are now unexported
+  package-level vars (`defaultImpactConfig`, `profileBinance`);
+  the `ExecutionService` interface is deleted outright — it had
+  no production callers, only a test assertion.
 
 ### Fixed
 
@@ -100,3 +125,6 @@ the `PositionStore` interface.
 - `PaperMatchingEngine.ApplyFunding` now returns funding errors
   (for example an invalid mark price) instead of discarding them;
   it previously always returned nil.
+- Bumped `golang.org/x/net` v0.60.0 → v0.62.0 (indirect, via
+  gorilla/websocket): fixes GO-2026-6866 and GO-2026-6860; neither
+  vulnerability was called by the library.

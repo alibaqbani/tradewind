@@ -26,7 +26,7 @@ func TestQueueTracker_RegisterAndGetOrder(t *testing.T) {
 	require.True(t, exists)
 	assert.Equal(t, order, fetched)
 
-	ordersAtLevel := qt.GetOrdersByLevel("BTC/USDT", 50000.0)
+	ordersAtLevel := qt.OrdersByLevel("BTC/USDT", 50000.0)
 	require.Len(t, ordersAtLevel, 1)
 	assert.Equal(t, "ord-1", ordersAtLevel[0].OrderID)
 
@@ -47,9 +47,9 @@ func TestQueueTracker_ReRegisterOrder(t *testing.T) {
 	qt.RegisterOrder("ord-1", "BTC/USDT", tradewind.SideBuy, 50100.0, 2.0, 5.0)
 
 	assert.Equal(t, 1, qt.ActiveOrderCount())
-	require.Empty(t, qt.GetOrdersByLevel("BTC/USDT", 50000.0))
+	require.Empty(t, qt.OrdersByLevel("BTC/USDT", 50000.0))
 
-	ordersAtNew := qt.GetOrdersByLevel("BTC/USDT", 50100.0)
+	ordersAtNew := qt.OrdersByLevel("BTC/USDT", 50100.0)
 	require.Len(t, ordersAtNew, 1)
 	assert.Equal(t, 2.0, ordersAtNew[0].Quantity)
 	assert.Equal(t, 5.0, ordersAtNew[0].VolumeAhead)
@@ -64,7 +64,7 @@ func TestQueueTracker_CancelOrder(t *testing.T) {
 
 	_, exists := qt.GetOrder("ord-1")
 	assert.False(t, exists)
-	assert.Empty(t, qt.GetOrdersByLevel("BTC/USDT", 50000.0))
+	assert.Empty(t, qt.OrdersByLevel("BTC/USDT", 50000.0))
 	assert.Equal(t, 0, qt.ActiveOrderCount())
 }
 
@@ -223,7 +223,7 @@ func TestQueueTracker_ConcurrencySafety(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			qt.GetOrder("ord-id")
-			qt.GetOrdersByLevel("BTC/USDT", 50000.0)
+			qt.OrdersByLevel("BTC/USDT", 50000.0)
 			qt.ActiveOrderCount()
 		}()
 	}

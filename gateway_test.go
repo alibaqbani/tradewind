@@ -9,15 +9,13 @@ import (
 	"github.com/stretchr/testify/mock"
 )
 
-// MockExecutionGateway is a mock implementation of ExecutionAdapter and
-// ExecutionService.
+// MockExecutionGateway is a mock implementation of ExecutionAdapter.
 type MockExecutionGateway struct {
 	mock.Mock
 }
 
 var (
 	_ tradewind.ExecutionAdapter = (*MockExecutionGateway)(nil)
-	_ tradewind.ExecutionService = (*MockExecutionGateway)(nil)
 )
 
 func (m *MockExecutionGateway) PlaceOrder(ctx context.Context, order *tradewind.Order) (*tradewind.Order, error) {

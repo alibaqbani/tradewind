@@ -390,17 +390,17 @@ func TestPrecisionValidator_ProcessOrderAndRulesStore(t *testing.T) {
 
 	pv := NewPrecisionValidator(rule1)
 
-	// Test GetRule
-	r, ok := pv.GetRule("BTC/USDT")
+	// Test Rule
+	r, ok := pv.Rule("BTC/USDT")
 	assert.True(t, ok)
 	assert.Equal(t, rule1, r)
 
-	// Test GetRule with canonical match
-	rCan, okCan := pv.GetRule("BTCUSDT")
+	// Test Rule with canonical match
+	rCan, okCan := pv.Rule("BTCUSDT")
 	assert.True(t, okCan)
 	assert.Equal(t, rule1, rCan)
 
-	_, ok = pv.GetRule("ETHUSDT")
+	_, ok = pv.Rule("ETHUSDT")
 	assert.False(t, ok)
 
 	// Test SetRule
@@ -412,11 +412,11 @@ func TestPrecisionValidator_ProcessOrderAndRulesStore(t *testing.T) {
 	}
 	pv.SetRule(rule2)
 
-	r2, ok := pv.GetRule("ETH_USDT")
+	r2, ok := pv.Rule("ETH_USDT")
 	assert.True(t, ok)
 	assert.Equal(t, rule2, r2)
 
-	r2Can, ok := pv.GetRule("ETHUSDT")
+	r2Can, ok := pv.Rule("ETHUSDT")
 	assert.True(t, ok)
 	assert.Equal(t, rule2, r2Can)
 

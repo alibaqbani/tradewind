@@ -33,11 +33,11 @@ func TestShadowRecoveryEngine_StateTransitions(t *testing.T) {
 	engine := tradewind.NewShadowRecoveryEngine()
 
 	// Initial status check
-	status, err := engine.GetRiskStatus(ctx)
+	status, err := engine.RiskStatus(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, tradewind.RiskStatusNormal, status)
 
-	ratio, err := engine.GetRiskThrottlingScaleRatio(ctx)
+	ratio, err := engine.RiskThrottlingScaleRatio(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 1.0, ratio)
 
@@ -45,28 +45,28 @@ func TestShadowRecoveryEngine_StateTransitions(t *testing.T) {
 	status, err = engine.UpdateLossStreak(ctx, 1)
 	require.NoError(t, err)
 	assert.Equal(t, tradewind.RiskStatusNormal, status)
-	ratio, _ = engine.GetRiskThrottlingScaleRatio(ctx)
+	ratio, _ = engine.RiskThrottlingScaleRatio(ctx)
 	assert.Equal(t, 0.50, ratio)
 
 	// Update loss streak to 2 losses
 	status, err = engine.UpdateLossStreak(ctx, 2)
 	require.NoError(t, err)
 	assert.Equal(t, tradewind.RiskStatusNormal, status)
-	ratio, _ = engine.GetRiskThrottlingScaleRatio(ctx)
+	ratio, _ = engine.RiskThrottlingScaleRatio(ctx)
 	assert.Equal(t, 0.25, ratio)
 
 	// Update loss streak to 3 losses -> transitions to SHADOW_VERIFICATION
 	status, err = engine.UpdateLossStreak(ctx, 3)
 	require.NoError(t, err)
 	assert.Equal(t, tradewind.RiskStatusShadowVerification, status)
-	ratio, _ = engine.GetRiskThrottlingScaleRatio(ctx)
+	ratio, _ = engine.RiskThrottlingScaleRatio(ctx)
 	assert.Equal(t, 0.125, ratio)
 
 	verified, err := engine.IsShadowRecoveryVerified(ctx)
 	require.NoError(t, err)
 	assert.False(t, verified)
 
-	count, err := engine.GetLossStreakConsecutiveCount(ctx)
+	count, err := engine.LossStreakConsecutiveCount(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 3, count)
 }
@@ -84,7 +84,7 @@ func TestShadowRecoveryEngine_RecordShadowOutcome(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, verified)
 
-	status, _ := engine.GetRiskStatus(ctx)
+	status, _ := engine.RiskStatus(ctx)
 	assert.Equal(t, tradewind.RiskStatusShadowVerification, status)
 
 	// 1st winning shadow setup (P&L > 0)
@@ -98,7 +98,7 @@ func TestShadowRecoveryEngine_RecordShadowOutcome(t *testing.T) {
 	assert.True(t, verified)
 
 	// Status should transition back to NORMAL
-	status, _ = engine.GetRiskStatus(ctx)
+	status, _ = engine.RiskStatus(ctx)
 	assert.Equal(t, tradewind.RiskStatusNormal, status)
 
 	verifiedFlag, _ := engine.IsShadowRecoveryVerified(ctx)
@@ -125,15 +125,15 @@ func TestShadowRecoveryEngine_Validation(t *testing.T) {
 	_, err = engine.RecordShadowOutcome(nilCtx, 10.0)
 	assert.ErrorIs(t, err, tradewind.ErrNilContext)
 
-	_, err = engine.GetRiskStatus(nilCtx)
+	_, err = engine.RiskStatus(nilCtx)
 	assert.ErrorIs(t, err, tradewind.ErrNilContext)
 
 	_, err = engine.IsShadowRecoveryVerified(nilCtx)
 	assert.ErrorIs(t, err, tradewind.ErrNilContext)
 
-	_, err = engine.GetRiskThrottlingScaleRatio(nilCtx)
+	_, err = engine.RiskThrottlingScaleRatio(nilCtx)
 	assert.ErrorIs(t, err, tradewind.ErrNilContext)
 
-	_, err = engine.GetLossStreakConsecutiveCount(nilCtx)
+	_, err = engine.LossStreakConsecutiveCount(nilCtx)
 	assert.ErrorIs(t, err, tradewind.ErrNilContext)
 }
