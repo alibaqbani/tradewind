@@ -50,7 +50,7 @@ only. **No real money moves, ever.**
 go get github.com/alibaqbani/papertrade
 ```
 
-Requires Go 1.26 or later. See
+Requires Go 1.27. See
 [Supported Go versions](#supported-go-versions) below.
 
 ## Quick start
@@ -335,9 +335,9 @@ documentation for the main API paths.
 
 ## Supported Go versions
 
-Go 1.26 and 1.27 — the two versions CI tests (see
+Go 1.27 — the only version CI tests (see
 [.github/workflows/ci.yml](.github/workflows/ci.yml)). The module
-declares `go 1.26.3`.
+declares `go 1.27`.
 
 ## Contributing
 
