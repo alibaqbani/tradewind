@@ -22,6 +22,14 @@ the `PositionStore` interface.
   position tracking, latency simulation, market impact, tiered margin,
   funding payments, precision rules (tick size, step size, min
   notional).
+- Backtesting harness (`backtest` subpackage): replay historical
+  candles through a host `Strategy` against the paper engine, with a
+  `HistoryStore` interface and an in-memory store. Single-position,
+  market orders through the simulated adapter, stop-loss and
+  take-profit evaluated on each candle's high and low, and win rate,
+  profit factor, max drawdown, Sharpe ratio, trades and an equity
+  curve in the result. Runnable moving-average demo in
+  `examples/backtest`. The library ships no real strategy.
 - Positions: open/close/partial close, stop-loss and take-profit,
   breakeven stops, trailing stops, PnL and drawdown tracking.
 - Risk: circuit breaker, kill switch, loss-streak throttling,
