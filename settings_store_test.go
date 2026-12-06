@@ -1,20 +1,22 @@
-package papertrade
+package papertrade_test
 
 import (
 	"context"
+	"testing"
+
+	"github.com/alibaqbani/papertrade"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestMemSettingsStoreRoundTrip(t *testing.T) {
 	ctx := context.Background()
-	store := NewMemSettingsStore()
+	store := papertrade.NewMemSettingsStore()
 
 	_, err := store.GetSettings(ctx, "user-1")
-	assert.ErrorIs(t, err, ErrNotFound)
+	assert.ErrorIs(t, err, papertrade.ErrNotFound)
 
-	s := NewDefaultSettings("user-1")
+	s := papertrade.NewDefaultSettings("user-1")
 	s.ExchangeName = "binance"
 	s.Symbols = []string{"BTCUSDT", "ETHUSDT"}
 	require.NoError(t, store.SaveSettings(ctx, s))
@@ -43,9 +45,9 @@ func TestMemSettingsStoreRoundTrip(t *testing.T) {
 
 func TestMemSettingsStoreUpsert(t *testing.T) {
 	ctx := context.Background()
-	store := NewMemSettingsStore()
+	store := papertrade.NewMemSettingsStore()
 
-	s := NewDefaultSettings("user-1")
+	s := papertrade.NewDefaultSettings("user-1")
 	s.MaxOpenPositions = 3
 	require.NoError(t, store.SaveSettings(ctx, s))
 

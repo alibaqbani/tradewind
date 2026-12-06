@@ -3,11 +3,12 @@ package execution
 import (
 	"context"
 	"fmt"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 
 	"github.com/alibaqbani/papertrade/types"
 )
@@ -47,16 +48,6 @@ func (m *enforcerMockSettingsStore) GetSettingsBySymbol(ctx context.Context, exc
 	}
 
 	return args.Get(0).([]*types.Settings), args.Error(1)
-}
-
-type enforcerMockFeeProvider struct {
-	mock.Mock
-}
-
-func (m *enforcerMockFeeProvider) GetFeeRates(ctx context.Context, userID, exchange, symbol string) (types.FeeRates, error) {
-	args := m.Called(ctx, userID, exchange, symbol)
-
-	return args.Get(0).(types.FeeRates), args.Error(1)
 }
 
 // MockEnforcerPositionManager is a mock implementation of EnforcerPositionManager.

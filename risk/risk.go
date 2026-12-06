@@ -12,6 +12,7 @@ import (
 	"github.com/alibaqbani/papertrade/types"
 )
 
+// Errors returned by risk checks.
 var (
 	ErrInvalidConviction = errors.New("invalid conviction: must be between 0 and 1")
 	ErrConvictionTooLow  = errors.New("conviction too low")
@@ -22,6 +23,7 @@ var (
 )
 
 // Risk handles risk-related checks for trading operations.
+// It is safe for concurrent use.
 type Risk struct {
 	mu            sync.RWMutex
 	positionStore types.PositionStore
@@ -190,7 +192,7 @@ func (m *Risk) GetOpenPositions(ctx context.Context, exchange, symbol string) ([
 	// Multi-Tenancy: Passing empty userID to list across all users
 	positions, err := store.ListOpenBySymbol(ctx, "", symbol)
 	if err != nil {
-		types.LogError(ctx, "❌ Failed to check for open positions by symbol", "symbol", symbol, "error", err)
+		types.LogError(ctx, "Failed to check for open positions by symbol", "symbol", symbol, "error", err)
 
 		return nil, fmt.Errorf("list open positions by symbol %s: %w", symbol, err)
 	}
@@ -256,7 +258,7 @@ func (m *Risk) HandleSettingsUpdate(ctx context.Context, set *types.Settings) {
 	if set == nil {
 		return
 	}
-	types.LogInfo(ctx, "🛡️ Risk Manager: Updating cached settings", "userID", set.UserID)
+	types.LogInfo(ctx, "️ Risk Manager: Updating cached settings", "userID", set.UserID)
 	m.settingsStore.Update(set)
 }
 
@@ -272,7 +274,7 @@ func (m *Risk) CheckKillSwitch(ctx context.Context, userID string) (halted bool,
 
 	userSettings, err := m.getSettings(ctx, userID)
 	if err != nil {
-		types.LogError(ctx, "❌ Failed to fetch user settings", "user", userID, "error", err)
+		types.LogError(ctx, "Failed to fetch user settings", "user", userID, "error", err)
 	}
 
 	if userSettings == nil {
@@ -346,7 +348,7 @@ func (m *Risk) performThrottleCheck(ctx context.Context, userID string, state *u
 	if time.Since(lastCheck) > 5*time.Second {
 		multiplier, behHalted, until, behReason, err := m.throttler.CalculateThrottles(ctx, userID, s)
 		if err != nil {
-			types.LogError(ctx, "❌ Failed to calculate behavioral throttles", "user", userID, "error", err)
+			types.LogError(ctx, "Failed to calculate behavioral throttles", "user", userID, "error", err)
 		} else {
 			m.mu.Lock()
 			state.sizeMultiplier = multiplier
@@ -388,7 +390,7 @@ func (m *Risk) CanTrade(ctx context.Context, userID string, size, price float64)
 	// Fetch settings outside the lock
 	userSettings, err := m.getSettings(ctx, userID)
 	if err != nil {
-		types.LogError(ctx, "❌ Failed to fetch user settings for trade check", "user", userID, "error", err)
+		types.LogError(ctx, "Failed to fetch user settings for trade check", "user", userID, "error", err)
 	}
 
 	if userSettings == nil {
@@ -443,7 +445,7 @@ func (m *Risk) CanTradeSetup(ctx context.Context, setup *types.Setup, size float
 
 	userSettings, err := m.getSettings(ctx, setup.UserID)
 	if err != nil {
-		types.LogError(ctx, "❌ Failed to fetch user settings for trade setup check", "user", setup.UserID, "error", err)
+		types.LogError(ctx, "Failed to fetch user settings for trade setup check", "user", setup.UserID, "error", err)
 	}
 	if userSettings == nil {
 		userSettings = types.NewDefaultSettings(setup.UserID)
@@ -831,7 +833,7 @@ func (m *Risk) CalculateSize(ctx context.Context, setup *types.Setup, conviction
 
 	userSettings, err := m.getSettings(ctx, setup.UserID)
 	if err != nil {
-		types.LogError(ctx, "❌ Failed to fetch user settings for size calculation", "user", setup.UserID, "error", err)
+		types.LogError(ctx, "Failed to fetch user settings for size calculation", "user", setup.UserID, "error", err)
 	}
 
 	if userSettings == nil {

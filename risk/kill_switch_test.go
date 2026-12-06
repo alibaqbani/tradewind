@@ -2,9 +2,10 @@ package risk
 
 import (
 	"context"
-	"github.com/stretchr/testify/assert"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func TestKillSwitch_Unit(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"github.com/alibaqbani/papertrade/types"
 )
 
+// Errors returned by precision validation.
 var (
 	ErrInvalidTickSize  = errors.New("invalid tick size")
 	ErrInvalidLotSize   = errors.New("invalid lot size / step size")

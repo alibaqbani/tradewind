@@ -12,7 +12,8 @@ import (
 // returned pointer, and returns copies for the same reason. Orders are
 // keyed by order ID; listings filter by the order's UserID. A lookup
 // with an empty userID matches an order of any user, which is how the
-// adapter looks orders up by ID alone.
+// adapter looks orders up by ID alone. The zero value is not usable;
+// use NewMemOrderStore.
 type MemOrderStore struct {
 	mu     sync.RWMutex
 	orders map[string]Order

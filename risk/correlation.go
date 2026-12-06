@@ -65,7 +65,8 @@ func NewCorrelationTracker(store types.PositionStore, threshold float64) *Correl
 // GetGroupExposures calculates current absolute exposure for all correlation groups.
 func (t *CorrelationTracker) GetGroupExposures(ctx context.Context) (map[string]float64, error) {
 	store := t.ensureStore()
-	// TODO: Phase 1 multi-tenancy. Using empty string for global risk check.
+	// An empty userID lists positions for all users, which is what the
+	// global risk check needs.
 	positions, err := store.List(ctx, "")
 	if err != nil {
 		return nil, fmt.Errorf("list positions: %w", err)

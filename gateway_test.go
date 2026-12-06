@@ -1,10 +1,12 @@
-package papertrade
+package papertrade_test
 
 import (
 	"context"
+	"testing"
+
+	"github.com/alibaqbani/papertrade"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
-	"testing"
 )
 
 // MockExecutionGateway is a mock implementation of ExecutionAdapter and
@@ -14,56 +16,56 @@ type MockExecutionGateway struct {
 }
 
 var (
-	_ ExecutionAdapter = (*MockExecutionGateway)(nil)
-	_ ExecutionService = (*MockExecutionGateway)(nil)
+	_ papertrade.ExecutionAdapter = (*MockExecutionGateway)(nil)
+	_ papertrade.ExecutionService = (*MockExecutionGateway)(nil)
 )
 
-func (m *MockExecutionGateway) PlaceOrder(ctx context.Context, order *Order) (*Order, error) {
+func (m *MockExecutionGateway) PlaceOrder(ctx context.Context, order *papertrade.Order) (*papertrade.Order, error) {
 	args := m.Called(ctx, order)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).(*Order), args.Error(1)
+	return args.Get(0).(*papertrade.Order), args.Error(1)
 }
 
-func (m *MockExecutionGateway) FetchPositions(ctx context.Context, userID string) ([]*Position, error) {
+func (m *MockExecutionGateway) FetchPositions(ctx context.Context, userID string) ([]*papertrade.Position, error) {
 	args := m.Called(ctx, userID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).([]*Position), args.Error(1)
+	return args.Get(0).([]*papertrade.Position), args.Error(1)
 }
 
-func (m *MockExecutionGateway) CancelOrder(ctx context.Context, orderID string) (*Order, error) {
+func (m *MockExecutionGateway) CancelOrder(ctx context.Context, orderID string) (*papertrade.Order, error) {
 	args := m.Called(ctx, orderID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).(*Order), args.Error(1)
+	return args.Get(0).(*papertrade.Order), args.Error(1)
 }
 
-func (m *MockExecutionGateway) GetOrderStatus(ctx context.Context, orderID string) (*Order, error) {
+func (m *MockExecutionGateway) GetOrderStatus(ctx context.Context, orderID string) (*papertrade.Order, error) {
 	args := m.Called(ctx, orderID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).(*Order), args.Error(1)
+	return args.Get(0).(*papertrade.Order), args.Error(1)
 }
 
-func (m *MockExecutionGateway) Execute(ctx context.Context, order *Order) (*Order, error) {
+func (m *MockExecutionGateway) Execute(ctx context.Context, order *papertrade.Order) (*papertrade.Order, error) {
 	args := m.Called(ctx, order)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).(*Order), args.Error(1)
+	return args.Get(0).(*papertrade.Order), args.Error(1)
 }
 
-func (m *MockExecutionGateway) HandleSettingsUpdate(ctx context.Context, settings *Settings) error {
+func (m *MockExecutionGateway) HandleSettingsUpdate(ctx context.Context, settings *papertrade.Settings) error {
 	args := m.Called(ctx, settings)
 
 	return args.Error(0)
@@ -74,17 +76,17 @@ func TestExecutionGatewayInterface(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("PlaceOrder", func(t *testing.T) {
-		order := &Order{
+		order := &papertrade.Order{
 			Symbol:        "BTCUSDT",
-			Side:          SideBuy,
-			Type:          OrderTypeLimit,
+			Side:          papertrade.SideBuy,
+			Type:          papertrade.OrderTypeLimit,
 			Quantity:      1.0,
 			Price:         50000.0,
 			ClientOrderID: "client-123",
 		}
 		expectedOrder := *order
 		expectedOrder.ID = "123"
-		expectedOrder.Status = OrderStatusNew
+		expectedOrder.Status = papertrade.OrderStatusNew
 
 		mockGateway.On("PlaceOrder", ctx, order).Return(&expectedOrder, nil)
 
@@ -93,15 +95,15 @@ func TestExecutionGatewayInterface(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, "123", result.ID)
 		assert.Equal(t, "client-123", result.ClientOrderID)
-		assert.Equal(t, OrderStatusNew, result.Status)
+		assert.Equal(t, papertrade.OrderStatusNew, result.Status)
 		mockGateway.AssertExpectations(t)
 	})
 
 	t.Run("CancelOrder", func(t *testing.T) {
-		expectedOrder := &Order{
+		expectedOrder := &papertrade.Order{
 			ID:     "123",
 			Symbol: "BTCUSDT",
-			Status: OrderStatusCancelled,
+			Status: papertrade.OrderStatusCancelled,
 		}
 		mockGateway.On("CancelOrder", ctx, "123").Return(expectedOrder, nil)
 
@@ -109,36 +111,36 @@ func TestExecutionGatewayInterface(t *testing.T) {
 
 		assert.NoError(t, err)
 		assert.Equal(t, "123", result.ID)
-		assert.Equal(t, OrderStatusCancelled, result.Status)
+		assert.Equal(t, papertrade.OrderStatusCancelled, result.Status)
 		mockGateway.AssertExpectations(t)
 	})
 
 	t.Run("GetOrderStatus", func(t *testing.T) {
-		expectedOrder := &Order{
+		expectedOrder := &papertrade.Order{
 			ID:     "123",
 			Symbol: "BTCUSDT",
-			Status: OrderStatusFilled,
+			Status: papertrade.OrderStatusFilled,
 		}
 		mockGateway.On("GetOrderStatus", ctx, "123").Return(expectedOrder, nil)
 
 		result, err := mockGateway.GetOrderStatus(ctx, "123")
 
 		assert.NoError(t, err)
-		assert.Equal(t, OrderStatusFilled, result.Status)
+		assert.Equal(t, papertrade.OrderStatusFilled, result.Status)
 		mockGateway.AssertExpectations(t)
 	})
 
 	t.Run("Execute", func(t *testing.T) {
-		order := &Order{
+		order := &papertrade.Order{
 			Symbol:   "BTCUSDT",
-			Side:     SideBuy,
-			Type:     OrderTypeMarket,
+			Side:     papertrade.SideBuy,
+			Type:     papertrade.OrderTypeMarket,
 			Quantity: 0.1,
 			Price:    50000.0,
 		}
 		expectedOrder := *order
 		expectedOrder.ID = "124"
-		expectedOrder.Status = OrderStatusFilled
+		expectedOrder.Status = papertrade.OrderStatusFilled
 
 		mockGateway.On("Execute", ctx, order).Return(&expectedOrder, nil)
 
@@ -146,12 +148,12 @@ func TestExecutionGatewayInterface(t *testing.T) {
 
 		assert.NoError(t, err)
 		assert.Equal(t, "124", result.ID)
-		assert.Equal(t, OrderStatusFilled, result.Status)
+		assert.Equal(t, papertrade.OrderStatusFilled, result.Status)
 		mockGateway.AssertExpectations(t)
 	})
 
 	t.Run("FetchPositions", func(t *testing.T) {
-		expected := []*Position{{ID: "pos-1", Symbol: "BTCUSDT", Status: PositionStatusOpen}}
+		expected := []*papertrade.Position{{ID: "pos-1", Symbol: "BTCUSDT", Status: papertrade.PositionStatusOpen}}
 		mockGateway.On("FetchPositions", ctx, "user-1").Return(expected, nil)
 
 		result, err := mockGateway.FetchPositions(ctx, "user-1")
@@ -162,7 +164,7 @@ func TestExecutionGatewayInterface(t *testing.T) {
 	})
 
 	t.Run("HandleSettingsUpdate", func(t *testing.T) {
-		settings := NewDefaultSettings("")
+		settings := papertrade.NewDefaultSettings("")
 		mockGateway.On("HandleSettingsUpdate", ctx, settings).Return(nil)
 
 		err := mockGateway.HandleSettingsUpdate(ctx, settings)

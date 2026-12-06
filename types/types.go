@@ -8,6 +8,7 @@ import (
 // Side is the direction of an order: buy or sell.
 type Side string
 
+// Side values for an order: buy or sell.
 const (
 	SideBuy  Side = "BUY"
 	SideSell Side = "SELL"
@@ -16,6 +17,7 @@ const (
 // PositionSide is the direction of a position: long or short.
 type PositionSide string
 
+// PositionSide values for a position: long or short.
 const (
 	PositionSideLong  PositionSide = "LONG"
 	PositionSideShort PositionSide = "SHORT"
@@ -25,6 +27,7 @@ const (
 // only; stop orders are not part of the library.
 type OrderType string
 
+// Order type values.
 const (
 	OrderTypeMarket OrderType = "MARKET"
 	OrderTypeLimit  OrderType = "LIMIT"
@@ -40,6 +43,7 @@ const (
 // OrderStatus is the lifecycle state of an order.
 type OrderStatus string
 
+// Order status values.
 const (
 	OrderStatusNew             OrderStatus = "NEW"
 	OrderStatusPartiallyFilled OrderStatus = "PARTIALLY_FILLED"
@@ -51,6 +55,7 @@ const (
 // TimeInForce controls how long an order stays active.
 type TimeInForce string
 
+// TimeInForce values.
 const (
 	TimeInForceGTC      TimeInForce = "GTC"
 	TimeInForceIOC      TimeInForce = "IOC"
@@ -88,6 +93,7 @@ type OrderEvent struct {
 	Type  string
 }
 
+// Order event type values.
 const (
 	OrderEventTypePlaced    = "PLACED"
 	OrderEventTypeFilled    = "FILLED"
@@ -101,6 +107,7 @@ type PositionEvent struct {
 	Type string
 }
 
+// Position event type values.
 const (
 	EventTypeOpened  = "OPENED"
 	EventTypeClosed  = "CLOSED"
@@ -129,6 +136,7 @@ type FeeRates struct {
 }
 
 var (
+	// ErrOrderNotFound is returned when an order ID is not found in the store.
 	ErrOrderNotFound = errors.New("order not found")
 
 	// ErrOrderNil is returned when a nil order is passed to PlaceOrder

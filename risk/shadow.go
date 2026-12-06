@@ -14,12 +14,14 @@ const (
 	RiskStatusShadowVerification = "SHADOW_VERIFICATION"
 )
 
+// Errors returned by shadow recovery.
 var (
 	ErrNilContext       = errors.New("context cannot be nil")
 	ErrInvalidLossCount = errors.New("consecutive losses count cannot be negative")
 )
 
 // ShadowRecoveryEngine manages geometric streak throttling and shadow regime recovery.
+// It is safe for concurrent use.
 type ShadowRecoveryEngine struct {
 	mu                         sync.RWMutex
 	lossStreakConsecutiveCount int

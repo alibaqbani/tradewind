@@ -1,22 +1,24 @@
-package papertrade
+package papertrade_test
 
 import (
 	"context"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/alibaqbani/papertrade"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func createTestDepth(symbol string, bestBid, bestAsk float64) *Depth {
-	return &Depth{
+func createTestDepth(symbol string, bestBid, bestAsk float64) *papertrade.Depth {
+	return &papertrade.Depth{
 		Symbol: symbol,
-		Bids: []Level{
+		Bids: []papertrade.Level{
 			{Price: bestBid, Quantity: 10.0},
 			{Price: bestBid - 1.0, Quantity: 20.0},
 		},
-		Asks: []Level{
+		Asks: []papertrade.Level{
 			{Price: bestAsk, Quantity: 10.0},
 			{Price: bestAsk + 1.0, Quantity: 20.0},
 		},
@@ -28,15 +30,15 @@ func TestPaperMatchingEngine_MarketOrderExecution(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	cfg := &PaperEngineConfig{
+	cfg := &papertrade.PaperEngineConfig{
 		MakerFeeRate: 0.0002, // 0.02%
 		TakerFeeRate: 0.0005, // 0.05%
-		LatencyConfig: LatencyConfig{
+		LatencyConfig: papertrade.LatencyConfig{
 			LatencyFunc: func() time.Duration { return 0 },
 		},
 	}
 
-	engine := NewPaperMatchingEngine(ctx, cfg)
+	engine := papertrade.NewPaperMatchingEngine(ctx, cfg)
 	defer func() {
 		_ = engine.Close()
 	}()
@@ -45,10 +47,10 @@ func TestPaperMatchingEngine_MarketOrderExecution(t *testing.T) {
 	err := engine.ApplyDepth(depth)
 	require.NoError(t, err)
 
-	var receivedFills []EngineFillEvent
+	var receivedFills []papertrade.EngineFillEvent
 	var fillMu sync.Mutex
 
-	engine.OnFill(func(event *EngineFillEvent) {
+	engine.OnFill(func(event *papertrade.EngineFillEvent) {
 		if event == nil {
 			return
 		}
@@ -57,20 +59,20 @@ func TestPaperMatchingEngine_MarketOrderExecution(t *testing.T) {
 		fillMu.Unlock()
 	})
 
-	order := &Order{
+	order := &papertrade.Order{
 		ID:        "mkt-1",
 		UserID:    "user-1",
 		Symbol:    "BTCUSDT",
-		Side:      SideBuy,
-		Type:      OrderTypeMarket,
+		Side:      papertrade.SideBuy,
+		Type:      papertrade.OrderTypeMarket,
 		Quantity:  2.0,
-		Status:    OrderStatusNew,
+		Status:    papertrade.OrderStatusNew,
 		CreatedAt: time.Now(),
 	}
 
 	executed, err := engine.ExecuteOrderDirect(ctx, order)
 	require.NoError(t, err)
-	assert.Equal(t, OrderStatusFilled, executed.Status)
+	assert.Equal(t, papertrade.OrderStatusFilled, executed.Status)
 	assert.Equal(t, 2.0, executed.FilledQty)
 	assert.True(t, executed.AvgFillPrice >= 50100.0) // 50100 + Almgren-Chriss impact
 
@@ -81,7 +83,7 @@ func TestPaperMatchingEngine_MarketOrderExecution(t *testing.T) {
 
 	assert.Equal(t, "mkt-1", fillEvent.OrderID)
 	assert.Equal(t, "user-1", fillEvent.UserID)
-	assert.Equal(t, FeeTypeTaker, fillEvent.FeeType)
+	assert.Equal(t, papertrade.FeeTypeTaker, fillEvent.FeeType)
 	assert.Equal(t, 0.0005, fillEvent.FeeRate)
 	expectedFee := 2.0 * fillEvent.Price * 0.0005
 	assert.InDelta(t, expectedFee, fillEvent.Fee, 1e-6)
@@ -91,15 +93,15 @@ func TestPaperMatchingEngine_LimitOrderQueuePlacementAndTradeMatching(t *testing
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	cfg := &PaperEngineConfig{
+	cfg := &papertrade.PaperEngineConfig{
 		MakerFeeRate: 0.0002,
 		TakerFeeRate: 0.0005,
-		LatencyConfig: LatencyConfig{
+		LatencyConfig: papertrade.LatencyConfig{
 			LatencyFunc: func() time.Duration { return 0 },
 		},
 	}
 
-	engine := NewPaperMatchingEngine(ctx, cfg)
+	engine := papertrade.NewPaperMatchingEngine(ctx, cfg)
 	defer func() {
 		_ = engine.Close()
 	}()
@@ -108,37 +110,37 @@ func TestPaperMatchingEngine_LimitOrderQueuePlacementAndTradeMatching(t *testing
 	err := engine.ApplyDepth(depth)
 	require.NoError(t, err)
 
-	fillChan := make(chan EngineFillEvent, 10)
-	engine.OnFill(func(event *EngineFillEvent) {
+	fillChan := make(chan papertrade.EngineFillEvent, 10)
+	engine.OnFill(func(event *papertrade.EngineFillEvent) {
 		if event != nil {
 			fillChan <- *event
 		}
 	})
 
 	// Passive Buy Limit order at 49800 (below best ask, does not cross)
-	order := &Order{
+	order := &papertrade.Order{
 		ID:        "limit-1",
 		UserID:    "user-2",
 		Symbol:    "BTCUSDT",
-		Side:      SideBuy,
-		Type:      OrderTypeLimit,
+		Side:      papertrade.SideBuy,
+		Type:      papertrade.OrderTypeLimit,
 		Price:     49800.0,
 		Quantity:  1.5,
-		Status:    OrderStatusNew,
+		Status:    papertrade.OrderStatusNew,
 		CreatedAt: time.Now(),
 	}
 
 	executed, err := engine.ExecuteOrderDirect(ctx, order)
 	require.NoError(t, err)
-	assert.Equal(t, OrderStatusNew, executed.Status)
+	assert.Equal(t, papertrade.OrderStatusNew, executed.Status)
 	assert.Equal(t, 0.0, executed.FilledQty)
 
 	// Simulate incoming market trade at 49800 for 2.0 quantity
-	trade := &Trade{
+	trade := &papertrade.Trade{
 		Symbol:    "BTCUSDT",
 		Price:     49800.0,
 		Quantity:  2.0,
-		Side:      SideSell,
+		Side:      papertrade.SideSell,
 		Timestamp: time.Now(),
 	}
 
@@ -149,7 +151,7 @@ func TestPaperMatchingEngine_LimitOrderQueuePlacementAndTradeMatching(t *testing
 	case fillEvent := <-fillChan:
 		assert.Equal(t, "limit-1", fillEvent.OrderID)
 		assert.Equal(t, "user-2", fillEvent.UserID)
-		assert.Equal(t, FeeTypeMaker, fillEvent.FeeType)
+		assert.Equal(t, papertrade.FeeTypeMaker, fillEvent.FeeType)
 		assert.Equal(t, 0.0002, fillEvent.FeeRate)
 		assert.Equal(t, 1.5, fillEvent.FillQty)
 		assert.True(t, fillEvent.IsFull)
@@ -164,7 +166,7 @@ func TestPaperMatchingEngine_PostOnlyFlagEnforcement(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	engine := NewPaperMatchingEngine(ctx, nil)
+	engine := papertrade.NewPaperMatchingEngine(ctx, nil)
 	defer func() {
 		_ = engine.Close()
 	}()
@@ -173,42 +175,42 @@ func TestPaperMatchingEngine_PostOnlyFlagEnforcement(t *testing.T) {
 	require.NoError(t, engine.ApplyDepth(depth))
 
 	// Post-only buy order at 50100 crosses best ask (50100) -> should be rejected
-	postOnlyOrder := &Order{
+	postOnlyOrder := &papertrade.Order{
 		ID:          "po-1",
 		UserID:      "user-1",
 		Symbol:      "BTCUSDT",
-		Side:        SideBuy,
-		Type:        OrderTypeLimit,
+		Side:        papertrade.SideBuy,
+		Type:        papertrade.OrderTypeLimit,
 		Price:       50100.0,
 		Quantity:    1.0,
-		TimeInForce: TimeInForcePostOnly,
+		TimeInForce: papertrade.TimeInForcePostOnly,
 	}
 
 	_, err := engine.ExecuteOrderDirect(ctx, postOnlyOrder)
-	assert.ErrorIs(t, err, ErrPostOnlyWouldCross)
+	assert.ErrorIs(t, err, papertrade.ErrPostOnlyWouldCross)
 
 	// Post-only buy order at 49900 does NOT cross -> should be placed
-	validPostOnly := &Order{
+	validPostOnly := &papertrade.Order{
 		ID:          "po-2",
 		UserID:      "user-1",
 		Symbol:      "BTCUSDT",
-		Side:        SideBuy,
-		Type:        OrderTypeLimit,
+		Side:        papertrade.SideBuy,
+		Type:        papertrade.OrderTypeLimit,
 		Price:       49900.0,
 		Quantity:    1.0,
-		TimeInForce: TimeInForcePostOnly,
+		TimeInForce: papertrade.TimeInForcePostOnly,
 	}
 
 	placed, err := engine.ExecuteOrderDirect(ctx, validPostOnly)
 	require.NoError(t, err)
-	assert.Equal(t, OrderStatusNew, placed.Status)
+	assert.Equal(t, papertrade.OrderStatusNew, placed.Status)
 }
 
 func TestPaperMatchingEngine_ReduceOnlyFlagEnforcement(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	engine := NewPaperMatchingEngine(ctx, nil)
+	engine := papertrade.NewPaperMatchingEngine(ctx, nil)
 	defer func() {
 		_ = engine.Close()
 	}()
@@ -217,25 +219,25 @@ func TestPaperMatchingEngine_ReduceOnlyFlagEnforcement(t *testing.T) {
 	require.NoError(t, engine.ApplyDepth(depth))
 
 	// Attempt reduce-only without open position -> should fail
-	reduceOnlyOrder := &Order{
+	reduceOnlyOrder := &papertrade.Order{
 		ID:         "ro-1",
 		UserID:     "user-1",
 		Symbol:     "BTCUSDT",
-		Side:       SideSell,
-		Type:       OrderTypeMarket,
+		Side:       papertrade.SideSell,
+		Type:       papertrade.OrderTypeMarket,
 		Quantity:   2.0,
 		ReduceOnly: true,
 	}
 
 	_, err := engine.PlaceOrder(ctx, reduceOnlyOrder)
-	assert.ErrorIs(t, err, ErrPositionNotFound)
+	assert.ErrorIs(t, err, papertrade.ErrPositionNotFound)
 
 	// Set open long position of 1.5 BTC
-	pos := &MarginPosition{
+	pos := &papertrade.MarginPosition{
 		ID:         "pos-1",
 		UserID:     "user-1",
 		Symbol:     "BTCUSDT",
-		Side:       PositionSideLong,
+		Side:       papertrade.PositionSideLong,
 		Quantity:   1.5,
 		EntryPrice: 50000.0,
 	}
@@ -246,12 +248,12 @@ func TestPaperMatchingEngine_ReduceOnlyFlagEnforcement(t *testing.T) {
 	assert.Equal(t, 1.5, retrievedPos.Quantity)
 
 	// Submit reduce-only sell order for 3.0 BTC -> should be clamped to position size (1.5 BTC)
-	clampedOrder := &Order{
+	clampedOrder := &papertrade.Order{
 		ID:         "ro-2",
 		UserID:     "user-1",
 		Symbol:     "BTCUSDT",
-		Side:       SideSell,
-		Type:       OrderTypeMarket,
+		Side:       papertrade.SideSell,
+		Type:       papertrade.OrderTypeMarket,
 		Quantity:   3.0,
 		ReduceOnly: true,
 	}
@@ -265,7 +267,7 @@ func TestPaperMatchingEngine_IOC_And_FOK_OrderFlags(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	engine := NewPaperMatchingEngine(ctx, nil)
+	engine := papertrade.NewPaperMatchingEngine(ctx, nil)
 	defer func() {
 		_ = engine.Close()
 	}()
@@ -275,52 +277,52 @@ func TestPaperMatchingEngine_IOC_And_FOK_OrderFlags(t *testing.T) {
 	require.NoError(t, engine.ApplyDepth(depth))
 
 	// 1. FOK order requiring 15.0 BTC (only 10.0 available at best ask) -> rejected
-	fokOrder := &Order{
+	fokOrder := &papertrade.Order{
 		ID:          "fok-1",
 		UserID:      "user-1",
 		Symbol:      "BTCUSDT",
-		Side:        SideBuy,
-		Type:        OrderTypeLimit,
+		Side:        papertrade.SideBuy,
+		Type:        papertrade.OrderTypeLimit,
 		Price:       50100.0,
 		Quantity:    15.0,
-		TimeInForce: TimeInForceFOK,
+		TimeInForce: papertrade.TimeInForceFOK,
 	}
 
 	_, err := engine.ExecuteOrderDirect(ctx, fokOrder)
-	assert.ErrorIs(t, err, ErrOrderFOKFailed)
+	assert.ErrorIs(t, err, papertrade.ErrOrderFOKFailed)
 
 	// 2. FOK order requiring 5.0 BTC -> full fill
-	fokOrder2 := &Order{
+	fokOrder2 := &papertrade.Order{
 		ID:          "fok-2",
 		UserID:      "user-1",
 		Symbol:      "BTCUSDT",
-		Side:        SideBuy,
-		Type:        OrderTypeLimit,
+		Side:        papertrade.SideBuy,
+		Type:        papertrade.OrderTypeLimit,
 		Price:       50100.0,
 		Quantity:    5.0,
-		TimeInForce: TimeInForceFOK,
+		TimeInForce: papertrade.TimeInForceFOK,
 	}
 
 	executedFOK, err := engine.ExecuteOrderDirect(ctx, fokOrder2)
 	require.NoError(t, err)
-	assert.Equal(t, OrderStatusFilled, executedFOK.Status)
+	assert.Equal(t, papertrade.OrderStatusFilled, executedFOK.Status)
 	assert.Equal(t, 5.0, executedFOK.FilledQty)
 
 	// 3. IOC order for non-crossing price -> canceled without fill
-	iocOrder := &Order{
+	iocOrder := &papertrade.Order{
 		ID:          "ioc-1",
 		UserID:      "user-1",
 		Symbol:      "BTCUSDT",
-		Side:        SideBuy,
-		Type:        OrderTypeLimit,
+		Side:        papertrade.SideBuy,
+		Type:        papertrade.OrderTypeLimit,
 		Price:       49000.0,
 		Quantity:    2.0,
-		TimeInForce: TimeInForceIOC,
+		TimeInForce: papertrade.TimeInForceIOC,
 	}
 
 	executedIOC, err := engine.ExecuteOrderDirect(ctx, iocOrder)
 	require.NoError(t, err)
-	assert.Equal(t, OrderStatusCancelled, executedIOC.Status)
+	assert.Equal(t, papertrade.OrderStatusCancelled, executedIOC.Status)
 	assert.Equal(t, 0.0, executedIOC.FilledQty)
 }
 
@@ -328,25 +330,25 @@ func TestPaperMatchingEngine_CancelOrder(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	cfg := &PaperEngineConfig{
-		LatencyConfig: LatencyConfig{
+	cfg := &papertrade.PaperEngineConfig{
+		LatencyConfig: papertrade.LatencyConfig{
 			LatencyFunc: func() time.Duration { return 0 },
 		},
 	}
-	engine := NewPaperMatchingEngine(ctx, cfg)
+	engine := papertrade.NewPaperMatchingEngine(ctx, cfg)
 	defer func() {
 		_ = engine.Close()
 	}()
 
-	order := &Order{
+	order := &papertrade.Order{
 		ID:        "cancel-1",
 		UserID:    "user-1",
 		Symbol:    "BTCUSDT",
-		Side:      SideBuy,
-		Type:      OrderTypeLimit,
+		Side:      papertrade.SideBuy,
+		Type:      papertrade.OrderTypeLimit,
 		Price:     49000.0,
 		Quantity:  1.0,
-		Status:    OrderStatusNew,
+		Status:    papertrade.OrderStatusNew,
 		CreatedAt: time.Now(),
 	}
 
@@ -362,17 +364,17 @@ func TestPaperMatchingEngine_ApplyFunding(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	engine := NewPaperMatchingEngine(ctx, nil)
+	engine := papertrade.NewPaperMatchingEngine(ctx, nil)
 	defer func() {
 		_ = engine.Close()
 	}()
 
 	lastFunding := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
-	pos := &MarginPosition{
+	pos := &papertrade.MarginPosition{
 		ID:              "pos-fund",
 		UserID:          "user-1",
 		Symbol:          "BTCUSDT",
-		Side:            PositionSideLong,
+		Side:            papertrade.PositionSideLong,
 		Quantity:        2.0,
 		EntryPrice:      50000.0,
 		Collateral:      10000.0,
@@ -395,12 +397,12 @@ func TestPaperMatchingEngine_PrecisionRulesAndOrderValidation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	engine := NewPaperMatchingEngine(ctx, nil)
+	engine := papertrade.NewPaperMatchingEngine(ctx, nil)
 	defer func() {
 		_ = engine.Close()
 	}()
 
-	rule := MarketRules{
+	rule := papertrade.MarketRules{
 		Symbol:      "BTCUSDT",
 		TickSize:    0.1,
 		StepSize:    0.01,
@@ -409,48 +411,48 @@ func TestPaperMatchingEngine_PrecisionRulesAndOrderValidation(t *testing.T) {
 	engine.SetPrecisionRules(rule)
 
 	// Order with invalid min notional requirement (price 5.0 * quantity 1.0 = 5.0 < minNotional 10.0)
-	order := &Order{
+	order := &papertrade.Order{
 		ID:       "prec-1",
 		Symbol:   "BTCUSDT",
-		Side:     SideBuy,
-		Type:     OrderTypeLimit,
+		Side:     papertrade.SideBuy,
+		Type:     papertrade.OrderTypeLimit,
 		Price:    5.0,
 		Quantity: 1.0,
 	}
 
 	_, err := engine.PlaceOrder(ctx, order)
-	assert.ErrorIs(t, err, ErrMinNotionalUnmet)
+	assert.ErrorIs(t, err, papertrade.ErrMinNotionalUnmet)
 }
 
 func TestPaperMatchingEngine_ClosedEngine(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	engine := NewPaperMatchingEngine(ctx, nil)
+	engine := papertrade.NewPaperMatchingEngine(ctx, nil)
 	_ = engine.Close()
 	cancel()
 
-	order := &Order{
+	order := &papertrade.Order{
 		ID:       "closed-1",
 		Symbol:   "BTCUSDT",
-		Side:     SideBuy,
-		Type:     OrderTypeMarket,
+		Side:     papertrade.SideBuy,
+		Type:     papertrade.OrderTypeMarket,
 		Quantity: 1.0,
 	}
 
 	_, err := engine.PlaceOrder(ctx, order)
-	assert.ErrorIs(t, err, ErrEngineClosed)
+	assert.ErrorIs(t, err, papertrade.ErrEngineClosed)
 
 	_, err = engine.ExecuteOrderDirect(ctx, order)
-	assert.ErrorIs(t, err, ErrEngineClosed)
+	assert.ErrorIs(t, err, papertrade.ErrEngineClosed)
 
 	err = engine.CancelOrder(ctx, "closed-1")
-	assert.ErrorIs(t, err, ErrEngineClosed)
+	assert.ErrorIs(t, err, papertrade.ErrEngineClosed)
 }
 
 func BenchmarkPaperMatchingEngine_ApplyDepth(b *testing.B) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	engine := NewPaperMatchingEngine(ctx, nil)
+	engine := papertrade.NewPaperMatchingEngine(ctx, nil)
 	defer func() {
 		_ = engine.Close()
 	}()
@@ -467,15 +469,15 @@ func TestPaperMatchingEngine_FIFOQueuePriorityProgressionAndFillConditions(t *te
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	cfg := &PaperEngineConfig{
+	cfg := &papertrade.PaperEngineConfig{
 		MakerFeeRate: 0.0002,
 		TakerFeeRate: 0.0005,
-		LatencyConfig: LatencyConfig{
+		LatencyConfig: papertrade.LatencyConfig{
 			LatencyFunc: func() time.Duration { return 0 },
 		},
 	}
 
-	engine := NewPaperMatchingEngine(ctx, cfg)
+	engine := papertrade.NewPaperMatchingEngine(ctx, cfg)
 	defer func() {
 		_ = engine.Close()
 	}()
@@ -485,8 +487,8 @@ func TestPaperMatchingEngine_FIFOQueuePriorityProgressionAndFillConditions(t *te
 	err := engine.ApplyDepth(depth)
 	require.NoError(t, err)
 
-	fillEvents := make(chan EngineFillEvent, 10)
-	engine.OnFill(func(event *EngineFillEvent) {
+	fillEvents := make(chan papertrade.EngineFillEvent, 10)
+	engine.OnFill(func(event *papertrade.EngineFillEvent) {
 		if event != nil {
 			fillEvents <- *event
 		}
@@ -494,40 +496,40 @@ func TestPaperMatchingEngine_FIFOQueuePriorityProgressionAndFillConditions(t *te
 
 	// Submit passive limit buy order at 50000.0 for 2.0 BTC.
 	// Since order book already has 10.0 BTC bid ahead at 50000.0, queue tracker sets VolumeAhead = 10.0.
-	limitOrder := &Order{
+	limitOrder := &papertrade.Order{
 		ID:        "fifo-order-1",
 		UserID:    "user-fifo",
 		Symbol:    "BTCUSDT",
-		Side:      SideBuy,
-		Type:      OrderTypeLimit,
+		Side:      papertrade.SideBuy,
+		Type:      papertrade.OrderTypeLimit,
 		Price:     50000.0,
 		Quantity:  2.0,
-		Status:    OrderStatusNew,
+		Status:    papertrade.OrderStatusNew,
 		CreatedAt: time.Now(),
 	}
 
 	placedOrder, err := engine.ExecuteOrderDirect(ctx, limitOrder)
 	require.NoError(t, err)
-	assert.Equal(t, OrderStatusNew, placedOrder.Status)
+	assert.Equal(t, papertrade.OrderStatusNew, placedOrder.Status)
 	assert.Equal(t, 0.0, placedOrder.FilledQty)
 
 	// Step 1: Trade 1 at 50000.0 for 4.0 BTC. VolumeAhead drops from 10.0 to 6.0. No fill.
-	trade1 := &Trade{
+	trade1 := &papertrade.Trade{
 		Symbol:    "BTCUSDT",
 		Price:     50000.0,
 		Quantity:  4.0,
-		Side:      SideSell,
+		Side:      papertrade.SideSell,
 		Timestamp: time.Now(),
 	}
 	require.NoError(t, engine.ApplyTrade(trade1))
 	assert.Len(t, fillEvents, 0)
 
 	// Step 2: Trade 2 at 50000.0 for 5.0 BTC. VolumeAhead drops from 6.0 to 1.0. No fill.
-	trade2 := &Trade{
+	trade2 := &papertrade.Trade{
 		Symbol:    "BTCUSDT",
 		Price:     50000.0,
 		Quantity:  5.0,
-		Side:      SideSell,
+		Side:      papertrade.SideSell,
 		Timestamp: time.Now(),
 	}
 	require.NoError(t, engine.ApplyTrade(trade2))
@@ -535,11 +537,11 @@ func TestPaperMatchingEngine_FIFOQueuePriorityProgressionAndFillConditions(t *te
 
 	// Step 3: Trade 3 at 50000.0 for 2.0 BTC. VolumeAhead is 1.0, excess volume is 1.0 BTC.
 	// Fills 1.0 BTC partially (remaining order qty = 1.0 BTC).
-	trade3 := &Trade{
+	trade3 := &papertrade.Trade{
 		Symbol:    "BTCUSDT",
 		Price:     50000.0,
 		Quantity:  2.0,
-		Side:      SideSell,
+		Side:      papertrade.SideSell,
 		Timestamp: time.Now(),
 	}
 	require.NoError(t, engine.ApplyTrade(trade3))
@@ -550,18 +552,18 @@ func TestPaperMatchingEngine_FIFOQueuePriorityProgressionAndFillConditions(t *te
 		assert.Equal(t, 1.0, event.FillQty)
 		assert.Equal(t, 1.0, event.FilledQty)
 		assert.False(t, event.IsFull)
-		assert.Equal(t, FeeTypeMaker, event.FeeType)
+		assert.Equal(t, papertrade.FeeTypeMaker, event.FeeType)
 	case <-time.After(1 * time.Second):
 		t.Fatal("expected partial fill event for trade 3 timed out")
 	}
 
 	// Step 4: Trade 4 at 50000.0 for 2.0 BTC. VolumeAhead is 0. Available fill is 2.0 BTC.
 	// Fills remaining 1.0 BTC fully.
-	trade4 := &Trade{
+	trade4 := &papertrade.Trade{
 		Symbol:    "BTCUSDT",
 		Price:     50000.0,
 		Quantity:  2.0,
-		Side:      SideSell,
+		Side:      papertrade.SideSell,
 		Timestamp: time.Now(),
 	}
 	require.NoError(t, engine.ApplyTrade(trade4))
@@ -572,7 +574,7 @@ func TestPaperMatchingEngine_FIFOQueuePriorityProgressionAndFillConditions(t *te
 		assert.Equal(t, 1.0, event.FillQty)
 		assert.Equal(t, 2.0, event.FilledQty)
 		assert.True(t, event.IsFull)
-		assert.Equal(t, FeeTypeMaker, event.FeeType)
+		assert.Equal(t, papertrade.FeeTypeMaker, event.FeeType)
 	case <-time.After(1 * time.Second):
 		t.Fatal("expected full fill event for trade 4 timed out")
 	}
@@ -582,7 +584,7 @@ func TestPaperMatchingEngine_MultiSymbolOrderBookIsolation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	engine := NewPaperMatchingEngine(ctx, nil)
+	engine := papertrade.NewPaperMatchingEngine(ctx, nil)
 	defer func() {
 		_ = engine.Close()
 	}()
@@ -602,20 +604,20 @@ func TestPaperMatchingEngine_MultiSymbolOrderBookIsolation(t *testing.T) {
 	assert.Equal(t, 1.50, xrpAsk)
 
 	// Ensure executing market order for BTC uses BTC order book
-	orderBTC := &Order{
+	orderBTC := &papertrade.Order{
 		ID:        "mkt-btc",
 		UserID:    "user-1",
 		Symbol:    "BTCUSDT",
-		Side:      SideBuy,
-		Type:      OrderTypeMarket,
+		Side:      papertrade.SideBuy,
+		Type:      papertrade.OrderTypeMarket,
 		Quantity:  1.0,
-		Status:    OrderStatusNew,
+		Status:    papertrade.OrderStatusNew,
 		CreatedAt: time.Now(),
 	}
 
 	execBTC, err := engine.ExecuteOrderDirect(ctx, orderBTC)
 	require.NoError(t, err)
-	assert.Equal(t, OrderStatusFilled, execBTC.Status)
+	assert.Equal(t, papertrade.OrderStatusFilled, execBTC.Status)
 	assert.GreaterOrEqual(t, execBTC.AvgFillPrice, 80100.0)
 }
 
@@ -623,13 +625,13 @@ func TestPaperMatchingEngine_PlaceOrder_LatencyBuffer(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	cfg := &PaperEngineConfig{
-		LatencyConfig: LatencyConfig{
+	cfg := &papertrade.PaperEngineConfig{
+		LatencyConfig: papertrade.LatencyConfig{
 			LatencyFunc: func() time.Duration { return 25 * time.Millisecond },
 		},
 	}
 
-	engine := NewPaperMatchingEngine(ctx, cfg)
+	engine := papertrade.NewPaperMatchingEngine(ctx, cfg)
 	defer func() {
 		_ = engine.Close()
 	}()
@@ -637,20 +639,20 @@ func TestPaperMatchingEngine_PlaceOrder_LatencyBuffer(t *testing.T) {
 	depth := createTestDepth("BTCUSDT", 50000.0, 50100.0)
 	require.NoError(t, engine.ApplyDepth(depth))
 
-	fillChan := make(chan EngineFillEvent, 1)
-	engine.OnFill(func(event *EngineFillEvent) {
+	fillChan := make(chan papertrade.EngineFillEvent, 1)
+	engine.OnFill(func(event *papertrade.EngineFillEvent) {
 		if event != nil {
 			fillChan <- *event
 		}
 	})
 
 	startTime := time.Now()
-	order := &Order{
+	order := &papertrade.Order{
 		ID:        "lat-1",
 		UserID:    "user-lat",
 		Symbol:    "BTCUSDT",
-		Side:      SideBuy,
-		Type:      OrderTypeMarket,
+		Side:      papertrade.SideBuy,
+		Type:      papertrade.OrderTypeMarket,
 		Quantity:  1.0,
 		CreatedAt: time.Now(),
 	}
@@ -672,12 +674,12 @@ func BenchmarkPaperMatchingEngine_MarketOrder(b *testing.B) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	cfg := &PaperEngineConfig{
-		LatencyConfig: LatencyConfig{
+	cfg := &papertrade.PaperEngineConfig{
+		LatencyConfig: papertrade.LatencyConfig{
 			LatencyFunc: func() time.Duration { return 0 },
 		},
 	}
-	engine := NewPaperMatchingEngine(ctx, cfg)
+	engine := papertrade.NewPaperMatchingEngine(ctx, cfg)
 	defer func() {
 		_ = engine.Close()
 	}()
@@ -685,11 +687,11 @@ func BenchmarkPaperMatchingEngine_MarketOrder(b *testing.B) {
 	depth := createTestDepth("BTCUSDT", 50000.0, 50100.0)
 	_ = engine.ApplyDepth(depth)
 
-	order := &Order{
+	order := &papertrade.Order{
 		ID:       "bm-mkt",
 		Symbol:   "BTCUSDT",
-		Side:     SideBuy,
-		Type:     OrderTypeMarket,
+		Side:     papertrade.SideBuy,
+		Type:     papertrade.OrderTypeMarket,
 		Quantity: 0.1,
 	}
 

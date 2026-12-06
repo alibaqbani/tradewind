@@ -1,12 +1,14 @@
-package papertrade
+package papertrade_test
 
 import (
 	"context"
 	"fmt"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"testing"
 	"time"
+
+	"github.com/alibaqbani/papertrade"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestThrottler_SmartDrawdownDefense(t *testing.T) {
@@ -14,19 +16,19 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 	userID := "test-smart-drawdown-user"
 
 	t.Run("Loss streak 1 and 2 scales size smoothly without time pause", func(t *testing.T) {
-		store := NewMemPositionStore()
-		shadowEngine := NewShadowRecoveryEngine()
-		throttler := NewThrottler(store, shadowEngine)
-		s := NewDefaultSettings(userID)
+		store := papertrade.NewMemPositionStore()
+		shadowEngine := papertrade.NewShadowRecoveryEngine()
+		throttler := papertrade.NewThrottler(store, shadowEngine)
+		s := papertrade.NewDefaultSettings(userID)
 		s.SmartDrawdownDefenseEnabled = true
 		s.LossStreakDecayRate = 0.65
 
 		// 1 Loss
-		p1 := &Position{
+		p1 := &papertrade.Position{
 			ID:          "loss-1",
 			UserID:      userID,
 			Symbol:      "BTCUSDT",
-			Status:      PositionStatusClosed,
+			Status:      papertrade.PositionStatusClosed,
 			RealizedPnL: -100.0,
 			UpdatedAt:   time.Now().Add(-2 * time.Minute),
 		}
@@ -39,11 +41,11 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		assert.Contains(t, reason, "Size reduced 35% due to 1 consecutive losses (drawdown defense)")
 
 		// 2 Losses
-		p2 := &Position{
+		p2 := &papertrade.Position{
 			ID:          "loss-2",
 			UserID:      userID,
 			Symbol:      "BTCUSDT",
-			Status:      PositionStatusClosed,
+			Status:      papertrade.PositionStatusClosed,
 			RealizedPnL: -150.0,
 			UpdatedAt:   time.Now().Add(-1 * time.Minute),
 		}
@@ -57,9 +59,9 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 	})
 
 	t.Run("Dynamic confidence threshold escalation", func(t *testing.T) {
-		store := NewMemPositionStore()
-		throttler := NewThrottler(store)
-		s := NewDefaultSettings(userID)
+		store := papertrade.NewMemPositionStore()
+		throttler := papertrade.NewThrottler(store)
+		s := papertrade.NewDefaultSettings(userID)
 		s.SmartDrawdownDefenseEnabled = true
 		s.ConfidenceThreshold = 0.70
 		s.LossStreakSniperThreshold = 0.85
@@ -77,10 +79,10 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		assert.InDelta(t, 0.85, conf2, 1e-4)
 
 		// GetRequiredConfidence method with store positions
-		p1 := &Position{
+		p1 := &papertrade.Position{
 			ID:          "loss-c1",
 			UserID:      userID,
-			Status:      PositionStatusClosed,
+			Status:      papertrade.PositionStatusClosed,
 			RealizedPnL: -50.0,
 			UpdatedAt:   time.Now(),
 		}
@@ -92,18 +94,18 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 	})
 
 	t.Run("Shadow recovery transition and automatic unlock after 2 consecutive paper wins without fake live trades", func(t *testing.T) {
-		store := NewMemPositionStore()
-		shadowEngine := NewShadowRecoveryEngine()
-		throttler := NewThrottler(store, shadowEngine)
-		s := NewDefaultSettings(userID)
+		store := papertrade.NewMemPositionStore()
+		shadowEngine := papertrade.NewShadowRecoveryEngine()
+		throttler := papertrade.NewThrottler(store, shadowEngine)
+		s := papertrade.NewDefaultSettings(userID)
 		s.SmartDrawdownDefenseEnabled = true
 		s.ShadowRecoveryEnabled = true
 		s.PerSymbolQuarantineEnabled = false // Multi-symbol or global streak test
 
 		// Create 3 losses across 2 symbols -> triggers global shadow mode
-		p1 := &Position{ID: "l1", UserID: userID, Symbol: "BTCUSDT", Status: PositionStatusClosed, RealizedPnL: -100.0, UpdatedAt: time.Now().Add(1 * time.Minute)}
-		p2 := &Position{ID: "l2", UserID: userID, Symbol: "ETHUSDT", Status: PositionStatusClosed, RealizedPnL: -100.0, UpdatedAt: time.Now().Add(2 * time.Minute)}
-		p3 := &Position{ID: "l3", UserID: userID, Symbol: "SOLUSDT", Status: PositionStatusClosed, RealizedPnL: -100.0, UpdatedAt: time.Now().Add(3 * time.Minute)}
+		p1 := &papertrade.Position{ID: "l1", UserID: userID, Symbol: "BTCUSDT", Status: papertrade.PositionStatusClosed, RealizedPnL: -100.0, UpdatedAt: time.Now().Add(1 * time.Minute)}
+		p2 := &papertrade.Position{ID: "l2", UserID: userID, Symbol: "ETHUSDT", Status: papertrade.PositionStatusClosed, RealizedPnL: -100.0, UpdatedAt: time.Now().Add(2 * time.Minute)}
+		p3 := &papertrade.Position{ID: "l3", UserID: userID, Symbol: "SOLUSDT", Status: papertrade.PositionStatusClosed, RealizedPnL: -100.0, UpdatedAt: time.Now().Add(3 * time.Minute)}
 		require.NoError(t, store.Save(ctx, userID, p1))
 		require.NoError(t, store.Save(ctx, userID, p2))
 		require.NoError(t, store.Save(ctx, userID, p3))
@@ -116,7 +118,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 
 		status, err := shadowEngine.GetRiskStatus(ctx)
 		assert.NoError(t, err)
-		assert.Equal(t, RiskStatusShadowVerification, status)
+		assert.Equal(t, papertrade.RiskStatusShadowVerification, status)
 
 		// 1st paper win on shadowEngine
 		verified, err := shadowEngine.RecordShadowOutcome(ctx, 100.0)
@@ -142,19 +144,19 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 	})
 
 	t.Run("Per-symbol quarantine isolates losing symbol while leaving unaffected pairs active with full capital", func(t *testing.T) {
-		store := NewMemPositionStore()
-		throttler := NewThrottler(store)
-		s := NewDefaultSettings(userID)
+		store := papertrade.NewMemPositionStore()
+		throttler := papertrade.NewThrottler(store)
+		s := papertrade.NewDefaultSettings(userID)
 		s.SmartDrawdownDefenseEnabled = true
 		s.PerSymbolQuarantineEnabled = true
 
 		// 3 losses isolated on BTCUSDT
 		for i := 1; i <= 3; i++ {
-			p := &Position{
+			p := &papertrade.Position{
 				ID:          fmt.Sprintf("btc-loss-%d", i),
 				UserID:      userID,
 				Symbol:      "BTCUSDT",
-				Status:      PositionStatusClosed,
+				Status:      papertrade.PositionStatusClosed,
 				RealizedPnL: -100.0,
 				UpdatedAt:   time.Now().Add(time.Duration(i) * time.Minute),
 			}
@@ -182,10 +184,10 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 }
 
 func TestThrottler_LegacyBehavior(t *testing.T) {
-	store := NewMemPositionStore()
-	throttler := NewThrottler(store)
+	store := papertrade.NewMemPositionStore()
+	throttler := papertrade.NewThrottler(store)
 	userID := "legacy-user"
-	s := NewDefaultSettings(userID)
+	s := papertrade.NewDefaultSettings(userID)
 	s.SmartDrawdownDefenseEnabled = false // Legacy mode
 
 	ctx := context.Background()
@@ -199,10 +201,10 @@ func TestThrottler_LegacyBehavior(t *testing.T) {
 
 	t.Run("Win streak reduction", func(t *testing.T) {
 		for i := 0; i < 5; i++ {
-			p := &Position{
+			p := &papertrade.Position{
 				ID:          fmt.Sprintf("win-%d", i),
 				UserID:      userID,
-				Status:      PositionStatusClosed,
+				Status:      papertrade.PositionStatusClosed,
 				RealizedPnL: 100,
 				UpdatedAt:   time.Now().Add(time.Duration(i) * time.Minute),
 			}
@@ -217,13 +219,13 @@ func TestThrottler_LegacyBehavior(t *testing.T) {
 	})
 
 	t.Run("Loss streak reduction", func(t *testing.T) {
-		store = NewMemPositionStore()
-		throttler = NewThrottler(store)
+		store = papertrade.NewMemPositionStore()
+		throttler = papertrade.NewThrottler(store)
 		for i := 0; i < 2; i++ {
-			p := &Position{
+			p := &papertrade.Position{
 				ID:          fmt.Sprintf("loss-%d", i),
 				UserID:      userID,
-				Status:      PositionStatusClosed,
+				Status:      papertrade.PositionStatusClosed,
 				RealizedPnL: -100,
 				UpdatedAt:   time.Now().Add(time.Duration(i) * time.Minute),
 			}
@@ -238,13 +240,13 @@ func TestThrottler_LegacyBehavior(t *testing.T) {
 	})
 
 	t.Run("Loss streak pause", func(t *testing.T) {
-		store = NewMemPositionStore()
-		throttler = NewThrottler(store)
+		store = papertrade.NewMemPositionStore()
+		throttler = papertrade.NewThrottler(store)
 		for i := 0; i < 3; i++ {
-			p := &Position{
+			p := &papertrade.Position{
 				ID:          fmt.Sprintf("pause-loss-%d", i),
 				UserID:      userID,
-				Status:      PositionStatusClosed,
+				Status:      papertrade.PositionStatusClosed,
 				RealizedPnL: -100,
 				UpdatedAt:   time.Now().Add(time.Duration(i) * time.Minute),
 			}

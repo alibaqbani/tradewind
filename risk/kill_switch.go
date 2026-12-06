@@ -10,6 +10,7 @@ import (
 )
 
 // KillSwitch handles technical trading halts based on latency and connectivity.
+// It is safe for concurrent use.
 type KillSwitch struct {
 	mu sync.RWMutex
 
@@ -115,7 +116,7 @@ func (ks *KillSwitch) Resume(ctx context.Context) {
 	ks.haltReason = ""
 	ks.haltType = ""
 	ks.consecutiveErrors = 0
-	types.LogInfo(ctx, "🟢 Trading RESUMED")
+	types.LogInfo(ctx, "Trading RESUMED")
 	types.LogActivity(ctx, "RISK", "INFO", "Trading operations resumed and clear", "", nil)
 	ks.broadcastStatus(ctx)
 }
@@ -166,7 +167,7 @@ func (ks *KillSwitch) halt(ctx context.Context, reason, haltType string) {
 	ks.halted = true
 	ks.haltReason = reason
 	ks.haltType = haltType
-	types.LogWarn(ctx, "🚨 Trading HALTED", "reason", reason, "type", haltType)
+	types.LogWarn(ctx, "Trading HALTED", "reason", reason, "type", haltType)
 	types.LogActivity(ctx, "RISK", "WARN", fmt.Sprintf("Kill switch activated: %s", reason), "", map[string]any{"halt_type": haltType})
 	ks.broadcastStatus(ctx)
 }
@@ -182,6 +183,6 @@ func (ks *KillSwitch) broadcastStatus(ctx context.Context) {
 		Time:     time.Now().UTC(),
 	}
 	if err := ks.publisher.PublishSystemStatus(ctx, event); err != nil {
-		types.LogError(ctx, "❌ Failed to broadcast system status", "error", err)
+		types.LogError(ctx, "Failed to broadcast system status", "error", err)
 	}
 }

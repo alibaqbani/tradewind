@@ -9,6 +9,7 @@ import (
 	"github.com/alibaqbani/papertrade/types"
 )
 
+// Errors returned by margin calculations.
 var (
 	ErrNilPosition        = errors.New("position cannot be nil")
 	ErrInvalidPrice       = errors.New("price must be positive")

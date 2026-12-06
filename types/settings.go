@@ -7,10 +7,13 @@ import (
 	"time"
 )
 
+// ErrNotFound is returned when no settings exist for a user.
 var ErrNotFound = errors.New("settings not found")
 
+// RiskProfilePreset names a preset bundle of risk parameters applied by Settings.ApplyPreset.
 type RiskProfilePreset string
 
+// Risk profile preset values.
 const (
 	RiskProfilePresetConservative RiskProfilePreset = "conservative"
 	RiskProfilePresetModerate     RiskProfilePreset = "moderate"
@@ -19,6 +22,8 @@ const (
 )
 
 // Settings represents the user-specific preferences and risk limits.
+// Start from NewDefaultSettings; the zero value is not valid (it fails
+// validation, for example with no initial funds).
 type Settings struct {
 	ID                   string  `json:"id"`
 	UserID               string  `json:"user_id"`
@@ -73,6 +78,7 @@ type ValidationError struct {
 	Details []string `json:"details"`
 }
 
+// Error returns the validation violations as a single message.
 func (v *ValidationError) Error() string {
 	return "validation failed"
 }

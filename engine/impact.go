@@ -7,6 +7,7 @@ import (
 	"github.com/alibaqbani/papertrade/types"
 )
 
+// Errors returned by market impact calculations.
 var (
 	ErrInvalidBasePrice = errors.New("base price must be positive")
 	ErrInvalidSize      = errors.New("size cannot be negative")

@@ -1,20 +1,22 @@
-package papertrade
+package papertrade_test
 
 import (
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/alibaqbani/papertrade"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestQueueTracker_RegisterAndGetOrder(t *testing.T) {
-	qt := NewQueueTracker()
+	qt := papertrade.NewQueueTracker()
 
-	order := qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 1.5, 10.0)
+	order := qt.RegisterOrder("ord-1", "BTC/USDT", papertrade.SideBuy, 50000.0, 1.5, 10.0)
 	assert.Equal(t, "ord-1", order.OrderID)
 	assert.Equal(t, "BTC/USDT", order.Symbol)
-	assert.Equal(t, SideBuy, order.Side)
+	assert.Equal(t, papertrade.SideBuy, order.Side)
 	assert.Equal(t, 50000.0, order.Price)
 	assert.Equal(t, 1.5, order.Quantity)
 	assert.Equal(t, 0.0, order.FilledQty)
@@ -32,17 +34,17 @@ func TestQueueTracker_RegisterAndGetOrder(t *testing.T) {
 }
 
 func TestQueueTracker_RegisterNegativeDepthAhead(t *testing.T) {
-	qt := NewQueueTracker()
+	qt := papertrade.NewQueueTracker()
 
-	order := qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 1.0, -5.0)
+	order := qt.RegisterOrder("ord-1", "BTC/USDT", papertrade.SideBuy, 50000.0, 1.0, -5.0)
 	assert.Equal(t, 0.0, order.VolumeAhead)
 }
 
 func TestQueueTracker_ReRegisterOrder(t *testing.T) {
-	qt := NewQueueTracker()
+	qt := papertrade.NewQueueTracker()
 
-	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 1.0, 10.0)
-	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50100.0, 2.0, 5.0)
+	qt.RegisterOrder("ord-1", "BTC/USDT", papertrade.SideBuy, 50000.0, 1.0, 10.0)
+	qt.RegisterOrder("ord-1", "BTC/USDT", papertrade.SideBuy, 50100.0, 2.0, 5.0)
 
 	assert.Equal(t, 1, qt.ActiveOrderCount())
 	require.Empty(t, qt.GetOrdersByLevel("BTC/USDT", 50000.0))
@@ -54,9 +56,9 @@ func TestQueueTracker_ReRegisterOrder(t *testing.T) {
 }
 
 func TestQueueTracker_CancelOrder(t *testing.T) {
-	qt := NewQueueTracker()
+	qt := papertrade.NewQueueTracker()
 
-	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 1.0, 10.0)
+	qt.RegisterOrder("ord-1", "BTC/USDT", papertrade.SideBuy, 50000.0, 1.0, 10.0)
 	assert.True(t, qt.CancelOrder("ord-1"))
 	assert.False(t, qt.CancelOrder("ord-1"))
 
@@ -67,12 +69,12 @@ func TestQueueTracker_CancelOrder(t *testing.T) {
 }
 
 func TestQueueTracker_OnTrade_VolumeAheadDecrement(t *testing.T) {
-	qt := NewQueueTracker()
+	qt := papertrade.NewQueueTracker()
 
-	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 2.0, 10.0)
+	qt.RegisterOrder("ord-1", "BTC/USDT", papertrade.SideBuy, 50000.0, 2.0, 10.0)
 
 	// Trade with volume less than VolumeAhead -> decrement VolumeAhead, no fill
-	trades := qt.OnTrade(&Trade{
+	trades := qt.OnTrade(&papertrade.Trade{
 		Symbol:    "BTC/USDT",
 		Price:     50000.0,
 		Quantity:  4.0,
@@ -87,14 +89,14 @@ func TestQueueTracker_OnTrade_VolumeAheadDecrement(t *testing.T) {
 }
 
 func TestQueueTracker_OnTrade_PartialAndFullFill(t *testing.T) {
-	qt := NewQueueTracker()
+	qt := papertrade.NewQueueTracker()
 
 	// Order with 10.0 VolumeAhead and 2.0 Quantity
-	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 2.0, 10.0)
+	qt.RegisterOrder("ord-1", "BTC/USDT", papertrade.SideBuy, 50000.0, 2.0, 10.0)
 
 	// Trade of 11.0 volume: depletes 10.0 VolumeAhead, leaving 1.0 excess volume for fill -> partial fill of 1.0
 	now := time.Now()
-	events := qt.OnTrade(&Trade{
+	events := qt.OnTrade(&papertrade.Trade{
 		Symbol:    "BTC/USDT",
 		Price:     50000.0,
 		Quantity:  11.0,
@@ -115,7 +117,7 @@ func TestQueueTracker_OnTrade_PartialAndFullFill(t *testing.T) {
 
 	// Second trade of 2.0 volume at same level: VolumeAhead is 0, available fill is 2.0.
 	// Order remaining quantity is 1.0 -> full fill of 1.0.
-	events2 := qt.OnTrade(&Trade{
+	events2 := qt.OnTrade(&papertrade.Trade{
 		Symbol:    "BTC/USDT",
 		Price:     50000.0,
 		Quantity:  2.0,
@@ -134,24 +136,24 @@ func TestQueueTracker_OnTrade_PartialAndFullFill(t *testing.T) {
 }
 
 func TestQueueTracker_OnTrade_EdgeCases(t *testing.T) {
-	qt := NewQueueTracker()
+	qt := papertrade.NewQueueTracker()
 
 	// Nil or zero quantity trade
 	assert.Nil(t, qt.OnTrade(nil))
-	assert.Nil(t, qt.OnTrade(&Trade{Symbol: "BTC/USDT", Price: 50000.0, Quantity: 0}))
+	assert.Nil(t, qt.OnTrade(&papertrade.Trade{Symbol: "BTC/USDT", Price: 50000.0, Quantity: 0}))
 
 	// Trade on symbol / price without orders
-	assert.Nil(t, qt.OnTrade(&Trade{Symbol: "ETH/USDT", Price: 3000.0, Quantity: 1.0}))
+	assert.Nil(t, qt.OnTrade(&papertrade.Trade{Symbol: "ETH/USDT", Price: 3000.0, Quantity: 1.0}))
 
-	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 1.0, 5.0)
-	assert.Nil(t, qt.OnTrade(&Trade{Symbol: "BTC/USDT", Price: 50001.0, Quantity: 10.0}))
+	qt.RegisterOrder("ord-1", "BTC/USDT", papertrade.SideBuy, 50000.0, 1.0, 5.0)
+	assert.Nil(t, qt.OnTrade(&papertrade.Trade{Symbol: "BTC/USDT", Price: 50001.0, Quantity: 10.0}))
 }
 
 func TestQueueTracker_OnDepthDelta_QuotePulling(t *testing.T) {
-	qt := NewQueueTracker()
+	qt := papertrade.NewQueueTracker()
 
 	// Register order with VolumeAhead = 40.0
-	qt.RegisterOrder("ord-1", "BTC/USDT", SideBuy, 50000.0, 1.0, 40.0)
+	qt.RegisterOrder("ord-1", "BTC/USDT", papertrade.SideBuy, 50000.0, 1.0, 40.0)
 
 	// Total level depth = 100.0.
 	// Depth drops by 30 (-30.0), matching trades = 10.0.
@@ -181,7 +183,7 @@ func TestQueueTracker_OnDepthDelta_QuotePulling(t *testing.T) {
 }
 
 func TestQueueTracker_ConcurrencySafety(t *testing.T) {
-	qt := NewQueueTracker()
+	qt := papertrade.NewQueueTracker()
 	var wg sync.WaitGroup
 
 	// Concurrent registers
@@ -189,7 +191,7 @@ func TestQueueTracker_ConcurrencySafety(t *testing.T) {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
-			qt.RegisterOrder("ord-id", "BTC/USDT", SideBuy, 50000.0, 1.0, 100.0)
+			qt.RegisterOrder("ord-id", "BTC/USDT", papertrade.SideBuy, 50000.0, 1.0, 100.0)
 		}(i)
 	}
 
@@ -198,7 +200,7 @@ func TestQueueTracker_ConcurrencySafety(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			qt.OnTrade(&Trade{
+			qt.OnTrade(&papertrade.Trade{
 				Symbol:   "BTC/USDT",
 				Price:    50000.0,
 				Quantity: 2.0,

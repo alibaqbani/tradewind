@@ -84,6 +84,7 @@ type inFlightCancel struct {
 
 // LatencyBuffer manages submitted orders and cancellation requests with stochastic network latency
 // and resolves race conditions between order fills and cancellations.
+// It is safe for concurrent use.
 type LatencyBuffer struct {
 	mu          sync.RWMutex
 	profile     ExchangeProfile
@@ -93,6 +94,10 @@ type LatencyBuffer struct {
 	minLatency  time.Duration
 	maxLatency  time.Duration
 
+	// ctx is a lifetime context, derived from the context passed to
+	// NewLatencyBuffer: it is cancelled by Close and exists only to
+	// stop the buffer's background goroutines. It never carries a
+	// request scope; every method takes its own context.
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup

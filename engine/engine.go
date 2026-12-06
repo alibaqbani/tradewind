@@ -22,6 +22,7 @@ var (
 // FeeType represents the role in execution (Maker vs Taker).
 type FeeType string
 
+// FeeType values: the role an order played in execution.
 const (
 	FeeTypeMaker FeeType = "MAKER"
 	FeeTypeTaker FeeType = "TAKER"
@@ -57,6 +58,7 @@ type PaperEngineConfig struct {
 }
 
 // PaperMatchingEngine coordinates market primitives (OrderBook, QueueTracker, LatencyBuffer, ImpactEngine, MarginEngine).
+// It is safe for concurrent use.
 type PaperMatchingEngine struct {
 	mu sync.RWMutex
 
@@ -70,6 +72,10 @@ type PaperMatchingEngine struct {
 	impactConfig  *ImpactConfig
 	validator     *PrecisionValidator
 
+	// ctx is a lifetime context, derived from the context passed to
+	// NewPaperMatchingEngine: it is cancelled by Close and exists only
+	// to stop the engine's background goroutine. It never carries a
+	// request scope; every method takes its own context.
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
