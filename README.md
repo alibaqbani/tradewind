@@ -28,6 +28,7 @@ only. **No real money moves, ever.**
   - [3. Custom sizing with the Sizer interface](#3-custom-sizing-with-the-sizer-interface)
   - [4. Bringing your own stores](#4-bringing-your-own-stores)
 - [Usage](#usage)
+- [Backtesting](#backtesting)
 - [Layout](#layout)
 - [Rules that shape v1](#rules-that-shape-v1)
 - [Documentation](#documentation)
@@ -51,6 +52,13 @@ only. **No real money moves, ever.**
   parameters, validated against `Limits`.
 - **Simulated adapter** — the `ExecutionAdapter` implementation that
   wires the engine, positions, and risk together, plus the `RiskEnforcer`.
+- **Backtesting** — replay historical candles through your strategy
+  with the `backtest` subpackage: one open position at a time, market
+  orders through the simulated adapter, stop-loss and take-profit
+  evaluated on each candle's high and low, and win rate, profit factor,
+  max drawdown, Sharpe ratio, and an equity curve in the result. The
+  library ships no real strategy; the example is a trivial
+  moving-average demo.
 - **One fee table** — maker 0.02%, taker 0.05% everywhere (engine,
   enforcer, default settings).
 - **Funds check** — `PlaceOrder` rejects an order with
@@ -68,10 +76,11 @@ only. **No real money moves, ever.**
 ## What it is not
 
 tradewind does not place live orders, hold exchange API keys or secrets,
-or run strategies, signals, analysts, backtests, or arbitrage detection.
-It has no NATS bus, no Postgres store, no Supabase auth, and no
-order-execution endpoint. If you find any of those here, that is a bug —
-please report it.
+or run strategies, signals, analysts, or arbitrage detection. It ships
+a backtesting harness (`backtest` subpackage) and a trivial
+moving-average demo, not a trading strategy. It has no NATS bus, no
+Postgres store, no Supabase auth, and no order-execution endpoint. If
+you find any of those here, that is a bug — please report it.
 
 ## Install
 
@@ -617,6 +626,51 @@ size, err := sizer.CalculateSize(ctx, &tradewind.Setup{
 // size == 2500.00
 ```
 
+## Backtesting
+
+Replay historical candles through your strategy with the `backtest`
+subpackage. You implement two things: a `Strategy` that returns an
+action per candle (open long, open short, close, or nothing) and a
+`HistoryStore` that supplies the candles (`MemHistoryStore` is
+provided). The harness executes through the simulated adapter, tracks
+the one open position, evaluates stop-loss and take-profit on each
+candle's high and low, and returns trades, P&L, win rate, profit
+factor, max drawdown, Sharpe ratio, and an equity curve. A runnable
+demo is in [`examples/backtest`](examples/backtest)
+(`go run ./examples/backtest`).
+
+```go
+// A strategy that buys on the first candle and holds.
+type buyFirst struct{}
+
+func (buyFirst) OnCandle(_ context.Context, state backtest.State) (backtest.Action, error) {
+	if len(state.Candles) == 1 {
+		return backtest.Action{Kind: backtest.ActionOpenLong, Quantity: 1}, nil
+	}
+	return backtest.Action{Kind: backtest.ActionNone}, nil
+}
+
+store := backtest.NewMemHistoryStore()
+store.Add("binance", "BTCUSDT", candles...)
+
+engine := backtest.NewEngine(store)
+res, err := engine.Replay(ctx, backtest.Request{
+	Exchange: "binance",
+	Symbol:   "BTCUSDT",
+	Start:    candles[0].Time,
+	End:      candles[len(candles)-1].Time,
+	Strategy: buyFirst{},
+})
+// res.TotalTrades, res.NetProfit, res.WinRate, res.MaxDrawdown,
+// res.Trades, res.EquityCurve
+```
+
+The harness is single-position and deterministic: same candles, same
+strategy, same result. It makes no network calls. Stops are checked
+before the strategy sees the candle, so the strategy never acts on a
+position that already stopped out, and the strategy never sees future
+candles.
+
 ## Layout
 
 One flat package, files named by concern:
@@ -638,6 +692,9 @@ One flat package, files named by concern:
   `logger.go`, `registry.go`, `sizer.go`.
 - In-memory stores: `position_store.go`, `settings_store.go`,
   `risk_store.go`, `execution_store.go`.
+- Backtesting: `backtest/` — replay engine, `Strategy` and
+  `HistoryStore` interfaces, results and metrics;
+  `examples/backtest/` — the moving-average demo.
 
 The logging helpers `LogError`, `LogWarn`, `LogInfo` and `LogActivity`
 share the one logger installed with `SetLogger`.
@@ -658,6 +715,10 @@ share the one logger installed with `SetLogger`.
 - **A fill does not open a position.** The adapter fills orders and
   publishes fill events; the host opens positions from fills (see the
   quick start).
+- **Backtesting is single-position.** The harness holds at most one
+  open position, enters with market orders, and evaluates stops on
+  each candle's high and low. The strategy decides; the harness
+  executes.
 
 ## Documentation
 

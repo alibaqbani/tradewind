@@ -25,6 +25,10 @@
 //     shared types, interfaces, in-memory stores, settings, limits,
 //     market data types, errors and the Logger interface.
 //
+// The backtest subpackage (github.com/alibaqbani/tradewind/backtest)
+// replays historical candles through a host strategy against the same
+// engine; see its package documentation.
+//
 // State is in memory by default. A restart loses the live order book and
 // open orders; positions survive only if the caller persists them through
 // the PositionStore interface.
