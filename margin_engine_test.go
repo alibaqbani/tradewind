@@ -1,10 +1,12 @@
-package papertrade
+package papertrade_test
 
 import (
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"testing"
 	"time"
+
+	"github.com/alibaqbani/papertrade"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCalculateMarkPrice(t *testing.T) {
@@ -47,13 +49,13 @@ func TestCalculateMarkPrice(t *testing.T) {
 			fundingRate:   0.0001,
 			tSettle:       4 * time.Hour,
 			expectErr:     true,
-			expectedErrIs: ErrInvalidPrice,
+			expectedErrIs: papertrade.ErrInvalidPrice,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mark, err := CalculateMarkPrice(tt.indexPrice, tt.fundingRate, tt.tSettle)
+			mark, err := papertrade.CalculateMarkPrice(tt.indexPrice, tt.fundingRate, tt.tSettle)
 			if tt.expectErr {
 				require.Error(t, err)
 				assert.ErrorIs(t, err, tt.expectedErrIs)
@@ -66,21 +68,21 @@ func TestCalculateMarkPrice(t *testing.T) {
 }
 
 func TestCalculateMarkPriceWithRatio(t *testing.T) {
-	mark, err := CalculateMarkPriceWithRatio(100.0, 0.01, 0.5)
+	mark, err := papertrade.CalculateMarkPriceWithRatio(100.0, 0.01, 0.5)
 	require.NoError(t, err)
 	assert.InDelta(t, 100.5, mark, 1e-6)
 
 	// Extremely negative funding rate leading to <= 0 price -> clamped to 1e-8
-	markClamped, err := CalculateMarkPriceWithRatio(100.0, -2.0, 1.0)
+	markClamped, err := papertrade.CalculateMarkPriceWithRatio(100.0, -2.0, 1.0)
 	require.NoError(t, err)
 	assert.Equal(t, 1e-8, markClamped)
 
-	_, err = CalculateMarkPriceWithRatio(-10.0, 0.01, 0.5)
-	assert.ErrorIs(t, err, ErrInvalidPrice)
+	_, err = papertrade.CalculateMarkPriceWithRatio(-10.0, 0.01, 0.5)
+	assert.ErrorIs(t, err, papertrade.ErrInvalidPrice)
 }
 
 func TestMarginTierLookupAndRequirement(t *testing.T) {
-	engine := NewMarginEngine()
+	engine := papertrade.NewMarginEngine()
 
 	// Test Tier 1: 0 - 50,000 (0.5% MMR)
 	tier1 := engine.GetTier(25000)
@@ -108,7 +110,7 @@ func TestMarginTierLookupAndRequirement(t *testing.T) {
 	assert.Equal(t, 0.100, tier5.MaintenanceMarginRate)
 
 	// Test custom tiers option
-	customTiers := []MarginTier{
+	customTiers := []papertrade.MarginTier{
 		{
 			Tier:                  1,
 			MinNotional:           0,
@@ -125,7 +127,7 @@ func TestMarginTierLookupAndRequirement(t *testing.T) {
 		},
 	}
 
-	customEngine := NewMarginEngine(WithMarginTiers(customTiers), WithClearancePenaltyRate(0.02))
+	customEngine := papertrade.NewMarginEngine(papertrade.WithMarginTiers(customTiers), papertrade.WithClearancePenaltyRate(0.02))
 	assert.Equal(t, 2, customEngine.GetTier(50000).Tier)
 
 	err := engine.SetTiers(customTiers)
@@ -133,22 +135,22 @@ func TestMarginTierLookupAndRequirement(t *testing.T) {
 	assert.Equal(t, 2, engine.GetTier(50000).Tier)
 
 	err = engine.SetTiers(nil)
-	assert.ErrorIs(t, err, ErrInvalidTiers)
+	assert.ErrorIs(t, err, papertrade.ErrInvalidTiers)
 
 	// Empty tiers in engine fallback check
-	emptyEngine := &MarginEngine{}
+	emptyEngine := &papertrade.MarginEngine{}
 	defaultTier := emptyEngine.GetTier(5000)
 	assert.Equal(t, 1, defaultTier.Tier)
 }
 
 func TestCalculateLiquidationPrice(t *testing.T) {
-	engine := NewMarginEngine()
+	engine := papertrade.NewMarginEngine()
 
 	// Long position: Entry $50,000, Quantity 1.0, Collateral $5,000 (10x leverage)
 	// MMR = 0.5% (0.005) for $50k notional tier
 	// P_liq = (1 * 50000 - 5000) / (1 * (1 - 0.005)) = 45000 / 0.995 = 45226.13065
-	longPos := &MarginPosition{
-		Side:       PositionSideLong,
+	longPos := &papertrade.MarginPosition{
+		Side:       papertrade.PositionSideLong,
 		Quantity:   1.0,
 		EntryPrice: 50000.0,
 		Collateral: 5000.0,
@@ -162,8 +164,8 @@ func TestCalculateLiquidationPrice(t *testing.T) {
 	// Short position: Entry $50,000, Quantity 1.0, Collateral $5,000
 	// MMR = 0.5% (0.005)
 	// P_liq = (1 * 50000 + 5000) / (1 * (1 + 0.005)) = 55000 / 1.005 = 54726.36815
-	shortPos := &MarginPosition{
-		Side:       PositionSideShort,
+	shortPos := &papertrade.MarginPosition{
+		Side:       papertrade.PositionSideShort,
 		Quantity:   1.0,
 		EntryPrice: 50000.0,
 		Collateral: 5000.0,
@@ -175,8 +177,8 @@ func TestCalculateLiquidationPrice(t *testing.T) {
 	assert.InDelta(t, expectedLiqShort, liqPriceShort, 1e-4)
 
 	// Over-collateralized Long position where liqPrice is negative -> clamped to 0
-	overCollateralizedLong := &MarginPosition{
-		Side:       PositionSideLong,
+	overCollateralizedLong := &papertrade.MarginPosition{
+		Side:       papertrade.PositionSideLong,
 		Quantity:   1.0,
 		EntryPrice: 50000.0,
 		Collateral: 60000.0,
@@ -187,26 +189,26 @@ func TestCalculateLiquidationPrice(t *testing.T) {
 
 	// Validation errors
 	_, err = engine.CalculateLiquidationPrice(nil)
-	assert.ErrorIs(t, err, ErrNilPosition)
+	assert.ErrorIs(t, err, papertrade.ErrNilPosition)
 
-	invalidQtyPos := &MarginPosition{Side: PositionSideLong, Quantity: 0, EntryPrice: 50000.0}
+	invalidQtyPos := &papertrade.MarginPosition{Side: papertrade.PositionSideLong, Quantity: 0, EntryPrice: 50000.0}
 	_, err = engine.CalculateLiquidationPrice(invalidQtyPos)
-	assert.ErrorIs(t, err, ErrInvalidQuantity)
+	assert.ErrorIs(t, err, papertrade.ErrInvalidQuantity)
 
-	invalidPricePos := &MarginPosition{Side: PositionSideLong, Quantity: 1.0, EntryPrice: 0}
+	invalidPricePos := &papertrade.MarginPosition{Side: papertrade.PositionSideLong, Quantity: 1.0, EntryPrice: 0}
 	_, err = engine.CalculateLiquidationPrice(invalidPricePos)
-	assert.ErrorIs(t, err, ErrInvalidPrice)
+	assert.ErrorIs(t, err, papertrade.ErrInvalidPrice)
 }
 
 func TestEvaluatePositionLiquidationStatus(t *testing.T) {
-	engine := NewMarginEngine(WithClearancePenaltyRate(0.015)) // 1.5% clearance penalty
+	engine := papertrade.NewMarginEngine(papertrade.WithClearancePenaltyRate(0.015)) // 1.5% clearance penalty
 
 	// 1. Healthy Long Position
 	// Entry $50,000, Mark $50,500, Qty 1.0, Collateral $5,000
-	longPos := &MarginPosition{
+	longPos := &papertrade.MarginPosition{
 		ID:         "pos-1",
 		Symbol:     "BTCUSDT",
-		Side:       PositionSideLong,
+		Side:       papertrade.PositionSideLong,
 		Quantity:   1.0,
 		EntryPrice: 50000.0,
 		Collateral: 5000.0,
@@ -239,10 +241,10 @@ func TestEvaluatePositionLiquidationStatus(t *testing.T) {
 	// 3. Liquidated Short Position
 	// Entry $50,000, Mark $55,000, Qty 1.0, Collateral $5,000
 	// Unrealized PnL = -5,000. Equity = 0. MM = 55,000 * 0.01 - 250 = 300.
-	shortPos := &MarginPosition{
+	shortPos := &papertrade.MarginPosition{
 		ID:         "pos-2",
 		Symbol:     "BTCUSDT",
-		Side:       PositionSideShort,
+		Side:       papertrade.PositionSideShort,
 		Quantity:   1.0,
 		EntryPrice: 50000.0,
 		Collateral: 5000.0,
@@ -256,26 +258,26 @@ func TestEvaluatePositionLiquidationStatus(t *testing.T) {
 }
 
 func TestEvaluatePositionValidationErrors(t *testing.T) {
-	engine := NewMarginEngine()
+	engine := papertrade.NewMarginEngine()
 
 	_, err := engine.EvaluatePosition(nil, 50000.0)
-	assert.ErrorIs(t, err, ErrNilPosition)
+	assert.ErrorIs(t, err, papertrade.ErrNilPosition)
 
-	pos := &MarginPosition{Quantity: 0, EntryPrice: 50000.0, Collateral: 100.0}
+	pos := &papertrade.MarginPosition{Quantity: 0, EntryPrice: 50000.0, Collateral: 100.0}
 	_, err = engine.EvaluatePosition(pos, 50000.0)
-	assert.ErrorIs(t, err, ErrInvalidQuantity)
+	assert.ErrorIs(t, err, papertrade.ErrInvalidQuantity)
 
-	pos = &MarginPosition{Quantity: 1.0, EntryPrice: 0, Collateral: 100.0}
+	pos = &papertrade.MarginPosition{Quantity: 1.0, EntryPrice: 0, Collateral: 100.0}
 	_, err = engine.EvaluatePosition(pos, 50000.0)
-	assert.ErrorIs(t, err, ErrInvalidPrice)
+	assert.ErrorIs(t, err, papertrade.ErrInvalidPrice)
 
-	pos = &MarginPosition{Quantity: 1.0, EntryPrice: 50000.0, Collateral: 100.0}
+	pos = &papertrade.MarginPosition{Quantity: 1.0, EntryPrice: 50000.0, Collateral: 100.0}
 	_, err = engine.EvaluatePosition(pos, -100.0)
-	assert.ErrorIs(t, err, ErrInvalidPrice)
+	assert.ErrorIs(t, err, papertrade.ErrInvalidPrice)
 
-	pos = &MarginPosition{Quantity: 1.0, EntryPrice: 50000.0, Collateral: -10.0}
+	pos = &papertrade.MarginPosition{Quantity: 1.0, EntryPrice: 50000.0, Collateral: -10.0}
 	_, err = engine.EvaluatePosition(pos, 50000.0)
-	assert.ErrorIs(t, err, ErrInvalidMargin)
+	assert.ErrorIs(t, err, papertrade.ErrInvalidMargin)
 }
 
 func TestFundingPayments(t *testing.T) {
@@ -284,28 +286,28 @@ func TestFundingPayments(t *testing.T) {
 	// Qty 2.0, Mark $50,000 -> Notional $100,000
 	// Payment magnitude = 100,000 * 0.0001 = 10.0
 	// Long pays 10.0 -> Collateral change = -10.0
-	payLongPos := CalculateFundingPayment(PositionSideLong, 2.0, 50000.0, 0.0001)
+	payLongPos := papertrade.CalculateFundingPayment(papertrade.PositionSideLong, 2.0, 50000.0, 0.0001)
 	assert.InDelta(t, -10.0, payLongPos, 1e-6)
 
 	// 2. Long position, negative funding rate (-0.01%)
 	// Long receives 10.0 -> Collateral change = +10.0
-	payLongNeg := CalculateFundingPayment(PositionSideLong, 2.0, 50000.0, -0.0001)
+	payLongNeg := papertrade.CalculateFundingPayment(papertrade.PositionSideLong, 2.0, 50000.0, -0.0001)
 	assert.InDelta(t, 10.0, payLongNeg, 1e-6)
 
 	// 3. Short position, positive funding rate (+0.01%)
 	// Short receives 10.0 -> Collateral change = +10.0
-	payShortPos := CalculateFundingPayment(PositionSideShort, 2.0, 50000.0, 0.0001)
+	payShortPos := papertrade.CalculateFundingPayment(papertrade.PositionSideShort, 2.0, 50000.0, 0.0001)
 	assert.InDelta(t, 10.0, payShortPos, 1e-6)
 
 	// 4. Short position, negative funding rate (-0.01%)
 	// Short pays 10.0 -> Collateral change = -10.0
-	payShortNeg := CalculateFundingPayment(PositionSideShort, 2.0, 50000.0, -0.0001)
+	payShortNeg := papertrade.CalculateFundingPayment(papertrade.PositionSideShort, 2.0, 50000.0, -0.0001)
 	assert.InDelta(t, -10.0, payShortNeg, 1e-6)
 
 	// 5. Zero quantity, zero price, or zero rate
-	assert.Equal(t, 0.0, CalculateFundingPayment(PositionSideLong, 0, 50000.0, 0.0001))
-	assert.Equal(t, 0.0, CalculateFundingPayment(PositionSideLong, 2.0, 0, 0.0001))
-	assert.Equal(t, 0.0, CalculateFundingPayment(PositionSideLong, 2.0, 50000.0, 0))
+	assert.Equal(t, 0.0, papertrade.CalculateFundingPayment(papertrade.PositionSideLong, 0, 50000.0, 0.0001))
+	assert.Equal(t, 0.0, papertrade.CalculateFundingPayment(papertrade.PositionSideLong, 2.0, 0, 0.0001))
+	assert.Equal(t, 0.0, papertrade.CalculateFundingPayment(papertrade.PositionSideLong, 2.0, 50000.0, 0))
 }
 
 func TestProcessFundingSettlementBoundaries(t *testing.T) {
@@ -314,10 +316,10 @@ func TestProcessFundingSettlementBoundaries(t *testing.T) {
 	// Next funding boundary is 2025-01-01 08:00:00 UTC
 	expectedNextBoundary := time.Date(2025, 1, 1, 8, 0, 0, 0, time.UTC)
 
-	assert.Equal(t, expectedNextBoundary, NextFundingBoundary(baseTime))
+	assert.Equal(t, expectedNextBoundary, papertrade.NextFundingBoundary(baseTime))
 
-	pos := &MarginPosition{
-		Side:            PositionSideLong,
+	pos := &papertrade.MarginPosition{
+		Side:            papertrade.PositionSideLong,
 		Quantity:        1.0,
 		EntryPrice:      50000.0,
 		Collateral:      5000.0,
@@ -326,7 +328,7 @@ func TestProcessFundingSettlementBoundaries(t *testing.T) {
 
 	// Case 1: Time before 08:00 UTC boundary (06:00:00 UTC) -> No settlement
 	timeBefore := time.Date(2025, 1, 1, 6, 0, 0, 0, time.UTC)
-	payment, settled, err := ProcessFunding(pos, 50000.0, 0.0001, timeBefore)
+	payment, settled, err := papertrade.ProcessFunding(pos, 50000.0, 0.0001, timeBefore)
 	require.NoError(t, err)
 	assert.False(t, settled)
 	assert.Equal(t, 0.0, payment)
@@ -335,7 +337,7 @@ func TestProcessFundingSettlementBoundaries(t *testing.T) {
 	// Case 2: Time at or past 08:00 UTC boundary (08:00:05 UTC) -> Settled!
 	// Funding rate = +0.01% -> Long pays 5.0 (1.0 * 50000 * 0.0001)
 	timeAtBoundary := time.Date(2025, 1, 1, 8, 0, 5, 0, time.UTC)
-	payment, settled, err = ProcessFunding(pos, 50000.0, 0.0001, timeAtBoundary)
+	payment, settled, err = papertrade.ProcessFunding(pos, 50000.0, 0.0001, timeAtBoundary)
 	require.NoError(t, err)
 	assert.True(t, settled)
 	assert.InDelta(t, -5.0, payment, 1e-6)
@@ -343,37 +345,37 @@ func TestProcessFundingSettlementBoundaries(t *testing.T) {
 	assert.Equal(t, expectedNextBoundary, pos.LastFundingTime)
 
 	// Case 3: Initializing empty LastFundingTime
-	newPos := &MarginPosition{
-		Side:       PositionSideLong,
+	newPos := &papertrade.MarginPosition{
+		Side:       papertrade.PositionSideLong,
 		Quantity:   1.0,
 		EntryPrice: 50000.0,
 		Collateral: 1000.0,
 	}
-	_, settled, err = ProcessFunding(newPos, 50000.0, 0.0001, baseTime)
+	_, settled, err = papertrade.ProcessFunding(newPos, 50000.0, 0.0001, baseTime)
 	require.NoError(t, err)
 	assert.False(t, settled)
 	assert.Equal(t, baseTime.UTC(), newPos.LastFundingTime)
 
 	// Case 4: ProcessFunding errors
-	_, _, err = ProcessFunding(nil, 50000.0, 0.0001, timeAtBoundary)
-	assert.ErrorIs(t, err, ErrNilPosition)
+	_, _, err = papertrade.ProcessFunding(nil, 50000.0, 0.0001, timeAtBoundary)
+	assert.ErrorIs(t, err, papertrade.ErrNilPosition)
 
-	invalidQtyPos := &MarginPosition{Quantity: 0}
-	_, _, err = ProcessFunding(invalidQtyPos, 50000.0, 0.0001, timeAtBoundary)
-	assert.ErrorIs(t, err, ErrInvalidQuantity)
+	invalidQtyPos := &papertrade.MarginPosition{Quantity: 0}
+	_, _, err = papertrade.ProcessFunding(invalidQtyPos, 50000.0, 0.0001, timeAtBoundary)
+	assert.ErrorIs(t, err, papertrade.ErrInvalidQuantity)
 
-	invalidPricePos := &MarginPosition{Quantity: 1.0}
-	_, _, err = ProcessFunding(invalidPricePos, 0, 0.0001, timeAtBoundary)
-	assert.ErrorIs(t, err, ErrInvalidPrice)
+	invalidPricePos := &papertrade.MarginPosition{Quantity: 1.0}
+	_, _, err = papertrade.ProcessFunding(invalidPricePos, 0, 0.0001, timeAtBoundary)
+	assert.ErrorIs(t, err, papertrade.ErrInvalidPrice)
 
 	// Case 5: Large funding deduction driving collateral below zero -> clamped to 0
-	lowCollateralPos := &MarginPosition{
-		Side:            PositionSideLong,
+	lowCollateralPos := &papertrade.MarginPosition{
+		Side:            papertrade.PositionSideLong,
 		Quantity:        1.0,
 		Collateral:      2.0,
 		LastFundingTime: baseTime,
 	}
-	_, settled, err = ProcessFunding(lowCollateralPos, 50000.0, 0.001, timeAtBoundary) // pays 50
+	_, settled, err = papertrade.ProcessFunding(lowCollateralPos, 50000.0, 0.001, timeAtBoundary) // pays 50
 	require.NoError(t, err)
 	assert.True(t, settled)
 	assert.Equal(t, 0.0, lowCollateralPos.Collateral)
@@ -383,10 +385,10 @@ func TestNextFundingBoundary(t *testing.T) {
 	// Test boundary wrapping to next day
 	timeLate := time.Date(2025, 1, 1, 18, 0, 0, 0, time.UTC)
 	nextDayBoundary := time.Date(2025, 1, 2, 0, 0, 0, 0, time.UTC)
-	assert.Equal(t, nextDayBoundary, NextFundingBoundary(timeLate))
+	assert.Equal(t, nextDayBoundary, papertrade.NextFundingBoundary(timeLate))
 
 	// Test boundary between 08:00 and 16:00
 	timeMid := time.Date(2025, 1, 1, 10, 0, 0, 0, time.UTC)
 	midBoundary := time.Date(2025, 1, 1, 16, 0, 0, 0, time.UTC)
-	assert.Equal(t, midBoundary, NextFundingBoundary(timeMid))
+	assert.Equal(t, midBoundary, papertrade.NextFundingBoundary(timeMid))
 }

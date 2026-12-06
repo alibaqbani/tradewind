@@ -1,24 +1,26 @@
-package papertrade
+package papertrade_test
 
 import (
 	"context"
 	"fmt"
-	"github.com/stretchr/testify/assert"
 	"sync"
 	"testing"
+
+	"github.com/alibaqbani/papertrade"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestMemStore_CRUD(t *testing.T) {
 	ctx := context.Background()
-	store := NewMemPositionStore()
+	store := papertrade.NewMemPositionStore()
 	userID := "user1"
 
-	p := &Position{
+	p := &papertrade.Position{
 		ID:         "pos1",
 		UserID:     userID,
 		Symbol:     "BTCUSDT",
-		Side:       PositionSideLong,
-		Status:     PositionStatusOpen,
+		Side:       papertrade.PositionSideLong,
+		Status:     papertrade.PositionStatusOpen,
 		Size:       1.0,
 		EntryPrice: 50000,
 	}
@@ -51,7 +53,7 @@ func TestMemStore_CRUD(t *testing.T) {
 
 func TestMemStore_ThreadSafety_And_Immutability(t *testing.T) {
 	ctx := context.Background()
-	store := NewMemPositionStore()
+	store := papertrade.NewMemPositionStore()
 	var wg sync.WaitGroup
 
 	numGoroutines := 50
@@ -65,7 +67,7 @@ func TestMemStore_ThreadSafety_And_Immutability(t *testing.T) {
 			for j := 0; j < numOperations; j++ {
 				posID := fmt.Sprintf("pos-%d-%d", id, j)
 				userID := fmt.Sprintf("user-%d", id)
-				p := &Position{ID: posID, UserID: userID, Symbol: "BTCUSDT", Side: PositionSideLong, Status: PositionStatusOpen}
+				p := &papertrade.Position{ID: posID, UserID: userID, Symbol: "BTCUSDT", Side: papertrade.PositionSideLong, Status: papertrade.PositionStatusOpen}
 
 				err := store.Save(ctx, userID, p)
 				assert.NoError(t, err)
@@ -85,7 +87,7 @@ func TestMemStore_ThreadSafety_And_Immutability(t *testing.T) {
 	wg.Wait()
 
 	// Test Immutability (Returning copies)
-	p := &Position{ID: "immutable", UserID: "user1", Symbol: "ETHUSDT", Size: 10}
+	p := &papertrade.Position{ID: "immutable", UserID: "user1", Symbol: "ETHUSDT", Size: 10}
 	_ = store.Save(ctx, "user1", p)
 
 	ret, _ := store.Get(ctx, "user1", "immutable")
@@ -97,12 +99,12 @@ func TestMemStore_ThreadSafety_And_Immutability(t *testing.T) {
 
 func TestMemStore_Filtering(t *testing.T) {
 	ctx := context.Background()
-	store := NewMemPositionStore()
+	store := papertrade.NewMemPositionStore()
 	userID := "user1"
 
-	p1 := &Position{ID: "p1", UserID: userID, Symbol: "BTCUSDT", Status: PositionStatusOpen}
-	p2 := &Position{ID: "p2", UserID: userID, Symbol: "ETHUSDT", Status: PositionStatusOpen}
-	p3 := &Position{ID: "p3", UserID: userID, Symbol: "BTCUSDT", Status: PositionStatusClosed}
+	p1 := &papertrade.Position{ID: "p1", UserID: userID, Symbol: "BTCUSDT", Status: papertrade.PositionStatusOpen}
+	p2 := &papertrade.Position{ID: "p2", UserID: userID, Symbol: "ETHUSDT", Status: papertrade.PositionStatusOpen}
+	p3 := &papertrade.Position{ID: "p3", UserID: userID, Symbol: "BTCUSDT", Status: papertrade.PositionStatusClosed}
 
 	_ = store.Save(ctx, userID, p1)
 	_ = store.Save(ctx, userID, p2)

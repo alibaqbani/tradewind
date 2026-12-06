@@ -6,6 +6,7 @@ import (
 	"sync"
 )
 
+// ErrAdapterNotFound is returned when no execution adapter is registered for a trading mode.
 var ErrAdapterNotFound = errors.New("no execution adapter registered")
 
 // ExecutionRegistry manages multiple ExecutionAdapter instances keyed by trading mode.

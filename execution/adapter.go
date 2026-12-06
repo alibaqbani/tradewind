@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/google/uuid"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/alibaqbani/papertrade/engine"
 	"github.com/alibaqbani/papertrade/risk"
@@ -40,7 +41,7 @@ func WithPaperEngineConfig(cfg *engine.PaperEngineConfig) Option {
 
 // SimulatedAdapter implements a high-fidelity simulated execution
 // environment using PaperMatchingEngine. It is paper-only: it never
-// places a real order on any exchange.
+// places a real order on any exchange. It is safe for concurrent use.
 type SimulatedAdapter struct {
 	mu            sync.RWMutex
 	posService    types.PositionService

@@ -3,11 +3,12 @@ package positions
 import (
 	"context"
 	"fmt"
-	"github.com/google/uuid"
 	"math"
 	"reflect"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/alibaqbani/papertrade/types"
 )
@@ -25,6 +26,7 @@ type PositionWatcher interface {
 }
 
 // Positions handles opening and closing of positions.
+// It is safe for concurrent use.
 type Positions struct {
 	store         types.PositionStore
 	publisher     Publisher
@@ -400,9 +402,10 @@ func (m *Positions) applyAdverseExitSlippage(ctx context.Context, p *types.Posit
 		return price
 	}
 
-	if p.Side == types.PositionSideLong {
+	switch p.Side {
+	case types.PositionSideLong:
 		return price * (1 - slippage)
-	} else if p.Side == types.PositionSideShort {
+	case types.PositionSideShort:
 		return price * (1 + slippage)
 	}
 

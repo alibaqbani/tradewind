@@ -15,6 +15,7 @@ var ApplyImpact = engine.ApplyImpact
 type Bus = types.Bus
 
 // CachedSettingsStore implements SettingsStore with an in-memory cache.
+// The zero value is not usable; use NewCachedSettingsStore.
 type CachedSettingsStore = types.CachedSettingsStore
 
 // CalculateFundingPayment calculates the funding payment collateral change for a position.
@@ -33,6 +34,7 @@ var CalculateMarkPriceWithRatio = engine.CalculateMarkPriceWithRatio
 var CalculateStreakRiskMultiplier = risk.CalculateStreakRiskMultiplier
 
 // CircuitBreaker tracks P&L and consecutive losses to trigger trading halts.
+// It is safe for concurrent use.
 type CircuitBreaker = risk.CircuitBreaker
 
 // CorrelationGroup represents a group of correlated assets.
@@ -57,19 +59,18 @@ var DefaultImpactConfig = engine.DefaultImpactConfig
 // settings are available.
 const DefaultInitialFunds = types.DefaultInitialFunds
 
-// DefaultMakerFeeRate and DefaultTakerFeeRate are the single fee table
-// used by the engine, the enforcer and the default settings: maker
-// 0.02%, taker 0.05%.
+// DefaultMakerFeeRate is the maker fee rate (0.02%) from the single fee
+// table shared by the engine, the enforcer and the default settings.
 const DefaultMakerFeeRate = types.DefaultMakerFeeRate
 
 // DefaultMarginTiers returns standard perpetual futures maintenance margin tiers.
 var DefaultMarginTiers = engine.DefaultMarginTiers
 
+// DefaultSizer sizes positions by volatility scaling. It implements Sizer.
 type DefaultSizer = risk.DefaultSizer
 
-// DefaultMakerFeeRate and DefaultTakerFeeRate are the single fee table
-// used by the engine, the enforcer and the default settings: maker
-// 0.02%, taker 0.05%.
+// DefaultTakerFeeRate is the taker fee rate (0.05%) from the single fee
+// table shared by the engine, the enforcer and the default settings.
 const DefaultTakerFeeRate = types.DefaultTakerFeeRate
 
 // Depth is a snapshot of an order book at one moment.
@@ -94,11 +95,13 @@ type EngineFillEvent = engine.EngineFillEvent
 // EngineOption configures a MarginEngine instance.
 type EngineOption = engine.EngineOption
 
+// ErrAdapterNotFound is returned when no execution adapter is registered for a trading mode.
 var ErrAdapterNotFound = types.ErrAdapterNotFound
 
 // ErrBufferClosed is returned when submitting operations to a closed LatencyBuffer.
 var ErrBufferClosed = engine.ErrBufferClosed
 
+// ErrConvictionTooLow is returned when a setup's conviction is below the required threshold.
 var ErrConvictionTooLow = risk.ErrConvictionTooLow
 
 // ErrCrossedBook is returned when an updated depth results in BestBid >= BestAsk.
@@ -116,54 +119,70 @@ var ErrInsufficientFunds = types.ErrInsufficientFunds
 // ErrInsufficientLiquidity is returned when the order book cannot satisfy a market order attempt.
 var ErrInsufficientLiquidity = engine.ErrInsufficientLiquidity
 
+// ErrInvalidBasePrice is returned when a base price is not positive.
 var ErrInvalidBasePrice = engine.ErrInvalidBasePrice
 
 // Errors returned when opening, closing or updating positions.
 var ErrInvalidBracketPrices = types.ErrInvalidBracketPrices
 
+// ErrInvalidConviction is returned when a conviction is outside 0 and 1.
 var ErrInvalidConviction = risk.ErrInvalidConviction
 
 // ErrInvalidDepth is returned when a nil depth snapshot or invalid depth structure is provided.
 var ErrInvalidDepth = engine.ErrInvalidDepth
 
+// ErrInvalidFundingRate is returned when a funding rate is invalid.
 var ErrInvalidFundingRate = engine.ErrInvalidFundingRate
 
+// ErrInvalidLossCount is returned when a consecutive-loss count is negative.
 var ErrInvalidLossCount = risk.ErrInvalidLossCount
 
+// ErrInvalidLotSize is returned when a lot or step size is invalid.
 var ErrInvalidLotSize = engine.ErrInvalidLotSize
 
+// ErrInvalidMargin is returned when a collateral margin is negative.
 var ErrInvalidMargin = engine.ErrInvalidMargin
 
 // Standard paper matching engine error definitions.
 var ErrInvalidOrder = engine.ErrInvalidOrder
 
+// ErrInvalidPrice is returned when a price is not positive.
 var ErrInvalidPrice = engine.ErrInvalidPrice
 
 // Errors returned when opening, closing or updating positions.
 var ErrInvalidQuantity = types.ErrInvalidQuantity
 
+// ErrInvalidSize is returned when a size is negative.
 var ErrInvalidSize = engine.ErrInvalidSize
 
 // Errors returned when opening, closing or updating positions.
 var ErrInvalidStopLoss = types.ErrInvalidStopLoss
 
+// ErrInvalidTickSize is returned when a tick size is invalid.
 var ErrInvalidTickSize = engine.ErrInvalidTickSize
 
+// ErrInvalidTiers is returned when a margin tier configuration is invalid.
 var ErrInvalidTiers = engine.ErrInvalidTiers
 
 // Errors returned when opening, closing or updating positions.
 var ErrMinNotionalUnmet = types.ErrMinNotionalUnmet
 
+// ErrMissingRules is returned when no market rules exist for a symbol.
 var ErrMissingRules = engine.ErrMissingRules
 
+// ErrNilContext is returned when a required context is nil.
 var ErrNilContext = risk.ErrNilContext
 
+// ErrNilOrder is returned when a nil order is passed where an order is required.
 var ErrNilOrder = engine.ErrNilOrder
 
+// ErrNilPosition is returned when a nil position is passed where a position is required.
 var ErrNilPosition = engine.ErrNilPosition
 
+// ErrNilSetup is returned when a nil setup is passed where a setup is required.
 var ErrNilSetup = risk.ErrNilSetup
 
+// ErrNotFound is returned when no settings exist for a user.
 var ErrNotFound = types.ErrNotFound
 
 // ErrOrderAlreadyCanceled is returned when trying to fill an order that has already been canceled.
@@ -179,16 +198,19 @@ var ErrOrderFOKFailed = engine.ErrOrderFOKFailed
 // or Execute.
 var ErrOrderNil = types.ErrOrderNil
 
+// ErrOrderNotFound is returned when an order ID is not found in the store.
 var ErrOrderNotFound = types.ErrOrderNotFound
 
 // Errors returned when opening, closing or updating positions.
 var ErrPositionClosed = types.ErrPositionClosed
 
+// ErrPositionIDEmpty is returned when a position ID is empty.
 var ErrPositionIDEmpty = types.ErrPositionIDEmpty
 
 // Errors returned when opening, closing or updating positions.
 var ErrPositionNil = types.ErrPositionNil
 
+// ErrPositionNotFound is returned when a position ID is not found in the store.
 var ErrPositionNotFound = types.ErrPositionNotFound
 
 // Standard paper matching engine error definitions.
@@ -197,10 +219,13 @@ var ErrPostOnlyWouldCross = engine.ErrPostOnlyWouldCross
 // Errors returned when opening, closing or updating positions.
 var ErrPriceDeviation = types.ErrPriceDeviation
 
+// ErrPricePositive is returned when a price is not positive.
 var ErrPricePositive = engine.ErrPricePositive
 
+// ErrQuantityPositive is returned when a quantity is not positive.
 var ErrQuantityPositive = engine.ErrQuantityPositive
 
+// ErrSymbolEmpty is returned when a symbol is empty.
 var ErrSymbolEmpty = risk.ErrSymbolEmpty
 
 // ErrTradingHalted is returned when an order is placed while
@@ -216,10 +241,13 @@ var ErrUserIDRequired = types.ErrUserIDRequired
 // EventPublisher publishes risk and system-status events to the host.
 type EventPublisher = types.EventPublisher
 
+// EventTypeClosed is the event type for a closed position.
 const EventTypeClosed = types.EventTypeClosed
 
+// EventTypeOpened is the event type for an opened position.
 const EventTypeOpened = types.EventTypeOpened
 
+// EventTypeUpdated is the event type for an updated position.
 const EventTypeUpdated = types.EventTypeUpdated
 
 // ExchangeProfile defines the normal distribution parameters (\mu, \sigma) for network latency.
@@ -244,8 +272,10 @@ type FeeRates = types.FeeRates
 // FeeType represents the role in execution (Maker vs Taker).
 type FeeType = engine.FeeType
 
+// FeeTypeMaker is the fee type for a maker (resting) order.
 const FeeTypeMaker = engine.FeeTypeMaker
 
+// FeeTypeTaker is the fee type for a taker (crossing) order.
 const FeeTypeTaker = engine.FeeTypeTaker
 
 // FillEvent represents a fill execution event triggered by market trades.
@@ -265,10 +295,12 @@ type ImpactConfig = engine.ImpactConfig
 type Journaler = types.Journaler
 
 // KillSwitch handles technical trading halts based on latency and connectivity.
+// It is safe for concurrent use.
 type KillSwitch = risk.KillSwitch
 
 // LatencyBuffer manages submitted orders and cancellation requests with stochastic network latency
 // and resolves race conditions between order fills and cancellations.
+// It is safe for concurrent use.
 type LatencyBuffer = engine.LatencyBuffer
 
 // LatencyConfig configures a LatencyBuffer instance.
@@ -307,16 +339,18 @@ type MarketRules = types.MarketRules
 // returned pointer, and returns copies for the same reason. Orders are
 // keyed by order ID; listings filter by the order's UserID. A lookup
 // with an empty userID matches an order of any user, which is how the
-// adapter looks orders up by ID alone.
+// adapter looks orders up by ID alone. The zero value is not usable;
+// use NewMemOrderStore.
 type MemOrderStore = types.MemOrderStore
 
 // MemPositionStore implements an in-memory, thread-safe store for positions.
 // It returns copies of positions to prevent external modifications from affecting the store state.
+// The zero value is not usable; use NewMemPositionStore.
 type MemPositionStore = types.MemPositionStore
 
 // MemSettingsStore is an in-memory SettingsStore. State is lost on
 // restart; hosts that need durability implement SettingsStore
-// themselves.
+// themselves. The zero value is not usable; use NewMemSettingsStore.
 type MemSettingsStore = types.MemSettingsStore
 
 // NewCachedSettingsStore creates a new CachedSettingsStore.
@@ -340,6 +374,7 @@ var NewDefaultLimits = types.NewDefaultLimits
 // parameter is variadic and both call forms compile.
 var NewDefaultSettings = types.NewDefaultSettings
 
+// NewDefaultSizer creates a DefaultSizer with default settings.
 var NewDefaultSizer = risk.NewDefaultSizer
 
 // NewExecutionRegistry creates a new ExecutionRegistry.
@@ -417,25 +452,34 @@ type OrderBook = engine.OrderBook
 // OrderEvent describes a lifecycle transition of an order.
 type OrderEvent = types.OrderEvent
 
+// OrderEventTypeCancelled is the event type for a cancelled order.
 const OrderEventTypeCancelled = types.OrderEventTypeCancelled
 
+// OrderEventTypeFilled is the event type for a filled order.
 const OrderEventTypeFilled = types.OrderEventTypeFilled
 
+// OrderEventTypePlaced is the event type for a placed order.
 const OrderEventTypePlaced = types.OrderEventTypePlaced
 
+// OrderEventTypeRejected is the event type for a rejected order.
 const OrderEventTypeRejected = types.OrderEventTypeRejected
 
 // OrderStatus is the lifecycle state of an order.
 type OrderStatus = types.OrderStatus
 
+// OrderStatusCancelled is the status of an order cancelled before filling completely.
 const OrderStatusCancelled = types.OrderStatusCancelled
 
+// OrderStatusFilled is the status of an order that filled completely.
 const OrderStatusFilled = types.OrderStatusFilled
 
+// OrderStatusNew is the status of a newly placed order that has not filled yet.
 const OrderStatusNew = types.OrderStatusNew
 
+// OrderStatusPartiallyFilled is the status of an order that filled in part.
 const OrderStatusPartiallyFilled = types.OrderStatusPartiallyFilled
 
+// OrderStatusRejected is the status of an order rejected by the engine.
 const OrderStatusRejected = types.OrderStatusRejected
 
 // OrderStore persists orders.
@@ -445,12 +489,14 @@ type OrderStore = types.OrderStore
 // only; stop orders are not part of the library.
 type OrderType = types.OrderType
 
+// OrderTypeLimit is a limit order.
 const OrderTypeLimit = types.OrderTypeLimit
 
 // OrderTypeLimitPassive marks a limit order expected to rest in the
 // book (maker). Used for fee resolution.
 const OrderTypeLimitPassive = types.OrderTypeLimitPassive
 
+// OrderTypeMarket is a market order.
 const OrderTypeMarket = types.OrderTypeMarket
 
 // OrderTypeMarketableLimit marks a limit order expected to cross the
@@ -461,6 +507,7 @@ const OrderTypeMarketableLimit = types.OrderTypeMarketableLimit
 type PaperEngineConfig = engine.PaperEngineConfig
 
 // PaperMatchingEngine coordinates market primitives (OrderBook, QueueTracker, LatencyBuffer, ImpactEngine, MarginEngine).
+// It is safe for concurrent use.
 type PaperMatchingEngine = engine.PaperMatchingEngine
 
 // Position represents an open or closed trading position.
@@ -480,8 +527,10 @@ type PositionService = types.PositionService
 // PositionSide is the direction of a position: long or short.
 type PositionSide = types.PositionSide
 
+// PositionSideLong is a long position.
 const PositionSideLong = types.PositionSideLong
 
+// PositionSideShort is a short position.
 const PositionSideShort = types.PositionSideShort
 
 // PositionStatus is the lifecycle state of a position.
@@ -502,6 +551,7 @@ type PositionStore = types.PositionStore
 type PositionWatcher = positions.PositionWatcher
 
 // Positions handles opening and closing of positions.
+// It is safe for concurrent use.
 type Positions = positions.Positions
 
 // PrecisionValidator manages rules per symbol and validates/formats orders.
@@ -528,22 +578,29 @@ type Publisher = positions.Publisher
 type QueueTracker = engine.QueueTracker
 
 // Risk handles risk-related checks for trading operations.
+// It is safe for concurrent use.
 type Risk = risk.Risk
 
 // RiskEnforcer monitors open positions and enforces Stop-Loss and Take-Profit thresholds.
+// It is safe for concurrent use.
 type RiskEnforcer = execution.RiskEnforcer
 
 // RiskEvent is a single risk-limit event published to the host.
 type RiskEvent = types.RiskEvent
 
+// RiskProfilePreset names a preset bundle of risk parameters applied by Settings.ApplyPreset.
 type RiskProfilePreset = types.RiskProfilePreset
 
+// RiskProfilePresetAggressive is the aggressive risk preset.
 const RiskProfilePresetAggressive = types.RiskProfilePresetAggressive
 
+// RiskProfilePresetConservative is the conservative risk preset.
 const RiskProfilePresetConservative = types.RiskProfilePresetConservative
 
+// RiskProfilePresetCustom is a custom risk preset.
 const RiskProfilePresetCustom = types.RiskProfilePresetCustom
 
+// RiskProfilePresetModerate is the moderate risk preset.
 const RiskProfilePresetModerate = types.RiskProfilePresetModerate
 
 // Constants for risk states.
@@ -563,6 +620,8 @@ var RoundQuantity = engine.RoundQuantity
 var SetLogger = types.SetLogger
 
 // Settings represents the user-specific preferences and risk limits.
+// Start from NewDefaultSettings; the zero value is not valid (it fails
+// validation, for example with no initial funds).
 type Settings = types.Settings
 
 // SettingsStore persists per-user settings.
@@ -582,18 +641,21 @@ type Setup = types.Setup
 type SetupContext = types.SetupContext
 
 // ShadowRecoveryEngine manages geometric streak throttling and shadow regime recovery.
+// It is safe for concurrent use.
 type ShadowRecoveryEngine = risk.ShadowRecoveryEngine
 
 // Side is the direction of an order: buy or sell.
 type Side = types.Side
 
+// SideBuy is the buy side of an order.
 const SideBuy = types.SideBuy
 
+// SideSell is the sell side of an order.
 const SideSell = types.SideSell
 
 // SimulatedAdapter implements a high-fidelity simulated execution
 // environment using PaperMatchingEngine. It is paper-only: it never
-// places a real order on any exchange.
+// places a real order on any exchange. It is safe for concurrent use.
 type SimulatedAdapter = execution.SimulatedAdapter
 
 // Sizer computes a position size in USD for a setup. The library ships
@@ -611,12 +673,16 @@ type Throttler = risk.Throttler
 // TimeInForce controls how long an order stays active.
 type TimeInForce = types.TimeInForce
 
+// TimeInForceFOK is fill-or-kill: fill completely at once or cancel.
 const TimeInForceFOK = types.TimeInForceFOK
 
+// TimeInForceGTC is good-til-cancelled: the order stays active until filled or cancelled.
 const TimeInForceGTC = types.TimeInForceGTC
 
+// TimeInForceIOC is immediate-or-cancel: fill what is available now, cancel the rest.
 const TimeInForceIOC = types.TimeInForceIOC
 
+// TimeInForcePostOnly is post-only: the order rests in the book and never crosses the spread.
 const TimeInForcePostOnly = types.TimeInForcePostOnly
 
 // TrackedOrder represents an active passive limit order being tracked in the FIFO queue.

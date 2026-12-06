@@ -1,16 +1,18 @@
-package papertrade
+package papertrade_test
 
 import (
-	"github.com/stretchr/testify/assert"
 	"testing"
+
+	"github.com/alibaqbani/papertrade"
+	"github.com/stretchr/testify/assert"
 )
 
 type mockAdapter struct {
-	ExecutionAdapter
+	papertrade.ExecutionAdapter
 }
 
 func TestExecutionRegistry(t *testing.T) {
-	registry := NewExecutionRegistry()
+	registry := papertrade.NewExecutionRegistry()
 	adapter := &mockAdapter{}
 
 	t.Run("Register and GetAdapter", func(t *testing.T) {
@@ -22,7 +24,7 @@ func TestExecutionRegistry(t *testing.T) {
 
 	t.Run("GetAdapter Not Found", func(t *testing.T) {
 		res, err := registry.GetAdapter("live")
-		assert.ErrorIs(t, err, ErrAdapterNotFound)
+		assert.ErrorIs(t, err, papertrade.ErrAdapterNotFound)
 		assert.Nil(t, res)
 	})
 

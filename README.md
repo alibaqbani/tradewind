@@ -1,5 +1,8 @@
 # papertrade
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/alibaqbani/papertrade.svg)](https://pkg.go.dev/github.com/alibaqbani/papertrade)
+[![CI](https://github.com/alibaqbani/papertrade/actions/workflows/ci.yml/badge.svg)](https://github.com/alibaqbani/papertrade/actions/workflows/ci.yml)
+
 Paper (simulated) trading for Go. Five focused packages under one import
 path, no exchange connections. The root package re-exports the full v1 API,
 so `papertrade.NewSimulatedAdapter` and friends keep working unchanged;
@@ -19,6 +22,11 @@ stay in the host application; this library is order-based only.
 ```sh
 go get github.com/alibaqbani/papertrade
 ```
+
+API reference: [pkg.go.dev/github.com/alibaqbani/papertrade](https://pkg.go.dev/github.com/alibaqbani/papertrade)
+(the docs render once the first version is tagged; see
+[CHANGELOG.md](CHANGELOG.md)). The quick start below is also runnable
+as [examples/quickstart](examples/quickstart).
 
 Requires Go 1.26+. Runtime dependencies: standard library plus
 `github.com/google/uuid`. (`github.com/stretchr/testify` is a test-only

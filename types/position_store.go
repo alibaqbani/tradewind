@@ -10,11 +10,13 @@ import (
 
 // MemPositionStore implements an in-memory, thread-safe store for positions.
 // It returns copies of positions to prevent external modifications from affecting the store state.
+// The zero value is not usable; use NewMemPositionStore.
 type MemPositionStore struct {
 	mu        sync.RWMutex
 	positions map[string]Position
 }
 
+// Errors returned by MemPositionStore lookups.
 var (
 	ErrPositionIDEmpty  = errors.New("position ID cannot be empty")
 	ErrPositionNotFound = errors.New("position not found")

@@ -1,8 +1,10 @@
-package papertrade
+package papertrade_test
 
 import (
-	"github.com/stretchr/testify/assert"
 	"testing"
+
+	"github.com/alibaqbani/papertrade"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestPosition_UpdatePnL(t *testing.T) {
@@ -14,8 +16,8 @@ func TestPosition_UpdatePnL(t *testing.T) {
 		// Estimated Exit Fee = ($110 * 10) * 0.001 = $1.10
 		// Net Unrealized PnL = $100 - ($1.00 + $1.10) = $97.90
 		// PnL Pct = ($97.90 / $1000) * 100 = 9.79%
-		p := &Position{
-			Side:       PositionSideLong,
+		p := &papertrade.Position{
+			Side:       papertrade.PositionSideLong,
 			EntryPrice: 100,
 			Quantity:   10,
 			Notional:   1000,
@@ -37,8 +39,8 @@ func TestPosition_UpdatePnL(t *testing.T) {
 		// Estimated Exit Fee = ($90 * 10) * 0.001 = $0.90
 		// Net Unrealized PnL = $100 - ($1.00 + $0.90) = $98.10
 		// PnL Pct = ($98.10 / $1000) * 100 = 9.81%
-		p := &Position{
-			Side:       PositionSideShort,
+		p := &papertrade.Position{
+			Side:       papertrade.PositionSideShort,
 			EntryPrice: 100,
 			Quantity:   10,
 			Notional:   1000,
@@ -59,8 +61,8 @@ func TestPosition_UpdatePnL(t *testing.T) {
 		currentPrice := 77475.000
 		quantity := notional / entryPrice
 
-		p := &Position{
-			Side:       PositionSideShort,
+		p := &papertrade.Position{
+			Side:       papertrade.PositionSideShort,
 			EntryPrice: entryPrice,
 			Quantity:   quantity,
 			Notional:   notional,
@@ -72,8 +74,8 @@ func TestPosition_UpdatePnL(t *testing.T) {
 	})
 
 	t.Run("Fallback to Size if Quantity is 0", func(t *testing.T) {
-		p := &Position{
-			Side:       PositionSideLong,
+		p := &papertrade.Position{
+			Side:       papertrade.PositionSideLong,
 			EntryPrice: 100,
 			Size:       5,
 		}
@@ -85,7 +87,7 @@ func TestPosition_UpdatePnL(t *testing.T) {
 	})
 
 	t.Run("Zero entry price", func(t *testing.T) {
-		p := &Position{EntryPrice: 0}
+		p := &papertrade.Position{EntryPrice: 0}
 		assert.Equal(t, 0.0, p.CalculatePnLPct())
 	})
 }
@@ -93,7 +95,7 @@ func TestPosition_UpdatePnL(t *testing.T) {
 func TestPosition_CalculateBreakevenStop(t *testing.T) {
 	tests := []struct {
 		name       string
-		side       PositionSide
+		side       papertrade.PositionSide
 		entryPrice float64
 		makerFee   float64
 		takerFee   float64
@@ -102,7 +104,7 @@ func TestPosition_CalculateBreakevenStop(t *testing.T) {
 	}{
 		{
 			name:       "Long side standard fees and slippage",
-			side:       PositionSideLong,
+			side:       papertrade.PositionSideLong,
 			entryPrice: 100.0,
 			makerFee:   0.0002, // 0.02%
 			takerFee:   0.0005, // 0.05%
@@ -111,7 +113,7 @@ func TestPosition_CalculateBreakevenStop(t *testing.T) {
 		},
 		{
 			name:       "Short side standard fees and slippage",
-			side:       PositionSideShort,
+			side:       papertrade.PositionSideShort,
 			entryPrice: 100.0,
 			makerFee:   0.0002,
 			takerFee:   0.0005,
@@ -120,7 +122,7 @@ func TestPosition_CalculateBreakevenStop(t *testing.T) {
 		},
 		{
 			name:       "Long side zero slippage",
-			side:       PositionSideLong,
+			side:       papertrade.PositionSideLong,
 			entryPrice: 50000.0,
 			makerFee:   0.0002,
 			takerFee:   0.0005,
@@ -129,7 +131,7 @@ func TestPosition_CalculateBreakevenStop(t *testing.T) {
 		},
 		{
 			name:       "Short side zero slippage",
-			side:       PositionSideShort,
+			side:       papertrade.PositionSideShort,
 			entryPrice: 50000.0,
 			makerFee:   0.0002,
 			takerFee:   0.0005,
@@ -138,7 +140,7 @@ func TestPosition_CalculateBreakevenStop(t *testing.T) {
 		},
 		{
 			name:       "Long side asymmetric fee structure",
-			side:       PositionSideLong,
+			side:       papertrade.PositionSideLong,
 			entryPrice: 1000.0,
 			makerFee:   0.001,
 			takerFee:   0.003,
@@ -147,7 +149,7 @@ func TestPosition_CalculateBreakevenStop(t *testing.T) {
 		},
 		{
 			name:       "Short side asymmetric fee structure",
-			side:       PositionSideShort,
+			side:       papertrade.PositionSideShort,
 			entryPrice: 1000.0,
 			makerFee:   0.001,
 			takerFee:   0.003,
@@ -156,7 +158,7 @@ func TestPosition_CalculateBreakevenStop(t *testing.T) {
 		},
 		{
 			name:       "Zero fees and zero slippage",
-			side:       PositionSideLong,
+			side:       papertrade.PositionSideLong,
 			entryPrice: 200.0,
 			makerFee:   0.0,
 			takerFee:   0.0,
@@ -167,7 +169,7 @@ func TestPosition_CalculateBreakevenStop(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := &Position{
+			p := &papertrade.Position{
 				Side:       tt.side,
 				EntryPrice: tt.entryPrice,
 			}
@@ -179,7 +181,7 @@ func TestPosition_CalculateBreakevenStop(t *testing.T) {
 
 func TestPosition_UpdateExtremes(t *testing.T) {
 	t.Run("Initializes extremes with entry price if set", func(t *testing.T) {
-		p := &Position{
+		p := &papertrade.Position{
 			EntryPrice: 100.0,
 		}
 		p.UpdateExtremes(105.0)
@@ -188,7 +190,7 @@ func TestPosition_UpdateExtremes(t *testing.T) {
 	})
 
 	t.Run("Initializes extremes with current price if entry price is zero", func(t *testing.T) {
-		p := &Position{
+		p := &papertrade.Position{
 			EntryPrice: 0.0,
 		}
 		p.UpdateExtremes(50.0)
@@ -197,7 +199,7 @@ func TestPosition_UpdateExtremes(t *testing.T) {
 	})
 
 	t.Run("Tracks lifetime high and low prices over sequential ticks", func(t *testing.T) {
-		p := &Position{
+		p := &papertrade.Position{
 			EntryPrice: 100.0,
 		}
 		// Tick 1: 105
@@ -222,7 +224,7 @@ func TestPosition_UpdateExtremes(t *testing.T) {
 	})
 
 	t.Run("Ignores non-positive price updates", func(t *testing.T) {
-		p := &Position{
+		p := &papertrade.Position{
 			EntryPrice: 100.0,
 		}
 		p.UpdateExtremes(0.0)

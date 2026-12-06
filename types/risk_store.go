@@ -6,6 +6,7 @@ import (
 )
 
 // CachedSettingsStore implements SettingsStore with an in-memory cache.
+// The zero value is not usable; use NewCachedSettingsStore.
 type CachedSettingsStore struct {
 	mu         sync.RWMutex
 	cache      map[string]*Settings

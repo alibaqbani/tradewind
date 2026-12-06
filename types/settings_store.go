@@ -7,7 +7,7 @@ import (
 
 // MemSettingsStore is an in-memory SettingsStore. State is lost on
 // restart; hosts that need durability implement SettingsStore
-// themselves.
+// themselves. The zero value is not usable; use NewMemSettingsStore.
 type MemSettingsStore struct {
 	mu       sync.RWMutex
 	settings map[string]*Settings

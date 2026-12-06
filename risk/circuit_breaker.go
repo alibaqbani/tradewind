@@ -11,6 +11,7 @@ import (
 )
 
 // CircuitBreaker tracks P&L and consecutive losses to trigger trading halts.
+// It is safe for concurrent use.
 type CircuitBreaker struct {
 	mu            sync.RWMutex
 	positionStore types.PositionStore
@@ -86,7 +87,7 @@ func (cb *CircuitBreaker) autoResetNewDay(ctx context.Context, now time.Time) {
 		cb.mu.Lock()
 		if now.Year() != cb.lastReset.Year() || now.YearDay() != cb.lastReset.YearDay() {
 			cb.lastReset = now
-			types.LogInfo(ctx, "🔄 Circuit Breaker reset for new day")
+			types.LogInfo(ctx, "Circuit Breaker reset for new day")
 			types.LogActivity(ctx, "RISK", "INFO", "Circuit breaker risk counters reset for new trading day", "", nil)
 		}
 		cb.mu.Unlock()
@@ -187,6 +188,6 @@ func (cb *CircuitBreaker) emitRiskEvent(
 	}
 
 	if err := cb.publisher.PublishRiskEvent(ctx, event); err != nil {
-		types.LogError(ctx, "❌ Failed to publish risk event", "error", err)
+		types.LogError(ctx, "Failed to publish risk event", "error", err)
 	}
 }

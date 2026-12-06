@@ -1,0 +1,22 @@
+# golangci-lint v2 configuration. Run locally with `golangci-lint run ./...`;
+# CI runs the same config with a pinned version (see .github/workflows/ci.yml).
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  # Start quiet: an explicit allow-list, so a linter upgrade cannot add
+  # findings overnight.
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - ineffassign
+    - unused
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

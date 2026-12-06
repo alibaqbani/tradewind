@@ -1,27 +1,29 @@
-package papertrade
+package papertrade_test
 
 import (
 	"encoding/json"
 	"errors"
-	"github.com/stretchr/testify/assert"
 	"testing"
+
+	"github.com/alibaqbani/papertrade"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestSettings_Validate(t *testing.T) {
-	limits := NewDefaultLimits()
+	limits := papertrade.NewDefaultLimits()
 
 	supportedSymbols := []string{"BTCUSDT", "ETHUSDT", "SOLUSDT"}
 
 	tests := []struct {
 		name        string
-		settings    *Settings
+		settings    *papertrade.Settings
 		support     []string
 		expectedErr bool
 		errCount    int
 	}{
 		{
 			name: "valid settings",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -41,7 +43,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "invalid position protection - trigger pct out of bounds",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -61,7 +63,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "invalid risk limit pct",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              6.0, // too high
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -81,7 +83,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "invalid min risk reward ratio high",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -102,7 +104,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "valid custom risk reward ratio",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -123,7 +125,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "invalid daily loss limit",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         0.1, // too low
 				MaxOpenPositions:          3,
@@ -143,7 +145,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "max drawdown exceeds max exposure",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -163,7 +165,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "too many symbols",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -184,7 +186,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "invalid initial funds",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -204,7 +206,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "unsupported symbol",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -225,7 +227,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "market list unavailable with symbols provided",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -246,7 +248,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "valid custom fee rates",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -268,7 +270,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "valid auto-sync fee rates (0.0)",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -290,7 +292,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "out of bounds fee rates - negative maker fee",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -312,7 +314,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "out of bounds fee rates - taker fee above max (0.05)",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -334,7 +336,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "invalid exchange name kraken fails",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
 				MaxOpenPositions:          3,
@@ -354,7 +356,7 @@ func TestSettings_Validate(t *testing.T) {
 		},
 		{
 			name: "multiple errors",
-			settings: &Settings{
+			settings: &papertrade.Settings{
 				RiskLimitPct:              -1.0,
 				DailyLossLimitPct:         20.0,
 				MaxOpenPositions:          0,
@@ -379,7 +381,7 @@ func TestSettings_Validate(t *testing.T) {
 			if tt.expectedErr {
 				assert.Error(t, err)
 				if tt.errCount > 0 {
-					var ve *ValidationError
+					var ve *papertrade.ValidationError
 					ok := errors.As(err, &ve)
 					assert.True(t, ok, "Error should be of type *ValidationError")
 					assert.Equal(
@@ -400,11 +402,11 @@ func TestSettings_Validate(t *testing.T) {
 }
 
 func TestNewDefaultSettings(t *testing.T) {
-	s := NewDefaultSettings("user-123")
+	s := papertrade.NewDefaultSettings("user-123")
 	assert.Equal(t, "user-123", s.UserID)
 	assert.Equal(t, "binance", s.ExchangeName)
 	assert.Equal(t, 10000.0, s.InitialFunds)
-	assert.Equal(t, RiskProfilePresetModerate, s.RiskProfilePreset)
+	assert.Equal(t, papertrade.RiskProfilePresetModerate, s.RiskProfilePreset)
 	assert.Equal(t, 0.0005, s.TakerFeeRate)
 	assert.Equal(t, 1.50, s.MinRiskRewardRatio)
 	assert.Equal(t, 1, s.MaxPositionsPerSymbol)
@@ -417,18 +419,18 @@ func TestNewDefaultSettings(t *testing.T) {
 }
 
 func TestApplyPreset(t *testing.T) {
-	s := NewDefaultSettings("user-1")
+	s := papertrade.NewDefaultSettings("user-1")
 
-	s.ApplyPreset(RiskProfilePresetConservative)
-	assert.Equal(t, RiskProfilePresetConservative, s.RiskProfilePreset)
+	s.ApplyPreset(papertrade.RiskProfilePresetConservative)
+	assert.Equal(t, papertrade.RiskProfilePresetConservative, s.RiskProfilePreset)
 	assert.Equal(t, 0.5, s.RiskLimitPct)
 	assert.Equal(t, 2.0, s.DailyLossLimitPct)
 	assert.Equal(t, 2.0, s.MinRiskRewardRatio)
 	assert.Equal(t, 2, s.MaxOpenPositions)
 	assert.Equal(t, 15.0, s.MaxSymbolExposurePct)
 
-	s.ApplyPreset(RiskProfilePresetAggressive)
-	assert.Equal(t, RiskProfilePresetAggressive, s.RiskProfilePreset)
+	s.ApplyPreset(papertrade.RiskProfilePresetAggressive)
+	assert.Equal(t, papertrade.RiskProfilePresetAggressive, s.RiskProfilePreset)
 	assert.Equal(t, 2.0, s.RiskLimitPct)
 	assert.Equal(t, 5.0, s.DailyLossLimitPct)
 	assert.Equal(t, 1.2, s.MinRiskRewardRatio)
@@ -437,7 +439,7 @@ func TestApplyPreset(t *testing.T) {
 }
 
 func TestSettings_Serialization(t *testing.T) {
-	original := &Settings{
+	original := &papertrade.Settings{
 		ID:                        "set-123",
 		UserID:                    "user-456",
 		MakerFeeRate:              0.001,
@@ -448,7 +450,7 @@ func TestSettings_Serialization(t *testing.T) {
 		TrailingStopTriggerPct:    0.006,
 		TrailingStopATRMultiplier: 1.5,
 		OFIGuardEnabled:           true,
-		RiskProfilePreset:         RiskProfilePresetAggressive,
+		RiskProfilePreset:         papertrade.RiskProfilePresetAggressive,
 		MinRiskRewardRatio:        2.0,
 		MaxPositionsPerSymbol:     2,
 		MaxSymbolExposurePct:      30.0,
@@ -462,7 +464,7 @@ func TestSettings_Serialization(t *testing.T) {
 	data, err := json.Marshal(original)
 	assert.NoError(t, err)
 
-	var result Settings
+	var result papertrade.Settings
 	err = json.Unmarshal(data, &result)
 	assert.NoError(t, err)
 
