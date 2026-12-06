@@ -10,9 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # The two Go lines the Go team supports. go.mod says go 1.26.3,
-        # so 1.26 is the oldest line tested.
-        go: ["1.26", "1.27"]
+        # The Go line the Go team supports. go.mod says go 1.27,
+        # so 1.27 is the line tested.
+        go: ["1.27"]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
@@ -31,7 +31,6 @@ jobs:
         run: go test -race -count=1 -coverprofile=cover.out ./...
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
-
   lint:
     runs-on: ubuntu-latest
     steps:
