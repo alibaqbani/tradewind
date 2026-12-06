@@ -32,6 +32,7 @@ type FillEvent struct {
 }
 
 // QueueTracker tracks FIFO queue position and quote pulling for passive limit orders.
+// The zero value is not usable; use NewQueueTracker.
 type QueueTracker struct {
 	mu      sync.RWMutex
 	orders  map[string]*TrackedOrder        // orderID -> TrackedOrder

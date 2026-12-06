@@ -10,6 +10,7 @@ import (
 var ErrAdapterNotFound = errors.New("no execution adapter registered")
 
 // ExecutionRegistry manages multiple ExecutionAdapter instances keyed by trading mode.
+// The zero value is not usable; use NewExecutionRegistry.
 type ExecutionRegistry struct {
 	mu       sync.RWMutex
 	adapters map[string]ExecutionAdapter

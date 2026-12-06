@@ -9,7 +9,7 @@ import (
 )
 
 // RiskEnforcer monitors open positions and enforces Stop-Loss and Take-Profit thresholds.
-// It is safe for concurrent use.
+// It is safe for concurrent use. The zero value is not usable; use NewRiskEnforcer.
 type RiskEnforcer struct {
 	posManager    EnforcerPositionManager
 	bus           EnforcerBus

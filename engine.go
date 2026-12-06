@@ -56,7 +56,7 @@ type PaperEngineConfig struct {
 }
 
 // PaperMatchingEngine coordinates market primitives (OrderBook, QueueTracker, LatencyBuffer, ImpactEngine, MarginEngine).
-// It is safe for concurrent use.
+// It is safe for concurrent use. The zero value is not usable; use NewPaperMatchingEngine.
 type PaperMatchingEngine struct {
 	mu sync.RWMutex
 
@@ -361,7 +361,9 @@ func (pme *PaperMatchingEngine) ApplyFunding(symbol string, markPrice, fundingRa
 
 	for _, pos := range pme.positions {
 		if pos.Symbol == symbol {
-			_, _, _ = ProcessFunding(pos, markPrice, fundingRate, now)
+			if _, _, err := ProcessFunding(pos, markPrice, fundingRate, now); err != nil {
+				return err
+			}
 		}
 	}
 

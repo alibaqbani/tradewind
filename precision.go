@@ -182,6 +182,7 @@ func canonicalizeSymbol(symbol string) string {
 }
 
 // PrecisionValidator manages rules per symbol and validates/formats orders.
+// The zero value is not usable; use NewPrecisionValidator.
 type PrecisionValidator struct {
 	mu    sync.RWMutex
 	rules map[string]MarketRules

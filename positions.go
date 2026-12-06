@@ -24,7 +24,7 @@ type PositionWatcher interface {
 }
 
 // Positions handles opening and closing of positions.
-// It is safe for concurrent use.
+// It is safe for concurrent use. The zero value is not usable; use NewPositions.
 type Positions struct {
 	store         PositionStore
 	publisher     Publisher

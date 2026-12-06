@@ -19,7 +19,7 @@ var (
 )
 
 // ShadowRecoveryEngine manages geometric streak throttling and shadow regime recovery.
-// It is safe for concurrent use.
+// It is safe for concurrent use. The zero value is not usable; use NewShadowRecoveryEngine.
 type ShadowRecoveryEngine struct {
 	mu                         sync.RWMutex
 	lossStreakConsecutiveCount int

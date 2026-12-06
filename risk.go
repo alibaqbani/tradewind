@@ -20,7 +20,7 @@ var (
 )
 
 // Risk handles risk-related checks for trading operations.
-// It is safe for concurrent use.
+// It is safe for concurrent use. The zero value is not usable; use NewRisk.
 type Risk struct {
 	mu            sync.RWMutex
 	positionStore PositionStore
