@@ -78,7 +78,7 @@ type inFlightCancel struct {
 
 // LatencyBuffer manages submitted orders and cancellation requests with stochastic network latency
 // and resolves race conditions between order fills and cancellations.
-// It is safe for concurrent use.
+// It is safe for concurrent use. The zero value is not usable; use NewLatencyBuffer.
 type LatencyBuffer struct {
 	mu          sync.RWMutex
 	profile     ExchangeProfile

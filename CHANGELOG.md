@@ -97,3 +97,6 @@ the `PositionStore` interface.
   partial close used to overwrite `RealizedPnL` with only the final
   fraction's P&L, dropping what the partial close realised. The final
   closed position now holds the trade's total realised P&L.
+- `PaperMatchingEngine.ApplyFunding` now returns funding errors
+  (for example an invalid mark price) instead of discarding them;
+  it previously always returned nil.

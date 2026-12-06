@@ -136,6 +136,7 @@ func (c Config) withDefaults() Config {
 // Client is a market-data feed client. One client, one connection;
 // cancelling the context passed to Connect shuts the client down for
 // good, the same as Close. Create a new client to connect again.
+// The zero value is not usable; use NewClient.
 type Client struct {
 	cfg Config
 
@@ -153,6 +154,10 @@ type Client struct {
 	events  chan Event
 	dropped atomic.Uint64
 
+	// ctx is a lifetime context, derived from the context passed to
+	// Connect: it is cancelled by Close and exists only to stop the
+	// client's background goroutines. It never carries a request scope;
+	// every method takes its own context.
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup

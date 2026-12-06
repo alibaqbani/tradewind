@@ -38,7 +38,7 @@ func TestMemHistoryStore(t *testing.T) {
 	got, err = s.Candles(ctx, "binance", "ETHUSDT", t0, t0.Add(48*time.Hour))
 	require.NoError(t, err)
 	require.Len(t, got, 1)
-	got, err = s.Candles(ctx, "coinex", "BTCUSDT", t0, t0.Add(48*time.Hour))
+	got, err = s.Candles(ctx, "exchange-a", "BTCUSDT", t0, t0.Add(48*time.Hour))
 	require.NoError(t, err)
 	require.Empty(t, got)
 

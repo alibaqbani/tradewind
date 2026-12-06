@@ -38,6 +38,7 @@ func WithPaperEngineConfig(cfg *PaperEngineConfig) Option {
 // SimulatedAdapter implements a high-fidelity simulated execution
 // environment using PaperMatchingEngine. It is paper-only: it never
 // places a real order on any exchange. It is safe for concurrent use.
+// The zero value is not usable; use NewSimulatedAdapter.
 type SimulatedAdapter struct {
 	mu            sync.RWMutex
 	posService    PositionService

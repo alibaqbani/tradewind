@@ -8,7 +8,7 @@ import (
 )
 
 // KillSwitch handles technical trading halts based on latency and connectivity.
-// It is safe for concurrent use.
+// It is safe for concurrent use. The zero value is not usable; use NewKillSwitch.
 type KillSwitch struct {
 	mu sync.RWMutex
 
