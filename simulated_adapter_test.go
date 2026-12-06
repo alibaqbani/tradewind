@@ -1,11 +1,11 @@
-package papertrade_test
+package tradewind_test
 
 import (
 	"context"
 	"testing"
 	"time"
 
-	"github.com/alibaqbani/papertrade"
+	"github.com/alibaqbani/tradewind"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -15,44 +15,44 @@ type mockPosService struct {
 	mock.Mock
 }
 
-func (m *mockPosService) OpenPosition(ctx context.Context, params papertrade.OpenPositionParams) (*papertrade.Position, error) {
+func (m *mockPosService) OpenPosition(ctx context.Context, params tradewind.OpenPositionParams) (*tradewind.Position, error) {
 	args := m.Called(ctx, params)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).(*papertrade.Position), args.Error(1)
+	return args.Get(0).(*tradewind.Position), args.Error(1)
 }
 
-func (m *mockPosService) ClosePosition(ctx context.Context, userID, id string, price float64, reason string) (*papertrade.Position, error) {
+func (m *mockPosService) ClosePosition(ctx context.Context, userID, id string, price float64, reason string) (*tradewind.Position, error) {
 	args := m.Called(ctx, userID, id, price, reason)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).(*papertrade.Position), args.Error(1)
+	return args.Get(0).(*tradewind.Position), args.Error(1)
 }
 
-func (m *mockPosService) ClosePartialPosition(ctx context.Context, userID, id string, price, qty float64, reason string) (*papertrade.Position, error) {
+func (m *mockPosService) ClosePartialPosition(ctx context.Context, userID, id string, price, qty float64, reason string) (*tradewind.Position, error) {
 	args := m.Called(ctx, userID, id, price, qty, reason)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).(*papertrade.Position), args.Error(1)
+	return args.Get(0).(*tradewind.Position), args.Error(1)
 }
 
-func (m *mockPosService) UpdateStopLoss(ctx context.Context, userID, id string, newStop float64, reason string) (*papertrade.Position, error) {
+func (m *mockPosService) UpdateStopLoss(ctx context.Context, userID, id string, newStop float64, reason string) (*tradewind.Position, error) {
 	args := m.Called(ctx, userID, id, newStop, reason)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).(*papertrade.Position), args.Error(1)
+	return args.Get(0).(*tradewind.Position), args.Error(1)
 }
 
 func (m *mockPosService) UpdatePrice(ctx context.Context, symbol string, price float64) error {
@@ -61,57 +61,57 @@ func (m *mockPosService) UpdatePrice(ctx context.Context, symbol string, price f
 	return args.Error(0)
 }
 
-func (m *mockPosService) Get(ctx context.Context, userID, id string) (*papertrade.Position, error) {
+func (m *mockPosService) Get(ctx context.Context, userID, id string) (*tradewind.Position, error) {
 	args := m.Called(ctx, userID, id)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).(*papertrade.Position), args.Error(1)
+	return args.Get(0).(*tradewind.Position), args.Error(1)
 }
 
-func (m *mockPosService) ListOpen(ctx context.Context, userID string) ([]*papertrade.Position, error) {
+func (m *mockPosService) ListOpen(ctx context.Context, userID string) ([]*tradewind.Position, error) {
 	args := m.Called(ctx, userID)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).([]*papertrade.Position), args.Error(1)
+	return args.Get(0).([]*tradewind.Position), args.Error(1)
 }
 
-func (m *mockPosService) ListOpenBySymbol(ctx context.Context, userID, symbol string) ([]*papertrade.Position, error) {
+func (m *mockPosService) ListOpenBySymbol(ctx context.Context, userID, symbol string) ([]*tradewind.Position, error) {
 	args := m.Called(ctx, userID, symbol)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).([]*papertrade.Position), args.Error(1)
+	return args.Get(0).([]*tradewind.Position), args.Error(1)
 }
 
-func (m *mockPosService) List(ctx context.Context, userID string) ([]*papertrade.Position, error) {
+func (m *mockPosService) List(ctx context.Context, userID string) ([]*tradewind.Position, error) {
 	args := m.Called(ctx, userID)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).([]*papertrade.Position), args.Error(1)
+	return args.Get(0).([]*tradewind.Position), args.Error(1)
 }
 
-func (m *mockPosService) ListPositionsClosedSince(ctx context.Context, userID string, since time.Time) ([]*papertrade.Position, error) {
+func (m *mockPosService) ListPositionsClosedSince(ctx context.Context, userID string, since time.Time) ([]*tradewind.Position, error) {
 	args := m.Called(ctx, userID, since)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).([]*papertrade.Position), args.Error(1)
+	return args.Get(0).([]*tradewind.Position), args.Error(1)
 }
 
-func (m *mockPosService) UpdatePosition(ctx context.Context, p *papertrade.Position) error {
+func (m *mockPosService) UpdatePosition(ctx context.Context, p *tradewind.Position) error {
 	args := m.Called(ctx, p)
 
 	return args.Error(0)
@@ -121,13 +121,13 @@ type mockBus struct {
 	mock.Mock
 }
 
-func (m *mockBus) PublishOrderEvent(ctx context.Context, o *papertrade.Order, eventType string) error {
+func (m *mockBus) PublishOrderEvent(ctx context.Context, o *tradewind.Order, eventType string) error {
 	args := m.Called(ctx, o, eventType)
 
 	return args.Error(0)
 }
 
-func (m *mockBus) PublishPositionEvent(ctx context.Context, p *papertrade.Position, eventType string) error {
+func (m *mockBus) PublishPositionEvent(ctx context.Context, p *tradewind.Position, eventType string) error {
 	args := m.Called(ctx, p, eventType)
 
 	return args.Error(0)
@@ -137,84 +137,84 @@ type adapterMockSettingsStore struct {
 	mock.Mock
 }
 
-func (m *adapterMockSettingsStore) GetSettings(ctx context.Context, userID string) (*papertrade.Settings, error) {
+func (m *adapterMockSettingsStore) GetSettings(ctx context.Context, userID string) (*tradewind.Settings, error) {
 	args := m.Called(ctx, userID)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).(*papertrade.Settings), args.Error(1)
+	return args.Get(0).(*tradewind.Settings), args.Error(1)
 }
 
-func (m *adapterMockSettingsStore) SaveSettings(ctx context.Context, s *papertrade.Settings) error {
+func (m *adapterMockSettingsStore) SaveSettings(ctx context.Context, s *tradewind.Settings) error {
 	args := m.Called(ctx, s)
 
 	return args.Error(0)
 }
 
-func (m *adapterMockSettingsStore) ListAll(ctx context.Context) ([]*papertrade.Settings, error) {
+func (m *adapterMockSettingsStore) ListAll(ctx context.Context) ([]*tradewind.Settings, error) {
 	args := m.Called(ctx)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).([]*papertrade.Settings), args.Error(1)
+	return args.Get(0).([]*tradewind.Settings), args.Error(1)
 }
 
 func (m *adapterMockSettingsStore) GetSettingsBySymbol(
 	ctx context.Context,
 	exchange string,
 	symbol string,
-) ([]*papertrade.Settings, error) {
+) ([]*tradewind.Settings, error) {
 	args := m.Called(ctx, exchange, symbol)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).([]*papertrade.Settings), args.Error(1)
+	return args.Get(0).([]*tradewind.Settings), args.Error(1)
 }
 
 type mockOrderStore struct {
 	mock.Mock
 }
 
-func (m *mockOrderStore) SaveOrder(ctx context.Context, userID string, order *papertrade.Order) error {
+func (m *mockOrderStore) SaveOrder(ctx context.Context, userID string, order *tradewind.Order) error {
 	args := m.Called(ctx, userID, order)
 
 	return args.Error(0)
 }
 
-func (m *mockOrderStore) GetOrder(ctx context.Context, userID, id string) (*papertrade.Order, error) {
+func (m *mockOrderStore) GetOrder(ctx context.Context, userID, id string) (*tradewind.Order, error) {
 	args := m.Called(ctx, userID, id)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).(*papertrade.Order), args.Error(1)
+	return args.Get(0).(*tradewind.Order), args.Error(1)
 }
 
-func (m *mockOrderStore) ListOrders(ctx context.Context, userID string) ([]*papertrade.Order, error) {
+func (m *mockOrderStore) ListOrders(ctx context.Context, userID string) ([]*tradewind.Order, error) {
 	args := m.Called(ctx, userID)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).([]*papertrade.Order), args.Error(1)
+	return args.Get(0).([]*tradewind.Order), args.Error(1)
 }
 
-func (m *mockOrderStore) ListOpenOrders(ctx context.Context, userID string) ([]*papertrade.Order, error) {
+func (m *mockOrderStore) ListOpenOrders(ctx context.Context, userID string) ([]*tradewind.Order, error) {
 	args := m.Called(ctx, userID)
 
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 
-	return args.Get(0).([]*papertrade.Order), args.Error(1)
+	return args.Get(0).([]*tradewind.Order), args.Error(1)
 }
 
 func (m *mockOrderStore) CancelOrder(ctx context.Context, userID, id string) error {
@@ -231,9 +231,9 @@ func (m *mockOrderStore) DeleteOrder(ctx context.Context, userID, id string) err
 
 // newTestAdapter builds an adapter with a fresh risk manager and the
 // given collaborators. Bus and settings store may be nil.
-func newTestAdapter(t *testing.T, ctx context.Context, posService papertrade.PositionService, bus papertrade.Bus, settingsStore papertrade.SettingsStore, opts ...papertrade.Option) *papertrade.SimulatedAdapter {
+func newTestAdapter(t *testing.T, ctx context.Context, posService tradewind.PositionService, bus tradewind.Bus, settingsStore tradewind.SettingsStore, opts ...tradewind.Option) *tradewind.SimulatedAdapter {
 	t.Helper()
-	adapter, err := papertrade.NewSimulatedAdapter(ctx, posService, papertrade.NewRisk(nil, nil, nil), bus, settingsStore, opts...)
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, posService, tradewind.NewRisk(nil, nil, nil), bus, settingsStore, opts...)
 	require.NoError(t, err)
 
 	return adapter
@@ -253,24 +253,24 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 			_ = adapter.Close()
 		}()
 
-		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*papertrade.Position{}, nil).Once()
-		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*papertrade.Order{}, nil).Once()
+		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil).Once()
+		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*tradewind.Order{}, nil).Once()
 		mockStore.On("SaveOrder", mock.Anything, "user-1", mock.Anything).Return(nil).Twice()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, papertrade.OrderEventTypePlaced).Return(nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, papertrade.OrderEventTypeFilled).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once()
 
-		order := &papertrade.Order{
+		order := &tradewind.Order{
 			UserID:   "user-1",
 			Symbol:   "BTCUSDT",
-			Side:     papertrade.SideBuy,
-			Type:     papertrade.OrderTypeMarket,
+			Side:     tradewind.SideBuy,
+			Type:     tradewind.OrderTypeMarket,
 			Quantity: 0.1,
 			Price:    50000.0,
 		}
 
 		filled, err := adapter.PlaceOrder(ctx, order)
 		assert.NoError(t, err)
-		assert.Equal(t, papertrade.OrderStatusFilled, filled.Status)
+		assert.Equal(t, tradewind.OrderStatusFilled, filled.Status)
 		assert.Equal(t, 0.1, filled.FilledQty)
 		assert.InDelta(t, 50000.0, filled.AvgFillPrice, 100.0)
 		assert.NotEmpty(t, filled.ID)
@@ -285,22 +285,22 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		mockPos := new(mockPosService)
 		mockBus := new(mockBus)
 
-		riskManager := papertrade.NewRisk(nil, nil, nil)
+		riskManager := tradewind.NewRisk(nil, nil, nil)
 		riskManager.Halt(ctx, "manual halt", "MANUAL")
 
-		adapter, err := papertrade.NewSimulatedAdapter(ctx, mockPos, riskManager, mockBus, nil)
+		adapter, err := tradewind.NewSimulatedAdapter(ctx, mockPos, riskManager, mockBus, nil)
 		require.NoError(t, err)
 		defer func() {
 			_ = adapter.Close()
 		}()
 
-		order := &papertrade.Order{
+		order := &tradewind.Order{
 			UserID:   "user-1",
 			Symbol:   "BTCUSDT",
 			Quantity: 1.0,
 		}
 
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, papertrade.OrderEventTypeRejected).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeRejected).Return(nil).Once()
 
 		_, err = adapter.PlaceOrder(ctx, order)
 		assert.Error(t, err)
@@ -315,14 +315,14 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		}()
 
 		_, err := adapter.PlaceOrder(ctx, nil)
-		assert.ErrorIs(t, err, papertrade.ErrOrderNil)
+		assert.ErrorIs(t, err, tradewind.ErrOrderNil)
 	})
 
 	t.Run("Nil dependencies rejected", func(t *testing.T) {
-		_, err := papertrade.NewSimulatedAdapter(ctx, nil, papertrade.NewRisk(nil, nil, nil), nil, nil)
+		_, err := tradewind.NewSimulatedAdapter(ctx, nil, tradewind.NewRisk(nil, nil, nil), nil, nil)
 		assert.Error(t, err)
 
-		_, err = papertrade.NewSimulatedAdapter(ctx, new(mockPosService), nil, nil, nil)
+		_, err = tradewind.NewSimulatedAdapter(ctx, new(mockPosService), nil, nil, nil)
 		assert.Error(t, err)
 	})
 
@@ -337,21 +337,21 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 			_ = adapter.Close()
 		}()
 
-		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*papertrade.Position{}, nil).Once()
-		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*papertrade.Order{}, nil).Once()
+		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil).Once()
+		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*tradewind.Order{}, nil).Once()
 
 		// Notional 50000 exceeds the default 10000 paper funds.
-		order := &papertrade.Order{
+		order := &tradewind.Order{
 			UserID:   "user-1",
 			Symbol:   "BTCUSDT",
-			Side:     papertrade.SideBuy,
-			Type:     papertrade.OrderTypeMarket,
+			Side:     tradewind.SideBuy,
+			Type:     tradewind.OrderTypeMarket,
 			Quantity: 1.0,
 			Price:    50000.0,
 		}
 
 		_, err := adapter.PlaceOrder(ctx, order)
-		assert.ErrorIs(t, err, papertrade.ErrInsufficientFunds)
+		assert.ErrorIs(t, err, tradewind.ErrInsufficientFunds)
 
 		mockPos.AssertExpectations(t)
 		mockStore.AssertExpectations(t)
@@ -369,23 +369,23 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		}()
 
 		// Committed: 9000 (open position) + 2500 (open order) = 11500.
-		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*papertrade.Position{{ID: "pos-1", Notional: 9000.0}}, nil).Once()
-		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*papertrade.Order{
-			{ID: "ord-open", Quantity: 0.05, Price: 50000.0, Status: papertrade.OrderStatusNew},
+		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{{ID: "pos-1", Notional: 9000.0}}, nil).Once()
+		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*tradewind.Order{
+			{ID: "ord-open", Quantity: 0.05, Price: 50000.0, Status: tradewind.OrderStatusNew},
 		}, nil).Once()
 
 		// New order notional 5000; 11500 + 5000 > 10000.
-		order := &papertrade.Order{
+		order := &tradewind.Order{
 			UserID:   "user-1",
 			Symbol:   "BTCUSDT",
-			Side:     papertrade.SideBuy,
-			Type:     papertrade.OrderTypeMarket,
+			Side:     tradewind.SideBuy,
+			Type:     tradewind.OrderTypeMarket,
 			Quantity: 0.1,
 			Price:    50000.0,
 		}
 
 		_, err := adapter.PlaceOrder(ctx, order)
-		assert.ErrorIs(t, err, papertrade.ErrInsufficientFunds)
+		assert.ErrorIs(t, err, tradewind.ErrInsufficientFunds)
 
 		mockPos.AssertExpectations(t)
 		mockStore.AssertExpectations(t)
@@ -403,27 +403,27 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		}()
 
 		// Committed: 4000 (open position) + 1000 (open order) = 5000.
-		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*papertrade.Position{{ID: "pos-1", Notional: 4000.0}}, nil).Once()
-		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*papertrade.Order{
-			{ID: "ord-open", Quantity: 0.02, Price: 50000.0, Status: papertrade.OrderStatusNew},
+		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{{ID: "pos-1", Notional: 4000.0}}, nil).Once()
+		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*tradewind.Order{
+			{ID: "ord-open", Quantity: 0.02, Price: 50000.0, Status: tradewind.OrderStatusNew},
 		}, nil).Once()
 		mockStore.On("SaveOrder", mock.Anything, "user-1", mock.Anything).Return(nil).Twice()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, papertrade.OrderEventTypePlaced).Return(nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, papertrade.OrderEventTypeFilled).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once()
 
 		// New order notional 5000; 5000 + 5000 == 10000 is allowed.
-		order := &papertrade.Order{
+		order := &tradewind.Order{
 			UserID:   "user-1",
 			Symbol:   "BTCUSDT",
-			Side:     papertrade.SideBuy,
-			Type:     papertrade.OrderTypeMarket,
+			Side:     tradewind.SideBuy,
+			Type:     tradewind.OrderTypeMarket,
 			Quantity: 0.1,
 			Price:    50000.0,
 		}
 
 		filled, err := adapter.PlaceOrder(ctx, order)
 		assert.NoError(t, err)
-		assert.Equal(t, papertrade.OrderStatusFilled, filled.Status)
+		assert.Equal(t, tradewind.OrderStatusFilled, filled.Status)
 
 		mockPos.AssertExpectations(t)
 		mockStore.AssertExpectations(t)
@@ -444,18 +444,18 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		// No ListOpen/ListOpenOrders expectations: the funds check must
 		// not run for a reduce-only order, so any such call fails the test.
 		mockStore.On("SaveOrder", mock.Anything, "user-1", mock.Anything).Return(nil).Twice()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, papertrade.OrderEventTypePlaced).Return(nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, papertrade.OrderEventTypeRejected).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeRejected).Return(nil).Once()
 
 		// Notional 250000 far exceeds paper funds, but reduce-only
 		// orders are exempt from the check. The engine rejects it for
 		// lack of a position; the point here is that the rejection is
 		// not an insufficient-funds rejection.
-		order := &papertrade.Order{
+		order := &tradewind.Order{
 			UserID:     "user-1",
 			Symbol:     "BTCUSDT",
-			Side:       papertrade.SideSell,
-			Type:       papertrade.OrderTypeMarket,
+			Side:       tradewind.SideSell,
+			Type:       tradewind.OrderTypeMarket,
 			Quantity:   5.0,
 			Price:      50000.0,
 			ReduceOnly: true,
@@ -463,7 +463,7 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 
 		_, err := adapter.PlaceOrder(ctx, order)
 		assert.Error(t, err)
-		assert.NotErrorIs(t, err, papertrade.ErrInsufficientFunds)
+		assert.NotErrorIs(t, err, tradewind.ErrInsufficientFunds)
 
 		mockStore.AssertExpectations(t)
 		mockBus.AssertExpectations(t)
@@ -480,7 +480,7 @@ func TestSimulatedAdapter_FetchPositions(t *testing.T) {
 	}()
 
 	t.Run("Returns all open positions", func(t *testing.T) {
-		allPositions := []*papertrade.Position{
+		allPositions := []*tradewind.Position{
 			{ID: "1"},
 			{ID: "2"},
 			{ID: "3"},
@@ -505,11 +505,11 @@ func TestSimulatedAdapter_OtherMethods(t *testing.T) {
 	mockBus := new(mockBus)
 	ctx := context.Background()
 
-	pe := papertrade.NewPaperMatchingEngine(ctx, &papertrade.PaperEngineConfig{
+	pe := tradewind.NewPaperMatchingEngine(ctx, &tradewind.PaperEngineConfig{
 		MakerFeeRate: 0.0002,
 		TakerFeeRate: 0.0005,
 	})
-	adapter := newTestAdapter(t, ctx, mockPos, mockBus, nil, papertrade.WithPaperEngine(pe))
+	adapter := newTestAdapter(t, ctx, mockPos, mockBus, nil, tradewind.WithPaperEngine(pe))
 	adapter.SetOrderStore(mockStore)
 	defer func() {
 		_ = adapter.Close()
@@ -517,32 +517,32 @@ func TestSimulatedAdapter_OtherMethods(t *testing.T) {
 
 	t.Run("CancelOrder", func(t *testing.T) {
 		// Place a limit order first so paper matching engine has it registered
-		limitOrder := &papertrade.Order{
+		limitOrder := &tradewind.Order{
 			ID:          "oid-1",
 			UserID:      "user-1",
 			Symbol:      "BTCUSDT",
-			Side:        papertrade.SideBuy,
-			Type:        papertrade.OrderTypeLimit,
+			Side:        tradewind.SideBuy,
+			Type:        tradewind.OrderTypeLimit,
 			Quantity:    0.1,
 			Price:       40000.0,
-			TimeInForce: papertrade.TimeInForceGTC,
+			TimeInForce: tradewind.TimeInForceGTC,
 		}
-		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*papertrade.Position{}, nil).Once()
-		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*papertrade.Order{}, nil).Once()
+		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil).Once()
+		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*tradewind.Order{}, nil).Once()
 		mockStore.On("SaveOrder", mock.Anything, "user-1", mock.Anything).Return(nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, papertrade.OrderEventTypePlaced).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
 		_, err := adapter.PlaceOrder(ctx, limitOrder)
 		require.NoError(t, err)
 
 		mockStore.On("CancelOrder", mock.Anything, "", "oid-1").Return(nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.MatchedBy(func(o *papertrade.Order) bool {
-			return o.ID == "oid-1" && o.Status == papertrade.OrderStatusCancelled
-		}), papertrade.OrderEventTypeCancelled).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.MatchedBy(func(o *tradewind.Order) bool {
+			return o.ID == "oid-1" && o.Status == tradewind.OrderStatusCancelled
+		}), tradewind.OrderEventTypeCancelled).Return(nil).Once()
 
 		canceled, err := adapter.CancelOrder(ctx, "oid-1")
 		assert.NoError(t, err)
 		assert.Equal(t, "oid-1", canceled.ID)
-		assert.Equal(t, papertrade.OrderStatusCancelled, canceled.Status)
+		assert.Equal(t, tradewind.OrderStatusCancelled, canceled.Status)
 
 		mockPos.AssertExpectations(t)
 		mockStore.AssertExpectations(t)
@@ -550,43 +550,43 @@ func TestSimulatedAdapter_OtherMethods(t *testing.T) {
 	})
 
 	t.Run("GetOrderStatus from store", func(t *testing.T) {
-		storedOrder := &papertrade.Order{
+		storedOrder := &tradewind.Order{
 			ID:     "oid-2",
 			Symbol: "BTCUSDT",
-			Status: papertrade.OrderStatusNew,
+			Status: tradewind.OrderStatusNew,
 		}
 		mockStore.On("GetOrder", ctx, "", "oid-2").Return(storedOrder, nil).Once()
 
 		order, err := adapter.GetOrderStatus(ctx, "oid-2")
 		assert.NoError(t, err)
 		assert.Equal(t, "oid-2", order.ID)
-		assert.Equal(t, papertrade.OrderStatusNew, order.Status)
+		assert.Equal(t, tradewind.OrderStatusNew, order.Status)
 	})
 
 	t.Run("GetOrderStatus fallback", func(t *testing.T) {
-		mockStore.On("GetOrder", ctx, "", "oid-3").Return(nil, papertrade.ErrOrderNotFound).Once()
+		mockStore.On("GetOrder", ctx, "", "oid-3").Return(nil, tradewind.ErrOrderNotFound).Once()
 
 		order, err := adapter.GetOrderStatus(ctx, "oid-3")
 		assert.NoError(t, err)
 		assert.Equal(t, "oid-3", order.ID)
-		assert.Equal(t, papertrade.OrderStatusFilled, order.Status)
+		assert.Equal(t, tradewind.OrderStatusFilled, order.Status)
 	})
 
 	t.Run("Execute wrapper", func(t *testing.T) {
-		mockPos.On("ListOpen", mock.Anything, "u1").Return([]*papertrade.Position{}, nil).Once()
-		mockStore.On("ListOpenOrders", mock.Anything, "u1").Return([]*papertrade.Order{}, nil).Once()
+		mockPos.On("ListOpen", mock.Anything, "u1").Return([]*tradewind.Position{}, nil).Once()
+		mockStore.On("ListOpenOrders", mock.Anything, "u1").Return([]*tradewind.Order{}, nil).Once()
 		mockStore.On("SaveOrder", mock.Anything, "u1", mock.Anything).Return(nil).Twice()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, papertrade.OrderEventTypePlaced).Return(nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, papertrade.OrderEventTypeFilled).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once()
 
-		order := &papertrade.Order{UserID: "u1", Symbol: "BTCUSDT", Quantity: 0.1, Price: 50000.0, Side: papertrade.SideBuy, Type: papertrade.OrderTypeMarket}
+		order := &tradewind.Order{UserID: "u1", Symbol: "BTCUSDT", Quantity: 0.1, Price: 50000.0, Side: tradewind.SideBuy, Type: tradewind.OrderTypeMarket}
 		res, err := adapter.Execute(ctx, order)
 		assert.NoError(t, err)
-		assert.Equal(t, papertrade.OrderStatusFilled, res.Status)
+		assert.Equal(t, tradewind.OrderStatusFilled, res.Status)
 	})
 
 	t.Run("WithPaperEngineConfig Option", func(t *testing.T) {
-		customAdapter := newTestAdapter(t, ctx, new(mockPosService), nil, nil, papertrade.WithPaperEngineConfig(&papertrade.PaperEngineConfig{
+		customAdapter := newTestAdapter(t, ctx, new(mockPosService), nil, nil, tradewind.WithPaperEngineConfig(&tradewind.PaperEngineConfig{
 			MakerFeeRate: 0.0001,
 		}))
 		defer func() {
@@ -605,16 +605,16 @@ func TestSimulatedAdapter_ApplyDepth(t *testing.T) {
 
 	t.Run("ApplyDepth nil depth", func(t *testing.T) {
 		err := adapter.ApplyDepth(nil)
-		assert.ErrorIs(t, err, papertrade.ErrInvalidDepth)
+		assert.ErrorIs(t, err, tradewind.ErrInvalidDepth)
 	})
 
 	t.Run("ApplyDepth updates order book", func(t *testing.T) {
-		depth := &papertrade.Depth{
+		depth := &tradewind.Depth{
 			Symbol: "BTCUSDT",
-			Bids: []papertrade.Level{
+			Bids: []tradewind.Level{
 				{Price: 49950.0, Quantity: 3.0},
 			},
-			Asks: []papertrade.Level{
+			Asks: []tradewind.Level{
 				{Price: 50050.0, Quantity: 4.0},
 			},
 		}
@@ -639,37 +639,37 @@ func TestSimulatedAdapter_MultiLevelOrderBookExecution(t *testing.T) {
 		_ = adapter.Close()
 	}()
 
-	depth := &papertrade.Depth{
+	depth := &tradewind.Depth{
 		Symbol: "BTCUSDT",
-		Asks: []papertrade.Level{
+		Asks: []tradewind.Level{
 			{Price: 50000.0, Quantity: 1.0},
 			{Price: 50100.0, Quantity: 2.0},
 			{Price: 50200.0, Quantity: 5.0},
 		},
-		Bids: []papertrade.Level{
+		Bids: []tradewind.Level{
 			{Price: 49900.0, Quantity: 2.0},
 		},
 	}
 	err := adapter.ApplyDepth(depth)
 	require.NoError(t, err)
 
-	order := &papertrade.Order{
+	order := &tradewind.Order{
 		UserID:   "user-1",
 		Symbol:   "BTCUSDT",
-		Side:     papertrade.SideBuy,
-		Type:     papertrade.OrderTypeMarket,
+		Side:     tradewind.SideBuy,
+		Type:     tradewind.OrderTypeMarket,
 		Quantity: 2.5,
 		Price:    50000.0,
 	}
 
-	mockSettings.On("GetSettings", mock.Anything, "user-1").Return(&papertrade.Settings{InitialFunds: 1000000.0}, nil).Once()
-	mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*papertrade.Position{}, nil).Once()
-	mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, papertrade.OrderEventTypePlaced).Return(nil).Once()
-	mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, papertrade.OrderEventTypeFilled).Return(nil).Once()
+	mockSettings.On("GetSettings", mock.Anything, "user-1").Return(&tradewind.Settings{InitialFunds: 1000000.0}, nil).Once()
+	mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil).Once()
+	mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
+	mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once()
 
 	filled, err := adapter.PlaceOrder(ctx, order)
 	assert.NoError(t, err)
-	assert.Equal(t, papertrade.OrderStatusFilled, filled.Status)
+	assert.Equal(t, tradewind.OrderStatusFilled, filled.Status)
 	assert.Equal(t, 2.5, filled.FilledQty)
 	assert.GreaterOrEqual(t, filled.AvgFillPrice, 50060.0)
 

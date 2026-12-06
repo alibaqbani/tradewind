@@ -1,42 +1,42 @@
-package papertrade_test
+package tradewind_test
 
 import (
 	"context"
 	"testing"
 
-	"github.com/alibaqbani/papertrade"
+	"github.com/alibaqbani/tradewind"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestMemOrderStore(t *testing.T) {
 	ctx := context.Background()
-	store := papertrade.NewMemOrderStore()
+	store := tradewind.NewMemOrderStore()
 
 	t.Run("Save and Get round trip", func(t *testing.T) {
-		order := &papertrade.Order{ID: "ord-1", UserID: "user-1", Symbol: "BTCUSDT", Status: papertrade.OrderStatusNew, Quantity: 0.5, Price: 50000.0}
+		order := &tradewind.Order{ID: "ord-1", UserID: "user-1", Symbol: "BTCUSDT", Status: tradewind.OrderStatusNew, Quantity: 0.5, Price: 50000.0}
 		require.NoError(t, store.SaveOrder(ctx, "user-1", order))
 
 		got, err := store.GetOrder(ctx, "user-1", "ord-1")
 		require.NoError(t, err)
 		assert.Equal(t, "ord-1", got.ID)
-		assert.Equal(t, papertrade.OrderStatusNew, got.Status)
+		assert.Equal(t, tradewind.OrderStatusNew, got.Status)
 
 		// Mutating the returned copy must not affect the store.
-		got.Status = papertrade.OrderStatusFilled
+		got.Status = tradewind.OrderStatusFilled
 		again, err := store.GetOrder(ctx, "user-1", "ord-1")
 		require.NoError(t, err)
-		assert.Equal(t, papertrade.OrderStatusNew, again.Status)
+		assert.Equal(t, tradewind.OrderStatusNew, again.Status)
 	})
 
 	t.Run("Get missing order", func(t *testing.T) {
 		_, err := store.GetOrder(ctx, "user-1", "nope")
-		assert.ErrorIs(t, err, papertrade.ErrOrderNotFound)
+		assert.ErrorIs(t, err, tradewind.ErrOrderNotFound)
 	})
 
 	t.Run("Get with wrong user", func(t *testing.T) {
 		_, err := store.GetOrder(ctx, "user-2", "ord-1")
-		assert.ErrorIs(t, err, papertrade.ErrOrderNotFound)
+		assert.ErrorIs(t, err, tradewind.ErrOrderNotFound)
 	})
 
 	t.Run("Get with empty user matches any user", func(t *testing.T) {
@@ -46,12 +46,12 @@ func TestMemOrderStore(t *testing.T) {
 	})
 
 	t.Run("Save nil or empty ID", func(t *testing.T) {
-		assert.ErrorIs(t, store.SaveOrder(ctx, "user-1", nil), papertrade.ErrOrderNil)
-		assert.Error(t, store.SaveOrder(ctx, "user-1", &papertrade.Order{UserID: "user-1"}))
+		assert.ErrorIs(t, store.SaveOrder(ctx, "user-1", nil), tradewind.ErrOrderNil)
+		assert.Error(t, store.SaveOrder(ctx, "user-1", &tradewind.Order{UserID: "user-1"}))
 	})
 
 	t.Run("ListOrders filters by user", func(t *testing.T) {
-		require.NoError(t, store.SaveOrder(ctx, "user-2", &papertrade.Order{ID: "ord-2", UserID: "user-2", Status: papertrade.OrderStatusNew}))
+		require.NoError(t, store.SaveOrder(ctx, "user-2", &tradewind.Order{ID: "ord-2", UserID: "user-2", Status: tradewind.OrderStatusNew}))
 
 		orders, err := store.ListOrders(ctx, "user-1")
 		require.NoError(t, err)
@@ -60,9 +60,9 @@ func TestMemOrderStore(t *testing.T) {
 	})
 
 	t.Run("ListOpenOrders only NEW or PARTIALLY_FILLED", func(t *testing.T) {
-		require.NoError(t, store.SaveOrder(ctx, "user-1", &papertrade.Order{ID: "ord-3", UserID: "user-1", Status: papertrade.OrderStatusPartiallyFilled}))
-		require.NoError(t, store.SaveOrder(ctx, "user-1", &papertrade.Order{ID: "ord-4", UserID: "user-1", Status: papertrade.OrderStatusFilled}))
-		require.NoError(t, store.SaveOrder(ctx, "user-1", &papertrade.Order{ID: "ord-5", UserID: "user-1", Status: papertrade.OrderStatusCancelled}))
+		require.NoError(t, store.SaveOrder(ctx, "user-1", &tradewind.Order{ID: "ord-3", UserID: "user-1", Status: tradewind.OrderStatusPartiallyFilled}))
+		require.NoError(t, store.SaveOrder(ctx, "user-1", &tradewind.Order{ID: "ord-4", UserID: "user-1", Status: tradewind.OrderStatusFilled}))
+		require.NoError(t, store.SaveOrder(ctx, "user-1", &tradewind.Order{ID: "ord-5", UserID: "user-1", Status: tradewind.OrderStatusCancelled}))
 
 		open, err := store.ListOpenOrders(ctx, "user-1")
 		require.NoError(t, err)
@@ -77,16 +77,16 @@ func TestMemOrderStore(t *testing.T) {
 
 		got, err := store.GetOrder(ctx, "user-1", "ord-1")
 		require.NoError(t, err)
-		assert.Equal(t, papertrade.OrderStatusCancelled, got.Status)
+		assert.Equal(t, tradewind.OrderStatusCancelled, got.Status)
 
-		assert.ErrorIs(t, store.CancelOrder(ctx, "user-1", "nope"), papertrade.ErrOrderNotFound)
+		assert.ErrorIs(t, store.CancelOrder(ctx, "user-1", "nope"), tradewind.ErrOrderNotFound)
 	})
 
 	t.Run("DeleteOrder removes", func(t *testing.T) {
 		require.NoError(t, store.DeleteOrder(ctx, "user-1", "ord-5"))
 		_, err := store.GetOrder(ctx, "user-1", "ord-5")
-		assert.ErrorIs(t, err, papertrade.ErrOrderNotFound)
+		assert.ErrorIs(t, err, tradewind.ErrOrderNotFound)
 
-		assert.ErrorIs(t, store.DeleteOrder(ctx, "user-1", "ord-5"), papertrade.ErrOrderNotFound)
+		assert.ErrorIs(t, store.DeleteOrder(ctx, "user-1", "ord-5"), tradewind.ErrOrderNotFound)
 	})
 }

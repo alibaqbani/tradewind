@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 func TestOrderBook_ApplyDepth_SortingAndSnapshots(t *testing.T) {

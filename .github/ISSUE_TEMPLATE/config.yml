@@ -5,8 +5,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security reports
-    url: https://github.com/alibaqbani/papertrade/blob/main/SECURITY.md
+    url: https://github.com/alibaqbani/tradewind/blob/main/SECURITY.md
     about: Report a vulnerability privately — do not open a public issue.
   - name: Contributing guide
-    url: https://github.com/alibaqbani/papertrade/blob/main/CONTRIBUTING.md
+    url: https://github.com/alibaqbani/tradewind/blob/main/CONTRIBUTING.md
     about: How to run the checks, style rules, and the pull request process.

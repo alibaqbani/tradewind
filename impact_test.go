@@ -1,22 +1,22 @@
-package papertrade_test
+package tradewind_test
 
 import (
 	"math"
 	"testing"
 
-	"github.com/alibaqbani/papertrade"
+	"github.com/alibaqbani/tradewind"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestApplyImpact_TableDriven(t *testing.T) {
-	sampleDepth := &papertrade.Depth{
-		Bids: []papertrade.Level{
+	sampleDepth := &tradewind.Depth{
+		Bids: []tradewind.Level{
 			{Price: 100.0, Quantity: 10.0},
 			{Price: 99.0, Quantity: 20.0},
 			{Price: 98.0, Quantity: 30.0},
 		},
-		Asks: []papertrade.Level{
+		Asks: []tradewind.Level{
 			{Price: 101.0, Quantity: 5.0},
 			{Price: 102.0, Quantity: 15.0},
 			{Price: 103.0, Quantity: 25.0},
@@ -27,9 +27,9 @@ func TestApplyImpact_TableDriven(t *testing.T) {
 		name               string
 		basePrice          float64
 		size               float64
-		side               papertrade.Side
-		depth              *papertrade.Depth
-		config             *papertrade.ImpactConfig
+		side               tradewind.Side
+		depth              *tradewind.Depth
+		config             *tradewind.ImpactConfig
 		expectedErr        error
 		expectHigherPrice  bool
 		expectLowerPrice   bool
@@ -40,7 +40,7 @@ func TestApplyImpact_TableDriven(t *testing.T) {
 			name:              "Standard Buy Order",
 			basePrice:         100.0,
 			size:              5.0,
-			side:              papertrade.SideBuy,
+			side:              tradewind.SideBuy,
 			depth:             sampleDepth,
 			expectHigherPrice: true,
 			// TopDepth (Asks[0]) = 5.0, TotalDepth = 45.0
@@ -54,7 +54,7 @@ func TestApplyImpact_TableDriven(t *testing.T) {
 			name:             "Standard Sell Order",
 			basePrice:        100.0,
 			size:             5.0,
-			side:             papertrade.SideSell,
+			side:             tradewind.SideSell,
 			depth:            sampleDepth,
 			expectLowerPrice: true,
 			// TopDepth (Bids[0]) = 10.0, TotalDepth = 60.0
@@ -67,31 +67,31 @@ func TestApplyImpact_TableDriven(t *testing.T) {
 			name:        "Zero Base Price Returns Error",
 			basePrice:   0.0,
 			size:        5.0,
-			side:        papertrade.SideBuy,
+			side:        tradewind.SideBuy,
 			depth:       sampleDepth,
-			expectedErr: papertrade.ErrInvalidBasePrice,
+			expectedErr: tradewind.ErrInvalidBasePrice,
 		},
 		{
 			name:        "Negative Base Price Returns Error",
 			basePrice:   -10.0,
 			size:        5.0,
-			side:        papertrade.SideBuy,
+			side:        tradewind.SideBuy,
 			depth:       sampleDepth,
-			expectedErr: papertrade.ErrInvalidBasePrice,
+			expectedErr: tradewind.ErrInvalidBasePrice,
 		},
 		{
 			name:        "Negative Size Returns Error",
 			basePrice:   100.0,
 			size:        -1.0,
-			side:        papertrade.SideBuy,
+			side:        tradewind.SideBuy,
 			depth:       sampleDepth,
-			expectedErr: papertrade.ErrInvalidSize,
+			expectedErr: tradewind.ErrInvalidSize,
 		},
 		{
 			name:               "Zero Size Returns Base Price and Zero Residual",
 			basePrice:          100.0,
 			size:               0.0,
-			side:               papertrade.SideBuy,
+			side:               tradewind.SideBuy,
 			depth:              sampleDepth,
 			expectedTempImpact: 0,
 			expectedPermImpact: 0,
@@ -100,7 +100,7 @@ func TestApplyImpact_TableDriven(t *testing.T) {
 			name:               "Nil Depth Gracefully Handled",
 			basePrice:          100.0,
 			size:               5.0,
-			side:               papertrade.SideBuy,
+			side:               tradewind.SideBuy,
 			depth:              nil,
 			expectedTempImpact: 0,
 			expectedPermImpact: 0,
@@ -109,8 +109,8 @@ func TestApplyImpact_TableDriven(t *testing.T) {
 			name:               "Empty Orderbook Depth Gracefully Handled",
 			basePrice:          100.0,
 			size:               5.0,
-			side:               papertrade.SideBuy,
-			depth:              &papertrade.Depth{},
+			side:               tradewind.SideBuy,
+			depth:              &tradewind.Depth{},
 			expectedTempImpact: 0,
 			expectedPermImpact: 0,
 		},
@@ -118,9 +118,9 @@ func TestApplyImpact_TableDriven(t *testing.T) {
 			name:      "Custom Config Coefficients",
 			basePrice: 100.0,
 			size:      10.0,
-			side:      papertrade.SideBuy,
+			side:      tradewind.SideBuy,
 			depth:     sampleDepth,
-			config: &papertrade.ImpactConfig{
+			config: &tradewind.ImpactConfig{
 				Eta:   0.1,
 				Alpha: 0.5,
 				Gamma: 0.2,
@@ -141,7 +141,7 @@ func TestApplyImpact_TableDriven(t *testing.T) {
 			if tt.config != nil {
 				effectivePrice, residualShift, err = tt.config.ApplyImpact(tt.basePrice, tt.size, tt.side, tt.depth)
 			} else {
-				effectivePrice, residualShift, err = papertrade.ApplyImpact(tt.basePrice, tt.size, tt.side, tt.depth)
+				effectivePrice, residualShift, err = tradewind.ApplyImpact(tt.basePrice, tt.size, tt.side, tt.depth)
 			}
 
 			if tt.expectedErr != nil {
@@ -173,8 +173,8 @@ func TestApplyImpact_TableDriven(t *testing.T) {
 }
 
 func TestImpactScalingWithOrderSize(t *testing.T) {
-	depth := &papertrade.Depth{
-		Asks: []papertrade.Level{
+	depth := &tradewind.Depth{
+		Asks: []tradewind.Level{
 			{Price: 100.0, Quantity: 10.0},
 			{Price: 101.0, Quantity: 20.0},
 		},
@@ -182,10 +182,10 @@ func TestImpactScalingWithOrderSize(t *testing.T) {
 
 	basePrice := 100.0
 
-	effPriceSmall, shiftSmall, errSmall := papertrade.ApplyImpact(basePrice, 1.0, papertrade.SideBuy, depth)
+	effPriceSmall, shiftSmall, errSmall := tradewind.ApplyImpact(basePrice, 1.0, tradewind.SideBuy, depth)
 	require.NoError(t, errSmall)
 
-	effPriceLarge, shiftLarge, errLarge := papertrade.ApplyImpact(basePrice, 10.0, papertrade.SideBuy, depth)
+	effPriceLarge, shiftLarge, errLarge := tradewind.ApplyImpact(basePrice, 10.0, tradewind.SideBuy, depth)
 	require.NoError(t, errLarge)
 
 	assert.Greater(t, effPriceLarge, effPriceSmall, "Larger order size should have greater market impact price")
@@ -193,8 +193,8 @@ func TestImpactScalingWithOrderSize(t *testing.T) {
 }
 
 func TestConsecutiveExecutionsPermanentShift(t *testing.T) {
-	depth := &papertrade.Depth{
-		Asks: []papertrade.Level{
+	depth := &tradewind.Depth{
+		Asks: []tradewind.Level{
 			{Price: 100.0, Quantity: 10.0},
 			{Price: 101.0, Quantity: 30.0},
 		},
@@ -203,13 +203,13 @@ func TestConsecutiveExecutionsPermanentShift(t *testing.T) {
 	basePrice := 100.0
 
 	// First execution
-	effPrice1, shift1, err1 := papertrade.ApplyImpact(basePrice, 5.0, papertrade.SideBuy, depth)
+	effPrice1, shift1, err1 := tradewind.ApplyImpact(basePrice, 5.0, tradewind.SideBuy, depth)
 	require.NoError(t, err1)
 	assert.Greater(t, shift1, 0.0)
 
 	// Second execution starts from shifted base price
 	shiftedBasePrice := basePrice + shift1
-	effPrice2, shift2, err2 := papertrade.ApplyImpact(shiftedBasePrice, 5.0, papertrade.SideBuy, depth)
+	effPrice2, shift2, err2 := tradewind.ApplyImpact(shiftedBasePrice, 5.0, tradewind.SideBuy, depth)
 	require.NoError(t, err2)
 
 	assert.Greater(t, effPrice2, effPrice1, "Second execution with permanent shift should result in higher effective price")
@@ -217,30 +217,30 @@ func TestConsecutiveExecutionsPermanentShift(t *testing.T) {
 }
 
 func TestEdgeCases_ZeroAndFallbackDepths(t *testing.T) {
-	depthWithZeroTop := &papertrade.Depth{
-		Asks: []papertrade.Level{
+	depthWithZeroTop := &tradewind.Depth{
+		Asks: []tradewind.Level{
 			{Price: 100.0, Quantity: 0.0},
 			{Price: 101.0, Quantity: 10.0},
 		},
 	}
 
-	effPrice, shift, err := papertrade.ApplyImpact(100.0, 5.0, papertrade.SideBuy, depthWithZeroTop)
+	effPrice, shift, err := tradewind.ApplyImpact(100.0, 5.0, tradewind.SideBuy, depthWithZeroTop)
 	require.NoError(t, err)
 	assert.False(t, math.IsNaN(effPrice))
 	assert.False(t, math.IsNaN(shift))
 
 	// Unknown side fallback
-	effPriceUnknown, _, errUnknown := papertrade.ApplyImpact(100.0, 5.0, papertrade.Side("UNKNOWN"), depthWithZeroTop)
+	effPriceUnknown, _, errUnknown := tradewind.ApplyImpact(100.0, 5.0, tradewind.Side("UNKNOWN"), depthWithZeroTop)
 	require.NoError(t, errUnknown)
 	assert.Greater(t, effPriceUnknown, 100.0)
 
 	// Fallback to opposite orderbook side when primary side empty
-	depthOnlyBids := &papertrade.Depth{
-		Bids: []papertrade.Level{
+	depthOnlyBids := &tradewind.Depth{
+		Bids: []tradewind.Level{
 			{Price: 99.0, Quantity: 10.0},
 		},
 	}
-	effPriceFallback, _, errFallback := papertrade.ApplyImpact(100.0, 5.0, papertrade.SideBuy, depthOnlyBids)
+	effPriceFallback, _, errFallback := tradewind.ApplyImpact(100.0, 5.0, tradewind.SideBuy, depthOnlyBids)
 	require.NoError(t, errFallback)
 	assert.Greater(t, effPriceFallback, 100.0)
 }

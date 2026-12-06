@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 // CircuitBreaker tracks P&L and consecutive losses to trigger trading halts.

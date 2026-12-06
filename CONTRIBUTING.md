@@ -1,6 +1,6 @@
-# Contributing to papertrade
+# Contributing to tradewind
 
-Thanks for helping make papertrade better. This is a small, solo-maintained
+Thanks for helping make tradewind better. This is a small, solo-maintained
 library, so the process is deliberately short.
 
 ## Setup
@@ -10,8 +10,8 @@ library, so the process is deliberately short.
   to build or test; `golangci-lint` is needed only for the lint step.
 
 ```sh
-git clone https://github.com/alibaqbani/papertrade.git
-cd papertrade
+git clone https://github.com/alibaqbani/tradewind.git
+cd tradewind
 go mod tidy
 ```
 

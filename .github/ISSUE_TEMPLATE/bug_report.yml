@@ -33,7 +33,7 @@ body:
         ```go
         package main
 
-        import "github.com/alibaqbani/papertrade"
+        import "github.com/alibaqbani/tradewind"
 
         func main() {
             // ...

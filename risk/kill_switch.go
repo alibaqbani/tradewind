@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 // KillSwitch handles technical trading halts based on latency and connectivity.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 // Errors returned by precision validation.

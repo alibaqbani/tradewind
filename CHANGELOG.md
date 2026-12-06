@@ -66,5 +66,5 @@ the `PositionStore` interface.
 - Flat single package split into `types`, `engine`, `positions`,
   `risk` and `execution` subpackages behind a root facade; all 216
   exported names unchanged.
-- Root tests converted to the external `papertrade_test` package;
+- Root tests converted to the external `tradewind_test` package;
   subpackage tests stay internal where they use unexported identifiers.

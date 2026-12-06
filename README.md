@@ -1,8 +1,8 @@
-# papertrade
+# tradewind
 
-[![Go Version](https://img.shields.io/github/go-mod/go-version/alibaqbani/papertrade)](https://go.dev/)
-[![License](https://img.shields.io/github/license/alibaqbani/papertrade)](./LICENSE)
-[![CI](https://github.com/alibaqbani/papertrade/actions/workflows/ci.yml/badge.svg)](https://github.com/alibaqbani/papertrade/actions/workflows/ci.yml)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/alibaqbani/tradewind)](https://go.dev/)
+[![License](https://img.shields.io/github/license/alibaqbani/tradewind)](./LICENSE)
+[![CI](https://github.com/alibaqbani/tradewind/actions/workflows/ci.yml/badge.svg)](https://github.com/alibaqbani/tradewind/actions/workflows/ci.yml)
 
 Paper-trading library for Go — simulate orders, positions and risk
 against a local order book without risking real money.
@@ -47,7 +47,7 @@ only. **No real money moves, ever.**
 ## Install
 
 ```sh
-go get github.com/alibaqbani/papertrade
+go get github.com/alibaqbani/tradewind
 ```
 
 Requires Go 1.27. See
@@ -77,7 +77,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/alibaqbani/papertrade"
+	"github.com/alibaqbani/tradewind"
 )
 
 func main() {
@@ -86,14 +86,14 @@ func main() {
 	// In-memory stores. A restart loses the live order book and open
 	// orders; persist positions through your own PositionStore if you
 	// need them to survive.
-	posStore := papertrade.NewMemPositionStore()
-	orderStore := papertrade.NewMemOrderStore()
-	settingsStore := papertrade.NewMemSettingsStore()
+	posStore := tradewind.NewMemPositionStore()
+	orderStore := tradewind.NewMemOrderStore()
+	settingsStore := tradewind.NewMemSettingsStore()
 
-	positions := papertrade.NewPositions(posStore, nil, nil)
-	risk := papertrade.NewRisk(posStore, settingsStore, nil)
+	positions := tradewind.NewPositions(posStore, nil, nil)
+	risk := tradewind.NewRisk(posStore, settingsStore, nil)
 
-	adapter, err := papertrade.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
 	if err != nil {
 		panic(err)
 	}
@@ -102,22 +102,22 @@ func main() {
 
 	// Feed the book first: without market data a market order has
 	// nothing to fill against.
-	_ = adapter.ApplyDepth(&papertrade.Depth{
+	_ = adapter.ApplyDepth(&tradewind.Depth{
 		Symbol:    "BTCUSDT",
-		Bids:      []papertrade.Level{{Price: 50000, Quantity: 10}},
-		Asks:      []papertrade.Level{{Price: 50100, Quantity: 10}},
+		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
+		Asks:      []tradewind.Level{{Price: 50100, Quantity: 10}},
 		Timestamp: time.Now(),
 	})
 
-	order, err := adapter.PlaceOrder(ctx, &papertrade.Order{
+	order, err := adapter.PlaceOrder(ctx, &tradewind.Order{
 		UserID:      "user-1",
 		Exchange:    "binance",
 		Symbol:      "BTCUSDT",
-		Side:        papertrade.SideBuy,
-		Type:        papertrade.OrderTypeMarket,
+		Side:        tradewind.SideBuy,
+		Type:        tradewind.OrderTypeMarket,
 		Quantity:    0.01,
 		Price:       50000,
-		TimeInForce: papertrade.TimeInForceGTC,
+		TimeInForce: tradewind.TimeInForceGTC,
 	})
 	if err != nil {
 		panic(err)
@@ -125,11 +125,11 @@ func main() {
 	fmt.Printf("order %s: %s, filled %.4f @ %.2f\n", order.ID, order.Status, order.FilledQty, order.AvgFillPrice)
 
 	// Open the position from the fill.
-	_, err = positions.OpenPosition(ctx, papertrade.OpenPositionParams{
+	_, err = positions.OpenPosition(ctx, tradewind.OpenPositionParams{
 		UserID:     order.UserID,
 		Exchange:   order.Exchange,
 		Symbol:     order.Symbol,
-		Side:       papertrade.PositionSideLong,
+		Side:       tradewind.PositionSideLong,
 		EntryPrice: order.AvgFillPrice,
 		Quantity:   order.FilledQty,
 	})
@@ -158,40 +158,40 @@ open LONG BTCUSDT 0.0100 @ 50100.00, unrealised PnL 0.00
 ## Usage
 
 Five focused packages under one import path. The root package
-re-exports the full v1 API, so `papertrade.NewSimulatedAdapter` and
+re-exports the full v1 API, so `tradewind.NewSimulatedAdapter` and
 friends keep working unchanged; import a subpackage directly
-(`papertrade/types`, `papertrade/engine`, `papertrade/positions`,
-`papertrade/risk`, `papertrade/execution`) when you want only that part.
+(`tradewind/types`, `tradewind/engine`, `tradewind/positions`,
+`tradewind/risk`, `tradewind/execution`) when you want only that part.
 For the full API, see the
-[package documentation](https://pkg.go.dev/github.com/alibaqbani/papertrade).
+[package documentation](https://pkg.go.dev/github.com/alibaqbani/tradewind).
 
 ### engine — match orders against a local book
 
 ```go
-engine := papertrade.NewPaperMatchingEngine(ctx, &papertrade.PaperEngineConfig{
+engine := tradewind.NewPaperMatchingEngine(ctx, &tradewind.PaperEngineConfig{
 	MakerFeeRate: 0.0002,
 	TakerFeeRate: 0.0005,
-	LatencyConfig: papertrade.LatencyConfig{
+	LatencyConfig: tradewind.LatencyConfig{
 		LatencyFunc: func() time.Duration { return 0 },
 	},
 })
 defer func() { _ = engine.Close() }()
 
-_ = engine.ApplyDepth(&papertrade.Depth{
+_ = engine.ApplyDepth(&tradewind.Depth{
 	Symbol:    "BTCUSDT",
-	Bids:      []papertrade.Level{{Price: 50000, Quantity: 10}},
-	Asks:      []papertrade.Level{{Price: 50100, Quantity: 10}},
+	Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
+	Asks:      []tradewind.Level{{Price: 50100, Quantity: 10}},
 	Timestamp: time.Now(),
 })
 
-order, err := engine.ExecuteOrderDirect(ctx, &papertrade.Order{
+order, err := engine.ExecuteOrderDirect(ctx, &tradewind.Order{
 	ID:        "mkt-1",
 	UserID:    "user-1",
 	Symbol:    "BTCUSDT",
-	Side:      papertrade.SideBuy,
-	Type:      papertrade.OrderTypeMarket,
+	Side:      tradewind.SideBuy,
+	Type:      tradewind.OrderTypeMarket,
 	Quantity:  2,
-	Status:    papertrade.OrderStatusNew,
+	Status:    tradewind.OrderStatusNew,
 	CreatedAt: time.Now(),
 })
 // order.Status == FILLED, order.FilledQty == 2
@@ -200,13 +200,13 @@ order, err := engine.ExecuteOrderDirect(ctx, &papertrade.Order{
 ### positions — open, close, track PnL
 
 ```go
-positions := papertrade.NewPositions(papertrade.NewMemPositionStore(), nil, nil)
+positions := tradewind.NewPositions(tradewind.NewMemPositionStore(), nil, nil)
 
-pos, err := positions.OpenPosition(ctx, papertrade.OpenPositionParams{
+pos, err := positions.OpenPosition(ctx, tradewind.OpenPositionParams{
 	UserID:     "user-1",
 	Exchange:   "binance",
 	Symbol:     "BTCUSDT",
-	Side:       papertrade.PositionSideLong,
+	Side:       tradewind.PositionSideLong,
 	EntryPrice: 50000,
 	Quantity:   0.01,
 })
@@ -218,7 +218,7 @@ closed, err := positions.ClosePosition(ctx, "user-1", pos.ID, 51000, "take-profi
 ### risk — ask before you trade
 
 ```go
-risk := papertrade.NewRisk(posStore, settingsStore, nil)
+risk := tradewind.NewRisk(posStore, settingsStore, nil)
 
 allowed, reason, err := risk.CanTrade(ctx, "user-1", 1000, 50000)
 // allowed == false: "Position size 1000.00 exceeds maximum allowed
@@ -232,18 +232,18 @@ positions through the `Sizer` interface (see `types` below).
 ### execution — the simulated adapter
 
 ```go
-adapter, err := papertrade.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
 defer func() { _ = adapter.Close() }()
 
-order, err := adapter.PlaceOrder(ctx, &papertrade.Order{
+order, err := adapter.PlaceOrder(ctx, &tradewind.Order{
 	UserID:      "user-1",
 	Exchange:    "binance",
 	Symbol:      "BTCUSDT",
-	Side:        papertrade.SideBuy,
-	Type:        papertrade.OrderTypeLimit,
+	Side:        tradewind.SideBuy,
+	Type:        tradewind.OrderTypeLimit,
 	Quantity:    0.01,
 	Price:       49000,
-	TimeInForce: papertrade.TimeInForceGTC,
+	TimeInForce: tradewind.TimeInForceGTC,
 })
 
 cancelled, err := adapter.CancelOrder(ctx, order.ID)
@@ -253,19 +253,19 @@ cancelled, err := adapter.CancelOrder(ctx, order.ID)
 ### types — settings, stores, sizing
 
 ```go
-settings := papertrade.NewDefaultSettings("user-1")
+settings := tradewind.NewDefaultSettings("user-1")
 // $10,000 paper funds, moderate risk profile
 
-sizer := papertrade.NewDefaultSizer(nil)
-size, err := sizer.CalculateSize(ctx, &papertrade.Setup{
+sizer := tradewind.NewDefaultSizer(nil)
+size, err := sizer.CalculateSize(ctx, &tradewind.Setup{
 	UserID:     "user-1",
 	Symbol:     "BTCUSDT",
 	Exchange:   "binance",
-	Direction:  papertrade.DirectionLong,
+	Direction:  tradewind.DirectionLong,
 	EntryZone:  [2]float64{50000, 50100},
 	StopLoss:   49000,
 	Confidence: 0.8,
-	Context: papertrade.SetupContext{
+	Context: tradewind.SetupContext{
 		Price:         50000,
 		Sigma:         0.02,
 		RealizedVol:   0.02,
@@ -278,7 +278,7 @@ size, err := sizer.CalculateSize(ctx, &papertrade.Setup{
 ## Layout
 
 ```
-papertrade            root package: the full v1 API, re-exported
+tradewind            root package: the full v1 API, re-exported
 ├── types             shared types, interfaces, in-memory stores,
 │                     settings, limits, market data types, errors,
 │                     Logger
@@ -327,7 +327,7 @@ endpoint. If you find any of those here, that is a bug — please report it.
 ## Documentation
 
 Full API reference:
-[pkg.go.dev/github.com/alibaqbani/papertrade](https://pkg.go.dev/github.com/alibaqbani/papertrade)
+[pkg.go.dev/github.com/alibaqbani/tradewind](https://pkg.go.dev/github.com/alibaqbani/tradewind)
 (the docs render once the first version is tagged; see
 [CHANGELOG.md](CHANGELOG.md)). The
 [`Example` functions](example_test.go) in the test files are executable

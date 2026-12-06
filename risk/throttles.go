@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 const keyLossStreak = "loss_streak"
