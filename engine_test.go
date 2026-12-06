@@ -243,7 +243,7 @@ func TestPaperMatchingEngine_ReduceOnlyFlagEnforcement(t *testing.T) {
 	}
 	engine.SetPosition(pos)
 
-	retrievedPos, ok := engine.GetPosition("user-1", "BTCUSDT")
+	retrievedPos, ok := engine.Position("user-1", "BTCUSDT")
 	require.True(t, ok)
 	assert.Equal(t, 1.5, retrievedPos.Quantity)
 
@@ -387,7 +387,7 @@ func TestPaperMatchingEngine_ApplyFunding(t *testing.T) {
 	err := engine.ApplyFunding("BTCUSDT", 50000.0, 0.0001, nowAtBoundary)
 	require.NoError(t, err)
 
-	updatedPos, ok := engine.GetPosition("user-1", "BTCUSDT")
+	updatedPos, ok := engine.Position("user-1", "BTCUSDT")
 	require.True(t, ok)
 	// Long pays funding magnitude 2.0 * 50000 * 0.0001 = 10.0 -> Collateral = 9990.0
 	assert.InDelta(t, 9990.0, updatedPos.Collateral, 1e-6)

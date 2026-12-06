@@ -160,8 +160,8 @@ func (e *MarginEngine) SetTiers(tiers []MarginTier) error {
 	return nil
 }
 
-// GetTier retrieves the matching MarginTier for a given notional position value.
-func (e *MarginEngine) GetTier(notional float64) MarginTier {
+// Tier retrieves the matching MarginTier for a given notional position value.
+func (e *MarginEngine) Tier(notional float64) MarginTier {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
@@ -219,7 +219,7 @@ func CalculateMarkPriceWithRatio(indexPrice, fundingRate, tSettleRatio float64) 
 // CalculateMaintenanceMargin calculates total maintenance margin requirement for a given notional value.
 func (e *MarginEngine) CalculateMaintenanceMargin(notional float64) float64 {
 	absNotional := math.Abs(notional)
-	tier := e.GetTier(absNotional)
+	tier := e.Tier(absNotional)
 
 	req := (absNotional * tier.MaintenanceMarginRate) - tier.MaintenanceAmount
 	if req < 0 {
@@ -242,7 +242,7 @@ func (e *MarginEngine) CalculateLiquidationPrice(pos *MarginPosition) (float64, 
 	}
 
 	notionalAtEntry := pos.Quantity * pos.EntryPrice
-	tier := e.GetTier(notionalAtEntry)
+	tier := e.Tier(notionalAtEntry)
 	mmr := tier.MaintenanceMarginRate
 
 	var liqPrice float64
@@ -300,7 +300,7 @@ func (e *MarginEngine) EvaluatePosition(pos *MarginPosition, markPrice float64) 
 	}
 
 	equity := pos.Collateral + unrealizedPnL
-	tier := e.GetTier(notional)
+	tier := e.Tier(notional)
 	mmReq := e.CalculateMaintenanceMargin(notional)
 
 	var marginRatio float64

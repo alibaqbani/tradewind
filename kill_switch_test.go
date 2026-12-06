@@ -18,7 +18,7 @@ func TestKillSwitch_Unit(t *testing.T) {
 		halted, reason := ks.IsHalted()
 		assert.True(t, halted)
 		assert.Contains(t, reason, "Latency spike")
-		assert.Equal(t, "TECHNICAL", ks.GetHaltType())
+		assert.Equal(t, "TECHNICAL", ks.HaltType())
 	})
 
 	t.Run("Resume", func(t *testing.T) {
@@ -51,6 +51,6 @@ func TestKillSwitch_Unit(t *testing.T) {
 		ks.Halt(context.Background(), "Manual", "MANUAL")
 		halted, _ := ks.IsHalted()
 		assert.True(t, halted)
-		assert.Equal(t, "MANUAL", ks.GetHaltType())
+		assert.Equal(t, "MANUAL", ks.HaltType())
 	})
 }

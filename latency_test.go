@@ -22,7 +22,7 @@ func TestLatencySampling(t *testing.T) {
 		defer func() { _ = lb.Close() }()
 
 		for range 100 {
-			sample := lb.SampleLatency("binance") // dynamic lookup overrides to ProfileBinance (25ms)
+			sample := lb.SampleLatency("binance") // dynamic lookup overrides to profileBinance (25ms)
 			assert.GreaterOrEqual(t, sample, 1*time.Millisecond)
 			assert.Less(t, sample, 80*time.Millisecond) // highly likely < 80ms
 		}
@@ -31,7 +31,7 @@ func TestLatencySampling(t *testing.T) {
 	t.Run("Default profile sampling", func(t *testing.T) {
 		rng := rand.New(rand.NewSource(100))
 		lb := NewLatencyBuffer(context.Background(), &LatencyConfig{
-			Profile: ProfileBinance,
+			Profile: profileBinance,
 			Rand:    rng,
 		})
 		defer func() { _ = lb.Close() }()

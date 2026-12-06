@@ -111,8 +111,8 @@ func (e *ShadowRecoveryEngine) RecordShadowOutcome(ctx context.Context, pnl floa
 	return e.shadowRecoveryVerifiedFlag, nil
 }
 
-// GetRiskStatus returns the current risk state.
-func (e *ShadowRecoveryEngine) GetRiskStatus(ctx context.Context) (string, error) {
+// RiskStatus returns the current risk state.
+func (e *ShadowRecoveryEngine) RiskStatus(ctx context.Context) (string, error) {
 	if ctx == nil {
 		return "", ErrNilContext
 	}
@@ -135,8 +135,8 @@ func (e *ShadowRecoveryEngine) IsShadowRecoveryVerified(ctx context.Context) (bo
 	return e.shadowRecoveryVerifiedFlag, nil
 }
 
-// GetRiskThrottlingScaleRatio returns the current geometric multiplier.
-func (e *ShadowRecoveryEngine) GetRiskThrottlingScaleRatio(ctx context.Context) (float64, error) {
+// RiskThrottlingScaleRatio returns the current geometric multiplier.
+func (e *ShadowRecoveryEngine) RiskThrottlingScaleRatio(ctx context.Context) (float64, error) {
 	if ctx == nil {
 		return 0, ErrNilContext
 	}
@@ -147,8 +147,8 @@ func (e *ShadowRecoveryEngine) GetRiskThrottlingScaleRatio(ctx context.Context) 
 	return e.riskThrottlingScaleRatio, nil
 }
 
-// GetLossStreakConsecutiveCount returns the consecutive loss count.
-func (e *ShadowRecoveryEngine) GetLossStreakConsecutiveCount(ctx context.Context) (int, error) {
+// LossStreakConsecutiveCount returns the consecutive loss count.
+func (e *ShadowRecoveryEngine) LossStreakConsecutiveCount(ctx context.Context) (int, error) {
 	if ctx == nil {
 		return 0, ErrNilContext
 	}

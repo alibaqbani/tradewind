@@ -90,8 +90,8 @@ func (m *Positions) SetPrecisionRules(rule MarketRules) {
 	m.rules[rule.Symbol] = rule
 }
 
-// GetPrecisionRule retrieves precision rules for a symbol.
-func (m *Positions) GetPrecisionRule(symbol string) (MarketRules, bool) {
+// PrecisionRule retrieves precision rules for a symbol.
+func (m *Positions) PrecisionRule(symbol string) (MarketRules, bool) {
 	m.rulesMu.RLock()
 	defer m.rulesMu.RUnlock()
 	rule, exists := m.rules[symbol]
@@ -116,7 +116,7 @@ func clampValueToIncrement(val, increment float64, isRound bool) float64 {
 }
 
 func (m *Positions) clampEntryAndQuantity(symbol string, rawEntryPrice, rawQuantity float64) (clampedPrice, clampedQty float64, err error) {
-	rule, exists := m.GetPrecisionRule(symbol)
+	rule, exists := m.PrecisionRule(symbol)
 	if !exists {
 		return rawEntryPrice, rawQuantity, nil
 	}

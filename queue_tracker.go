@@ -106,8 +106,8 @@ func (qt *QueueTracker) GetOrder(orderID string) (TrackedOrder, bool) {
 	return *order, true
 }
 
-// GetOrdersByLevel returns copies of all active orders tracked at a specific symbol and price level.
-func (qt *QueueTracker) GetOrdersByLevel(symbol string, price float64) []TrackedOrder {
+// OrdersByLevel returns copies of all active orders tracked at a specific symbol and price level.
+func (qt *QueueTracker) OrdersByLevel(symbol string, price float64) []TrackedOrder {
 	qt.mu.RLock()
 	defer qt.mu.RUnlock()
 

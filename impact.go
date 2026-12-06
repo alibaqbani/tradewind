@@ -27,8 +27,8 @@ func NewDefaultImpactConfig() *ImpactConfig {
 	}
 }
 
-// DefaultImpactConfig provides default market impact configuration.
-var DefaultImpactConfig = NewDefaultImpactConfig()
+// defaultImpactConfig provides default market impact configuration.
+var defaultImpactConfig = NewDefaultImpactConfig()
 
 // ApplyImpact calculates the temporary and permanent price impact using default configuration.
 func ApplyImpact(
@@ -37,7 +37,7 @@ func ApplyImpact(
 	side Side,
 	depth *Depth,
 ) (effectivePrice, residualShift float64, err error) {
-	return DefaultImpactConfig.ApplyImpact(basePrice, size, side, depth)
+	return defaultImpactConfig.ApplyImpact(basePrice, size, side, depth)
 }
 
 // ApplyImpact calculates temporary and permanent price impact for a market order based on Almgren-Chriss framework.
@@ -55,7 +55,7 @@ func (c *ImpactConfig) ApplyImpact(
 	depth *Depth,
 ) (effectivePrice, residualShift float64, err error) {
 	if c == nil {
-		c = DefaultImpactConfig
+		c = defaultImpactConfig
 	}
 
 	if basePrice <= 0 {

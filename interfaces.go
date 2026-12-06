@@ -58,13 +58,6 @@ type ExecutionAdapter interface {
 	FetchPositions(ctx context.Context, userID string) ([]*Position, error)
 }
 
-// ExecutionService is an ExecutionAdapter that can receive settings
-// updates.
-type ExecutionService interface {
-	ExecutionAdapter
-	HandleSettingsUpdate(ctx context.Context, settings *Settings) error
-}
-
 // FeeProvider resolves maker/taker fee rates for a user.
 type FeeProvider interface {
 	GetFeeRates(ctx context.Context, userID, exchange, symbol string) (FeeRates, error)

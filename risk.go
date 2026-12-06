@@ -115,8 +115,8 @@ func NewRisk(store PositionStore, settingsStore SettingsStore, publisher EventPu
 	return r
 }
 
-// GetRequiredConfidence returns the escalated confidence threshold based on behavioral loss streaks.
-func (m *Risk) GetRequiredConfidence(ctx context.Context, userID string, s *Settings) (float64, error) {
+// RequiredConfidence returns the escalated confidence threshold based on behavioral loss streaks.
+func (m *Risk) RequiredConfidence(ctx context.Context, userID string, s *Settings) (float64, error) {
 	if m == nil || m.throttler == nil {
 		if s != nil && s.ConfidenceThreshold > 0 {
 			return s.ConfidenceThreshold, nil
@@ -125,7 +125,7 @@ func (m *Risk) GetRequiredConfidence(ctx context.Context, userID string, s *Sett
 		return 0.70, nil
 	}
 
-	return m.throttler.GetRequiredConfidence(ctx, userID, s)
+	return m.throttler.RequiredConfidence(ctx, userID, s)
 }
 
 // ShadowRecoveryEngine returns the shadow recovery engine instance.
@@ -187,8 +187,8 @@ func (m *Risk) IsHalted() (halted bool, reason string) {
 	return m.killSwitch.IsHalted()
 }
 
-// GetSizeMultiplier returns the current behavioral size multiplier for a user.
-func (m *Risk) GetSizeMultiplier(userID string) float64 {
+// SizeMultiplier returns the current behavioral size multiplier for a user.
+func (m *Risk) SizeMultiplier(userID string) float64 {
 	if m == nil {
 		return 1.0
 	}
@@ -203,8 +203,8 @@ func (m *Risk) GetSizeMultiplier(userID string) float64 {
 	return state.sizeMultiplier
 }
 
-// GetOpenPositions returns all open positions for a given exchange and symbol.
-func (m *Risk) GetOpenPositions(ctx context.Context, exchange, symbol string) ([]*Position, error) {
+// OpenPositions returns all open positions for a given exchange and symbol.
+func (m *Risk) OpenPositions(ctx context.Context, exchange, symbol string) ([]*Position, error) {
 	if m == nil {
 		return nil, nil
 	}
@@ -229,7 +229,7 @@ func (m *Risk) GetOpenPositions(ctx context.Context, exchange, symbol string) ([
 
 // HasPosition returns true if there is an open position for the given exchange and symbol.
 func (m *Risk) HasPosition(ctx context.Context, exchange, symbol string) (bool, error) {
-	positions, err := m.GetOpenPositions(ctx, exchange, symbol)
+	positions, err := m.OpenPositions(ctx, exchange, symbol)
 	if err != nil {
 		return false, err
 	}
@@ -285,7 +285,7 @@ func (m *Risk) HandleSettingsUpdate(ctx context.Context, set *Settings) {
 // CheckKillSwitch checks if any kill switch trigger (technical or drawdown) has been reached for a user.
 func (m *Risk) CheckKillSwitch(ctx context.Context, userID string) (halted bool, reason string, err error) {
 	if halted, reason := m.killSwitch.IsHalted(); halted {
-		if m.killSwitch.GetHaltType() == "TECHNICAL" {
+		if m.killSwitch.HaltType() == "TECHNICAL" {
 			return true, reason, nil
 		}
 	}
@@ -872,7 +872,7 @@ func (m *Risk) CalculateSize(ctx context.Context, setup *Setup, conviction float
 	// is linear in equity, so this reproduces the origin's result
 	// exactly for the default sizer (multiplier applied before the
 	// fixed-fractional cap and exposure boundaries).
-	accountEquity *= m.GetSizeMultiplier(setup.UserID)
+	accountEquity *= m.SizeMultiplier(setup.UserID)
 
 	sizer := m.sizer
 	if sizer == nil {
