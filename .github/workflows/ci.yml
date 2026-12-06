@@ -29,9 +29,10 @@ jobs:
           git diff --exit-code go.mod go.sum
       - name: test with race detector
         run: go test -race -count=1 -coverprofile=cover.out ./...
+      - name: run example programs
+        run: go run ./examples/quickstart
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
-
   lint:
     runs-on: ubuntu-latest
     steps:
