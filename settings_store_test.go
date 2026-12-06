@@ -38,7 +38,7 @@ func TestMemSettingsStoreRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, none)
 
-	otherExchange, err := store.GetSettingsBySymbol(ctx, "coinex", "BTCUSDT")
+	otherExchange, err := store.GetSettingsBySymbol(ctx, "other", "BTCUSDT")
 	require.NoError(t, err)
 	assert.Empty(t, otherExchange)
 }

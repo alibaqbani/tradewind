@@ -779,13 +779,13 @@ func TestPositions_ResolveFeeRate_OrderTypeAware(t *testing.T) {
 		}
 		mockSettings.On("GetSettings", ctx, testUserID).Return(userSet, nil)
 
-		makerRate := positions.resolveFeeRate(ctx, testUserID, "coinex", "BTCUSDT", types.OrderTypeLimitPassive)
+		makerRate := positions.resolveFeeRate(ctx, testUserID, "binance", "BTCUSDT", types.OrderTypeLimitPassive)
 		assert.Equal(t, 0.0002, makerRate)
 
-		takerRate := positions.resolveFeeRate(ctx, testUserID, "coinex", "BTCUSDT", types.OrderTypeMarketableLimit)
+		takerRate := positions.resolveFeeRate(ctx, testUserID, "binance", "BTCUSDT", types.OrderTypeMarketableLimit)
 		assert.Equal(t, 0.0006, takerRate)
 
-		marketRate := positions.resolveFeeRate(ctx, testUserID, "coinex", "BTCUSDT", "MARKET")
+		marketRate := positions.resolveFeeRate(ctx, testUserID, "binance", "BTCUSDT", "MARKET")
 		assert.Equal(t, 0.0006, marketRate)
 
 		mockSettings.AssertExpectations(t)

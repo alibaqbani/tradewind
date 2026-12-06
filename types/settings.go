@@ -227,8 +227,8 @@ func (s *Settings) validateExchangeSettings() []string {
 	exchangeName := strings.ToLower(strings.TrimSpace(s.ExchangeName))
 	if exchangeName == "" {
 		details = append(details, "exchange_name is required")
-	} else if exchangeName != "binance" && exchangeName != "coinex" {
-		details = append(details, "exchange_name must be 'binance' or 'coinex'")
+	} else if exchangeName != "binance" {
+		details = append(details, "exchange_name must be 'binance'")
 	}
 
 	return details
