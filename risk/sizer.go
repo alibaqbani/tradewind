@@ -3,7 +3,7 @@ package risk
 import (
 	"context"
 
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 // DefaultSizer sizes positions from realised volatility: it targets a

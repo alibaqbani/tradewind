@@ -4,7 +4,7 @@ import (
 	"errors"
 	"math"
 
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 // Errors returned by market impact calculations.

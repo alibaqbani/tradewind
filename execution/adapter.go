@@ -10,9 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/alibaqbani/papertrade/engine"
-	"github.com/alibaqbani/papertrade/risk"
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/engine"
+	"github.com/alibaqbani/tradewind/risk"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 var (

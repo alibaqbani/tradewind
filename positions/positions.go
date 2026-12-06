@@ -10,7 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 // Publisher defines the interface for position-related event broadcasting.

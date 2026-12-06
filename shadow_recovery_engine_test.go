@@ -1,10 +1,10 @@
-package papertrade_test
+package tradewind_test
 
 import (
 	"context"
 	"testing"
 
-	"github.com/alibaqbani/papertrade"
+	"github.com/alibaqbani/tradewind"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,19 +23,19 @@ func TestCalculateStreakRiskMultiplier(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		actual := papertrade.CalculateStreakRiskMultiplier(tt.losses)
+		actual := tradewind.CalculateStreakRiskMultiplier(tt.losses)
 		assert.Equal(t, tt.expected, actual)
 	}
 }
 
 func TestShadowRecoveryEngine_StateTransitions(t *testing.T) {
 	ctx := context.Background()
-	engine := papertrade.NewShadowRecoveryEngine()
+	engine := tradewind.NewShadowRecoveryEngine()
 
 	// Initial status check
 	status, err := engine.GetRiskStatus(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, papertrade.RiskStatusNormal, status)
+	assert.Equal(t, tradewind.RiskStatusNormal, status)
 
 	ratio, err := engine.GetRiskThrottlingScaleRatio(ctx)
 	require.NoError(t, err)
@@ -44,21 +44,21 @@ func TestShadowRecoveryEngine_StateTransitions(t *testing.T) {
 	// Update loss streak to 1 loss
 	status, err = engine.UpdateLossStreak(ctx, 1)
 	require.NoError(t, err)
-	assert.Equal(t, papertrade.RiskStatusNormal, status)
+	assert.Equal(t, tradewind.RiskStatusNormal, status)
 	ratio, _ = engine.GetRiskThrottlingScaleRatio(ctx)
 	assert.Equal(t, 0.50, ratio)
 
 	// Update loss streak to 2 losses
 	status, err = engine.UpdateLossStreak(ctx, 2)
 	require.NoError(t, err)
-	assert.Equal(t, papertrade.RiskStatusNormal, status)
+	assert.Equal(t, tradewind.RiskStatusNormal, status)
 	ratio, _ = engine.GetRiskThrottlingScaleRatio(ctx)
 	assert.Equal(t, 0.25, ratio)
 
 	// Update loss streak to 3 losses -> transitions to SHADOW_VERIFICATION
 	status, err = engine.UpdateLossStreak(ctx, 3)
 	require.NoError(t, err)
-	assert.Equal(t, papertrade.RiskStatusShadowVerification, status)
+	assert.Equal(t, tradewind.RiskStatusShadowVerification, status)
 	ratio, _ = engine.GetRiskThrottlingScaleRatio(ctx)
 	assert.Equal(t, 0.125, ratio)
 
@@ -73,7 +73,7 @@ func TestShadowRecoveryEngine_StateTransitions(t *testing.T) {
 
 func TestShadowRecoveryEngine_RecordShadowOutcome(t *testing.T) {
 	ctx := context.Background()
-	engine := papertrade.NewShadowRecoveryEngine()
+	engine := tradewind.NewShadowRecoveryEngine()
 
 	// Update loss streak to 3 to trigger shadow mode
 	_, err := engine.UpdateLossStreak(ctx, 3)
@@ -85,7 +85,7 @@ func TestShadowRecoveryEngine_RecordShadowOutcome(t *testing.T) {
 	assert.False(t, verified)
 
 	status, _ := engine.GetRiskStatus(ctx)
-	assert.Equal(t, papertrade.RiskStatusShadowVerification, status)
+	assert.Equal(t, tradewind.RiskStatusShadowVerification, status)
 
 	// 1st winning shadow setup (P&L > 0)
 	verified, err = engine.RecordShadowOutcome(ctx, 100.0)
@@ -99,7 +99,7 @@ func TestShadowRecoveryEngine_RecordShadowOutcome(t *testing.T) {
 
 	// Status should transition back to NORMAL
 	status, _ = engine.GetRiskStatus(ctx)
-	assert.Equal(t, papertrade.RiskStatusNormal, status)
+	assert.Equal(t, tradewind.RiskStatusNormal, status)
 
 	verifiedFlag, _ := engine.IsShadowRecoveryVerified(ctx)
 	assert.True(t, verifiedFlag)
@@ -111,29 +111,29 @@ func TestShadowRecoveryEngine_RecordShadowOutcome(t *testing.T) {
 }
 
 func TestShadowRecoveryEngine_Validation(t *testing.T) {
-	engine := papertrade.NewShadowRecoveryEngine()
+	engine := tradewind.NewShadowRecoveryEngine()
 
 	// Deliberately nil: each call below must reject a nil context with ErrNilContext.
 	var nilCtx context.Context
 
 	_, err := engine.UpdateLossStreak(nilCtx, 1)
-	assert.ErrorIs(t, err, papertrade.ErrNilContext)
+	assert.ErrorIs(t, err, tradewind.ErrNilContext)
 
 	_, err = engine.UpdateLossStreak(context.Background(), -1)
-	assert.ErrorIs(t, err, papertrade.ErrInvalidLossCount)
+	assert.ErrorIs(t, err, tradewind.ErrInvalidLossCount)
 
 	_, err = engine.RecordShadowOutcome(nilCtx, 10.0)
-	assert.ErrorIs(t, err, papertrade.ErrNilContext)
+	assert.ErrorIs(t, err, tradewind.ErrNilContext)
 
 	_, err = engine.GetRiskStatus(nilCtx)
-	assert.ErrorIs(t, err, papertrade.ErrNilContext)
+	assert.ErrorIs(t, err, tradewind.ErrNilContext)
 
 	_, err = engine.IsShadowRecoveryVerified(nilCtx)
-	assert.ErrorIs(t, err, papertrade.ErrNilContext)
+	assert.ErrorIs(t, err, tradewind.ErrNilContext)
 
 	_, err = engine.GetRiskThrottlingScaleRatio(nilCtx)
-	assert.ErrorIs(t, err, papertrade.ErrNilContext)
+	assert.ErrorIs(t, err, tradewind.ErrNilContext)
 
 	_, err = engine.GetLossStreakConsecutiveCount(nilCtx)
-	assert.ErrorIs(t, err, papertrade.ErrNilContext)
+	assert.ErrorIs(t, err, tradewind.ErrNilContext)
 }

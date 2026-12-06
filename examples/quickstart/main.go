@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/alibaqbani/papertrade"
+	"github.com/alibaqbani/tradewind"
 )
 
 func main() {
@@ -23,14 +23,14 @@ func main() {
 	// In-memory stores. A restart loses the live order book and open
 	// orders; persist positions through your own PositionStore if you
 	// need them to survive.
-	posStore := papertrade.NewMemPositionStore()
-	orderStore := papertrade.NewMemOrderStore()
-	settingsStore := papertrade.NewMemSettingsStore()
+	posStore := tradewind.NewMemPositionStore()
+	orderStore := tradewind.NewMemOrderStore()
+	settingsStore := tradewind.NewMemSettingsStore()
 
-	positions := papertrade.NewPositions(posStore, nil, nil)
-	risk := papertrade.NewRisk(posStore, settingsStore, nil)
+	positions := tradewind.NewPositions(posStore, nil, nil)
+	risk := tradewind.NewRisk(posStore, settingsStore, nil)
 
-	adapter, err := papertrade.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
 	if err != nil {
 		panic(err)
 	}
@@ -39,22 +39,22 @@ func main() {
 
 	// Feed the book first: without market data a market order has
 	// nothing to fill against.
-	_ = adapter.ApplyDepth(&papertrade.Depth{
+	_ = adapter.ApplyDepth(&tradewind.Depth{
 		Symbol:    "BTCUSDT",
-		Bids:      []papertrade.Level{{Price: 50000, Quantity: 10}},
-		Asks:      []papertrade.Level{{Price: 50100, Quantity: 10}},
+		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
+		Asks:      []tradewind.Level{{Price: 50100, Quantity: 10}},
 		Timestamp: time.Now(),
 	})
 
-	order, err := adapter.PlaceOrder(ctx, &papertrade.Order{
+	order, err := adapter.PlaceOrder(ctx, &tradewind.Order{
 		UserID:      "user-1",
 		Exchange:    "binance",
 		Symbol:      "BTCUSDT",
-		Side:        papertrade.SideBuy,
-		Type:        papertrade.OrderTypeMarket,
+		Side:        tradewind.SideBuy,
+		Type:        tradewind.OrderTypeMarket,
 		Quantity:    0.01,
 		Price:       50000,
-		TimeInForce: papertrade.TimeInForceGTC,
+		TimeInForce: tradewind.TimeInForceGTC,
 	})
 	if err != nil {
 		panic(err)
@@ -62,11 +62,11 @@ func main() {
 	fmt.Printf("order %s: %s, filled %.4f @ %.2f\n", order.ID, order.Status, order.FilledQty, order.AvgFillPrice)
 
 	// Open the position from the fill.
-	_, err = positions.OpenPosition(ctx, papertrade.OpenPositionParams{
+	_, err = positions.OpenPosition(ctx, tradewind.OpenPositionParams{
 		UserID:     order.UserID,
 		Exchange:   order.Exchange,
 		Symbol:     order.Symbol,
-		Side:       papertrade.PositionSideLong,
+		Side:       tradewind.PositionSideLong,
 		EntryPrice: order.AvgFillPrice,
 		Quantity:   order.FilledQty,
 	})

@@ -1,11 +1,11 @@
-package papertrade
+package tradewind
 
 import (
-	"github.com/alibaqbani/papertrade/engine"
-	"github.com/alibaqbani/papertrade/execution"
-	"github.com/alibaqbani/papertrade/positions"
-	"github.com/alibaqbani/papertrade/risk"
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/engine"
+	"github.com/alibaqbani/tradewind/execution"
+	"github.com/alibaqbani/tradewind/positions"
+	"github.com/alibaqbani/tradewind/risk"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 // ApplyImpact calculates the temporary and permanent price impact using default configuration.

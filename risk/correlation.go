@@ -6,7 +6,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 // CorrelationGroup represents a group of correlated assets.

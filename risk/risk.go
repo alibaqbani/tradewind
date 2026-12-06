@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 // Errors returned by risk checks.

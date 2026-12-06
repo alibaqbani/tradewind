@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 // RiskEnforcer monitors open positions and enforces Stop-Loss and Take-Profit thresholds.

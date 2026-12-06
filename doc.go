@@ -1,4 +1,4 @@
-// Package papertrade is a paper (simulated) trading library extracted from
+// Package tradewind is a paper (simulated) trading library extracted from
 // the Nonstop trading platform.
 //
 // PAPER ONLY: this library never places a real order on any exchange. It
@@ -30,4 +30,4 @@
 // State is in memory by default. A restart loses the live order book and
 // open orders; positions survive only if the caller persists them through
 // the PositionStore interface.
-package papertrade
+package tradewind

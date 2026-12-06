@@ -1,16 +1,16 @@
-package papertrade_test
+package tradewind_test
 
 import (
 	"context"
 	"fmt"
 	"time"
 
-	"github.com/alibaqbani/papertrade"
+	"github.com/alibaqbani/tradewind"
 )
 
 // ExampleNewDefaultSettings shows the defaults a new user starts with.
 func ExampleNewDefaultSettings() {
-	s := papertrade.NewDefaultSettings("user-1")
+	s := tradewind.NewDefaultSettings("user-1")
 	fmt.Println(s.UserID, s.InitialFunds, s.RiskProfilePreset)
 	// Output: user-1 10000 moderate
 }
@@ -18,16 +18,16 @@ func ExampleNewDefaultSettings() {
 // ExampleDefaultSizer shows volatility-scaled sizing for one setup.
 func ExampleDefaultSizer() {
 	ctx := context.Background()
-	sizer := papertrade.NewDefaultSizer(nil)
-	size, err := sizer.CalculateSize(ctx, &papertrade.Setup{
+	sizer := tradewind.NewDefaultSizer(nil)
+	size, err := sizer.CalculateSize(ctx, &tradewind.Setup{
 		UserID:     "user-1",
 		Symbol:     "BTCUSDT",
 		Exchange:   "binance",
-		Direction:  papertrade.DirectionLong,
+		Direction:  tradewind.DirectionLong,
 		EntryZone:  [2]float64{50000, 50100},
 		StopLoss:   49000,
 		Confidence: 0.8,
-		Context: papertrade.SetupContext{
+		Context: tradewind.SetupContext{
 			Price:         50000,
 			Sigma:         0.02,
 			RealizedVol:   0.02,
@@ -41,34 +41,34 @@ func ExampleDefaultSizer() {
 // ExamplePaperMatchingEngine places a market order against a local book.
 func ExamplePaperMatchingEngine() {
 	ctx := context.Background()
-	engine := papertrade.NewPaperMatchingEngine(ctx, &papertrade.PaperEngineConfig{
+	engine := tradewind.NewPaperMatchingEngine(ctx, &tradewind.PaperEngineConfig{
 		MakerFeeRate: 0.0002,
 		TakerFeeRate: 0.0005,
-		LatencyConfig: papertrade.LatencyConfig{
+		LatencyConfig: tradewind.LatencyConfig{
 			LatencyFunc: func() time.Duration { return 0 },
 		},
 	})
 	defer func() { _ = engine.Close() }()
 
-	_ = engine.ApplyDepth(&papertrade.Depth{
+	_ = engine.ApplyDepth(&tradewind.Depth{
 		Symbol: "BTCUSDT",
-		Bids: []papertrade.Level{
+		Bids: []tradewind.Level{
 			{Price: 50000, Quantity: 10},
 		},
-		Asks: []papertrade.Level{
+		Asks: []tradewind.Level{
 			{Price: 50100, Quantity: 10},
 		},
 		Timestamp: time.Now(),
 	})
 
-	order, err := engine.ExecuteOrderDirect(ctx, &papertrade.Order{
+	order, err := engine.ExecuteOrderDirect(ctx, &tradewind.Order{
 		ID:        "mkt-1",
 		UserID:    "user-1",
 		Symbol:    "BTCUSDT",
-		Side:      papertrade.SideBuy,
-		Type:      papertrade.OrderTypeMarket,
+		Side:      tradewind.SideBuy,
+		Type:      tradewind.OrderTypeMarket,
 		Quantity:  2,
-		Status:    papertrade.OrderStatusNew,
+		Status:    tradewind.OrderStatusNew,
 		CreatedAt: time.Now(),
 	})
 	fmt.Println(order.Status, order.FilledQty, err)
@@ -80,36 +80,36 @@ func ExamplePaperMatchingEngine() {
 func ExampleSimulatedAdapter() {
 	ctx := context.Background()
 
-	posStore := papertrade.NewMemPositionStore()
-	settingsStore := papertrade.NewMemSettingsStore()
-	positions := papertrade.NewPositions(posStore, nil, nil)
-	risk := papertrade.NewRisk(posStore, settingsStore, nil)
+	posStore := tradewind.NewMemPositionStore()
+	settingsStore := tradewind.NewMemSettingsStore()
+	positions := tradewind.NewPositions(posStore, nil, nil)
+	risk := tradewind.NewRisk(posStore, settingsStore, nil)
 
-	adapter, err := papertrade.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
 	if err != nil {
 		panic(err)
 	}
 	defer func() { _ = adapter.Close() }()
 
-	_ = adapter.ApplyDepth(&papertrade.Depth{
+	_ = adapter.ApplyDepth(&tradewind.Depth{
 		Symbol: "BTCUSDT",
-		Bids: []papertrade.Level{
+		Bids: []tradewind.Level{
 			{Price: 50000, Quantity: 10},
 		},
-		Asks: []papertrade.Level{
+		Asks: []tradewind.Level{
 			{Price: 50100, Quantity: 10},
 		},
 		Timestamp: time.Now(),
 	})
 
-	order, err := adapter.PlaceOrder(ctx, &papertrade.Order{
+	order, err := adapter.PlaceOrder(ctx, &tradewind.Order{
 		UserID:      "user-1",
 		Exchange:    "binance",
 		Symbol:      "BTCUSDT",
-		Side:        papertrade.SideBuy,
-		Type:        papertrade.OrderTypeMarket,
+		Side:        tradewind.SideBuy,
+		Type:        tradewind.OrderTypeMarket,
 		Quantity:    0.01,
-		TimeInForce: papertrade.TimeInForceGTC,
+		TimeInForce: tradewind.TimeInForceGTC,
 	})
 	fmt.Println(order.Status, order.FilledQty, err)
 	// Output: FILLED 0.01 <nil>

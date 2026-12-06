@@ -5,7 +5,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 // Constants for risk states.

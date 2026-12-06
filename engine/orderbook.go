@@ -5,7 +5,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/alibaqbani/papertrade/types"
+	"github.com/alibaqbani/tradewind/types"
 )
 
 var (

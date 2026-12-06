@@ -1,4 +1,4 @@
-module github.com/alibaqbani/papertrade
+module github.com/alibaqbani/tradewind
 
 go 1.27
 
