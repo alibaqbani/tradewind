@@ -8,6 +8,30 @@ All notable changes to this project are documented here, following
 
 ### Added
 
+- Example-first README: quick start, one runnable snippet per
+  subpackage, supported Go versions, contributing and licence sections.
+- Community files: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`
+  (Contributor Covenant v2.1), `SECURITY.md`.
+- Issue templates (bug report, feature request) and a pull request
+  template.
+- Dependabot configuration for Go modules and GitHub Actions (weekly).
+- Quick-start program now prints open positions and unrealised P&L,
+  and the README quick start mirrors it exactly.
+
+## [0.1.0] - Unreleased
+
+The first tagged release will be `v0.1.0`. Until then the API is
+unstable and may change. Paper only: the library never places a real
+order on any exchange. No live order code, no exchange API keys, no
+strategy or signal code. No stop orders in v1: `STOP_MARKET` /
+`STOP_LIMIT` types and the `StopPrice` field are not in the library;
+use take-profit and stop-loss fields on positions instead. State is in
+memory by default; a restart loses the live order book and open
+orders, and positions survive only if the caller persists them through
+the `PositionStore` interface.
+
+### Added
+
 - Paper matching engine: limit and market orders, VWAP fills, queue
   position tracking, latency simulation, market impact, tiered margin,
   funding payments, precision rules (tick size, step size, min
@@ -25,6 +49,7 @@ All notable changes to this project are documented here, following
   and benchmarks for the order book and matching hot paths.
 - CI: GitHub Actions workflow (gofmt, vet, tidy check, race tests,
   golangci-lint, govulncheck) and a golangci-lint v2 configuration.
+- Runnable quick-start program (`examples/quickstart`).
 
 ### Changed
 
@@ -32,17 +57,8 @@ All notable changes to this project are documented here, following
   enforcer and default settings). The source platform had two
   different taker rates (0.05% engine vs 0.06% enforcer); v1
   reconciles them to the engine's 0.05%.
-
-### Notes
-
-- Paper only: the library never places a real order on any exchange.
-  No live order code, no exchange API keys, no strategy or signal
-  code.
-- No stop orders in v1: `STOP_MARKET` / `STOP_LIMIT` types and the
-  `StopPrice` field are not in the library. Use take-profit and
-  stop-loss fields on positions instead.
-- State is in memory by default. A restart loses the live order book
-  and open orders; positions survive only if the caller persists them
-  through the `PositionStore` interface.
-- This release is unreleased: no `v0.1.0` tag exists yet. The first
-  tagged release will be `v0.1.0`.
+- Flat single package split into `types`, `engine`, `positions`,
+  `risk` and `execution` subpackages behind a root facade; all 216
+  exported names unchanged.
+- Root tests converted to the external `papertrade_test` package;
+  subpackage tests stay internal where they use unexported identifiers.

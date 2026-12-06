@@ -1,0 +1,56 @@
+name: Bug report
+description: Report a problem with the library
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Fill in what you can; a minimal reproduction
+        is the single most useful thing you can provide.
+  - type: input
+    id: go-version
+    attributes:
+      label: Go version
+      description: Output of `go version`.
+      placeholder: go version go1.26.3 linux/amd64
+    validations:
+      required: true
+  - type: input
+    id: library-version
+    attributes:
+      label: Library version
+      description: Tagged release (for example v0.1.0) or commit SHA.
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: A short, complete program or test that shows the problem.
+      placeholder: |
+        ```go
+        package main
+
+        import "github.com/alibaqbani/papertrade"
+
+        func main() {
+            // ...
+        }
+        ```
+    validations:
+      required: true
+  - type: textarea
+    id: expected-actual
+    attributes:
+      label: Expected vs actual behaviour
+      description: What you expected to happen, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or output
+      description: Any relevant output, logs, or error messages.
+      render: text
