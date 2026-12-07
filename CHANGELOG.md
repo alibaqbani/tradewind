@@ -248,6 +248,11 @@ the `PositionStore` interface.
 
 ### Fixed
 
+- A take-profit exit now pays the maker fee for every spelling of
+  the reason, not just the exact `TAKE_PROFIT` constant: `isTakeProfitReason`
+  matches `take-profit`, `take_profit` and `TAKE_PROFIT`
+  case-insensitively. The README tutorial closed with `"take-profit"`
+  and used to pay taker; its realised P&L is now 9.14, not 8.99.
 - The matching engine now resolves fill fee rates per order from the
   user's settings (via `PaperEngineConfig.SettingsStore` or
   `PaperMatchingEngine.SetSettingsStore`; the simulated adapter wires

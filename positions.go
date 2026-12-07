@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 
@@ -321,9 +322,20 @@ func (m *Positions) resolveFeeRate(ctx context.Context, userID, exchange, symbol
 	return DefaultTakerFeeRate
 }
 
+// isTakeProfitReason reports whether a close reason names a
+// take-profit exit. The spelling is forgiving: "take-profit",
+// "take_profit" and "TAKE_PROFIT" (and any case mix) all count, because
+// a host naturally writes the reason the way the README does; only the
+// exact constant used to pay maker before.
+func isTakeProfitReason(reason string) bool {
+	normalised := strings.ReplaceAll(strings.ToLower(reason), "-", "_")
+
+	return normalised == "take_profit"
+}
+
 func (m *Positions) resolveExitFeeRate(ctx context.Context, p *Position, reason string) float64 {
 	exitOrderType := OrderTypeMarketableLimit
-	if reason == "TAKE_PROFIT" {
+	if isTakeProfitReason(reason) {
 		exitOrderType = OrderTypeLimitPassive
 	}
 

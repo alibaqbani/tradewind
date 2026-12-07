@@ -857,6 +857,47 @@ func TestPositions_FeeSettlement_OpenAndCloseTypes(t *testing.T) {
 		mockSettings.AssertExpectations(t)
 	})
 
+	t.Run("Take-profit reason spellings all pay maker on exit", func(t *testing.T) {
+		for _, reason := range []string{"take-profit", "take_profit", "Take-Profit"} {
+			store := NewMemPositionStore()
+			publisher := new(MockBus)
+			mockSettings := new(MockSettingsStore)
+			positions := NewPositions(store, publisher, nil)
+			positions.SetSettingsStore(mockSettings)
+
+			userSet := &Settings{
+				UserID:       testUserID,
+				MakerFeeRate: 0.0002,
+				TakerFeeRate: 0.0006,
+			}
+			mockSettings.On("GetSettings", ctx, testUserID).Return(userSet, nil)
+
+			publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeOpened).Return(nil)
+			publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
+
+			p, err := positions.OpenPosition(ctx, OpenPositionParams{
+				UserID:     testUserID,
+				Symbol:     "BTCUSDT",
+				Side:       PositionSideLong,
+				OrderType:  OrderTypeLimitPassive,
+				EntryPrice: 50000,
+				Notional:   50000.0,
+			})
+			require.NoError(t, err)
+
+			// The mock settings carry Slippage 0, so no exit slippage applies.
+			_, err = positions.ClosePosition(ctx, testUserID, p.ID, 52000.0, reason)
+			require.NoError(t, err)
+
+			closed, err := store.Get(ctx, testUserID, p.ID)
+			require.NoError(t, err)
+			assert.Equal(t, 10.4, closed.ExitFee, "reason %q", reason) // 52000 * 1.0 * 0.0002
+
+			publisher.AssertExpectations(t)
+			mockSettings.AssertExpectations(t)
+		}
+	})
+
 	t.Run("Marketable Limit Entry and Stop Loss Exit", func(t *testing.T) {
 		store := NewMemPositionStore()
 		bus := new(MockBus)

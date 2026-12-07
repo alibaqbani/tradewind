@@ -315,7 +315,7 @@ Output:
 opened: OPEN
 unrealized PnL at 50500: 4.50
 can trade 1000: allowed=false reason="Position size 1000.00 exceeds maximum allowed (100.00, 1% of portfolio)"
-closed: CLOSED, realized PnL 8.99
+closed: CLOSED, realized PnL 9.14
 ```
 
 Two details matter here. First, the position object you hold is yours
