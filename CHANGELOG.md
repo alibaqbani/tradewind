@@ -60,8 +60,9 @@ the `PositionStore` interface.
   `feed` subpackage dials the public Binance streams). The simulated adapter
   implements `Exchange` against the paper engine, so one code path
   serves paper and live; its `Balances` reports the paper wallet as a
-  single USDT balance (available = initial funds minus the notional
-  committed to open positions and open orders, frozen = that committed
+  single USDT balance (total = initial funds plus realised P&L net of
+  fees, available = that total minus the notional committed to open
+  positions and open orders, floored at zero, frozen = that committed
   notional). Market data, connection lifecycle, positions and symbol
   rules stay out of the interface: market data arrives through the
   `feed` subpackage, positions live in the `PositionStore`, and
@@ -299,6 +300,65 @@ the `PositionStore` interface.
 
 ### Fixed
 
+- Market orders now go through the latency buffer like limit orders:
+  `PlaceOrder` returns `NEW` on acceptance and the fill arrives
+  asynchronously, so callers must wait for it via `GetOrderStatus`
+  (the quick start, tutorial 4, and the backtest harness do). A market
+  order with no depth stays `NEW` and never fills instead of failing
+  synchronously with `ErrInsufficientLiquidity`; with partial depth it
+  fills what the book has and the remainder is cancelled. The funds
+  check, the halt check, and the synchronous reduce-only rejection are
+  unchanged.
+- An IOC/FOK limit order that only partially fills now shows as
+  cancelled in the store, not partially filled: the engine already
+  cancelled the remainder, and the store now agrees, the same way the
+  market-order case was fixed in PR #5.
+- Inverted stop-loss / take-profit brackets are now rejected everywhere
+  they can be set, instead of silently ignored: `UpdatePosition` and
+  `UpdateStopLoss` return `ErrInvalidBracketPrices` for a long whose
+  stop is above entry or take-profit below entry (and the mirror for a
+  short); `OpenPosition` already did. The enforcer's breakeven and
+  trailing stops sit on the far side of entry by design and stay
+  allowed, as does saving a breakeven-protected position. The
+  enforcer keeps its guard for positions loaded from a store with an
+  inverted bracket: it never liquidates on one.
+- The market-impact calculator no longer defaults an unknown side to
+  buy, and never prices off the opposite side's depth: `ApplyImpact`
+  returns `ErrInvalidSide` for any side other than BUY or SELL, and a
+  buy with no asks (or a sell with no bids) has zero impact. A market
+  order with an unknown side is rejected instead of filling.
+- A breakeven trade in a backtest (PnL exactly 0) no longer counts as
+  a loss: it is neither a win nor a loss, and `WinRate` is wins over
+  wins plus losses. A scratch trade used to drag the win rate down.
+- `Balances` now folds realised P&L and fees into the paper wallet:
+  Total is the initial funds plus realised P&L net of fees (each closed
+  record's `RealizedPnL`, already gross P&L minus fees), and Available
+  is that total minus committed notional, floored at zero. The total
+  used to stay at the initial funds after any close, so closed trades
+  never showed up. The wallet stays USDT-only; a configurable quote
+  asset is a later feature.
+- The final close of a multi-part trade no longer carries the trade's
+  total realised P&L in its stored record: the record now carries only
+  the final fraction, so listings of closed positions sum without
+  double-counting the partial legs (the daily-loss sum and the
+  consecutive-loss counter used to count one losing trade several
+  times). The position returned by `ClosePosition` still accumulates
+  to the trade total.
+- A take-profit exit now pays the maker fee for every spelling of
+  the reason, not just the exact `TAKE_PROFIT` constant: `isTakeProfitReason`
+  matches `take-profit`, `take_profit` and `TAKE_PROFIT`
+  case-insensitively. The README tutorial closed with `"take-profit"`
+  and used to pay taker; its realised P&L is now 9.14, not 8.99.
+- The matching engine now resolves fill fee rates per order from the
+  user's settings (via `PaperEngineConfig.SettingsStore` or
+  `PaperMatchingEngine.SetSettingsStore`; the simulated adapter wires
+  its settings store into the engine at construction), falling back to
+  the engine's configured rates when the store has no settings for the
+  user or the lookup fails. A host that customised `Settings` fee
+  rates used to get `Order.Fee != Position.EntryFee`: the engine
+  charged its own rates while positions charged the settings rates.
+  Only passive limit orders earn the maker rate; every other order
+  type pays the taker rate.
 - Realized P&L now accumulates across closes: a full close after a
   partial close used to overwrite `RealizedPnL` with only the final
   fraction's P&L, dropping what the partial close realised. The final
@@ -389,8 +449,8 @@ the `PositionStore` interface.
   base-unit size to quote notional: `size` is already the trade
   notional in quote currency, and `price` does not affect the result.
   The code was already behaving this way; only the doc was wrong.
-- `OpenPosition` rejects an invalid side and a zero or negative
-  quantity (after the notional fallback).
+- `OpenPosition` rejects an invalid side (`ErrInvalidPositionSide`)
+  and a zero or negative quantity (after the notional fallback).
 - `ExecuteOrderDirect` rejects a non-positive quantity, like
   `PlaceOrder` already did.
 - `SimulatedAdapter.PlaceOrder` checks the trading halt before the

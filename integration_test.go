@@ -78,7 +78,9 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NotEmpty(t, order.ID)
-	require.Equal(t, tradewind.OrderStatusFilled, order.Status)
+
+	// Market orders fill asynchronously through the latency buffer.
+	order = waitForOrderStatus(t, adapter, order.ID, tradewind.OrderStatusFilled)
 	require.InDelta(t, 0.01, order.FilledQty, 1e-12)
 	require.InDelta(t, 50100.0, order.AvgFillPrice, 0.01)
 	fillPrice := order.AvgFillPrice
@@ -182,9 +184,10 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 
 	// Full close of the rest at 52000, about $9.24 for the remaining
 	// 0.005 BTC after exit slippage (the exit fills at 51948).
-	// RealizedPnL accumulates across closes, so the final record holds
-	// the trade total: about $13.48 ($4.24 from the partial close plus
-	// $9.24 from this close).
+	// RealizedPnL accumulates across closes, so the returned position
+	// holds the trade total: about $13.48 ($4.24 from the partial close
+	// plus $9.24 from this close). The stored record carries only this
+	// close's fraction (asserted below).
 	finalClosePrice := 52000.0 * (1 - 0.001)
 	closed, err := positions.ClosePosition(ctx, userID, pos.ID, 52000, "take-profit")
 	require.NoError(t, err)
@@ -198,6 +201,17 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 	closedSince, err = positions.ListPositionsClosedSince(ctx, userID, time.Now().Add(-time.Hour))
 	require.NoError(t, err)
 	require.Len(t, closedSince, 2)
+
+	// Each stored record carries only its own fraction: the partial leg
+	// $4.24 and the final close $9.24, so the listing sums to the
+	// $13.48 trade total without double-counting the leg.
+	for _, c := range closedSince {
+		if c.ID == pos.ID {
+			require.InDelta(t, (finalClosePrice-fillPrice)*0.005, c.RealizedPnL, 1e-9)
+		} else {
+			require.InDelta(t, (partialClosePrice-fillPrice)*0.005, c.RealizedPnL, 1e-9)
+		}
+	}
 
 	open, err = positions.ListOpen(ctx, userID)
 	require.NoError(t, err)

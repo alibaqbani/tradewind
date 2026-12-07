@@ -85,7 +85,8 @@ func ExampleSimulatedAdapter() {
 	positions := tradewind.NewPositions(posStore, nil, nil)
 	risk := tradewind.NewRisk(posStore, settingsStore, nil)
 
-	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore,
+		tradewind.WithOrderStore(tradewind.NewMemOrderStore()))
 	if err != nil {
 		panic(err)
 	}
@@ -111,6 +112,19 @@ func ExampleSimulatedAdapter() {
 		Quantity:    0.01,
 		TimeInForce: tradewind.TimeInForceGTC,
 	})
+	// Market orders fill asynchronously through the latency buffer.
+	deadline := time.Now().Add(5 * time.Second)
+	for order.Status != tradewind.OrderStatusFilled {
+		if time.Now().After(deadline) {
+			panic("example: market order did not fill in time")
+		}
+		time.Sleep(10 * time.Millisecond)
+		stored, err := adapter.GetOrderStatus(ctx, order.ID)
+		if err != nil {
+			panic(err)
+		}
+		order = stored
+	}
 	fmt.Println(order.Status, order.FilledQty, err)
 	// Output: FILLED 0.01 <nil>
 }

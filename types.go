@@ -37,7 +37,8 @@ const (
 	OrderTypePostOnly OrderType = "POST_ONLY"
 
 	// OrderTypeLimitPassive marks a limit order expected to rest in the
-	// book (maker). Used for fee resolution.
+	// book (maker). Used for fee resolution: only this type earns the
+	// maker rate; every other order type pays the taker rate.
 	OrderTypeLimitPassive OrderType = "LIMIT_PASSIVE"
 	// OrderTypeMarketableLimit marks a limit order expected to cross the
 	// spread (taker). Used for fee resolution.
@@ -147,10 +148,6 @@ var (
 	// or Execute.
 	ErrOrderNil = errors.New("order cannot be nil")
 
-	// ErrInvalidSide is returned when a side is neither BUY nor SELL
-	// for an order, nor LONG nor SHORT for a position.
-	ErrInvalidSide = errors.New("invalid side")
-
 	// ErrInsufficientFunds is returned by PlaceOrder when the order would exceed the user's initial paper-trading funds.
 	ErrInsufficientFunds = errors.New("insufficient paper funds: order notional exceeds available funds; reduce the order quantity or raise Settings.InitialFunds")
 
@@ -162,6 +159,9 @@ var (
 var (
 	// ErrUserIDMismatch is returned when a position or order is saved under a userID that does not match the userID recorded on the record itself.
 	ErrUserIDMismatch = errors.New("userID does not match the userID on the record")
+
+	// ErrInvalidPositionSide is returned when a position side is neither LONG nor SHORT.
+	ErrInvalidPositionSide = errors.New("invalid side: must be LONG or SHORT")
 
 	ErrPositionNil          = errors.New("position cannot be nil")
 	ErrPositionClosed       = errors.New("position is already closed")

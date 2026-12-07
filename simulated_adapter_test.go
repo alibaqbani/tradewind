@@ -229,7 +229,7 @@ func newTestAdapter(t *testing.T, ctx context.Context, posService tradewind.Posi
 func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("Market order without depth fails", func(t *testing.T) {
+	t.Run("Market order without depth stays NEW", func(t *testing.T) {
 		mockPos := new(mockPosService)
 		mockBus := new(mockBus)
 		mockStore := new(mockOrderStore)
@@ -242,12 +242,11 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 
 		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil).Once()
 		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*tradewind.Order{}, nil).Once()
-		mockStore.On("SaveOrder", mock.Anything, "user-1", mock.Anything).Return(nil).Twice()
+		mockStore.On("SaveOrder", mock.Anything, "user-1", mock.Anything).Return(nil).Once()
 		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeRejected).Return(nil).Once()
 
-		// No depth in the book: a market order cannot fill and fails
-		// instead of filling at its own price.
+		// No depth in the book: a market order has nothing to fill
+		// against, so it is accepted and stays NEW instead of failing.
 		order := &tradewind.Order{
 			UserID:   "user-1",
 			Symbol:   "BTCUSDT",
@@ -257,9 +256,13 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 			Price:    50000.0,
 		}
 
-		filled, err := adapter.PlaceOrder(ctx, order)
-		assert.ErrorIs(t, err, tradewind.ErrInsufficientLiquidity)
-		assert.Nil(t, filled)
+		accepted, err := adapter.PlaceOrder(ctx, order)
+		assert.NoError(t, err)
+		assert.Equal(t, tradewind.OrderStatusNew, accepted.Status)
+
+		// Let the async match run: with no depth it fills nothing
+		// and publishes nothing, so no further mock call may fire.
+		time.Sleep(200 * time.Millisecond)
 
 		mockPos.AssertExpectations(t)
 		mockStore.AssertExpectations(t)
@@ -518,7 +521,10 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		}, nil).Once()
 		mockStore.On("SaveOrder", mock.Anything, "user-1", mock.Anything).Return(nil).Twice()
 		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once()
+		filledCh := make(chan *tradewind.Order, 1)
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once().Run(func(args mock.Arguments) {
+			filledCh <- args.Get(1).(*tradewind.Order)
+		})
 		// The book fill emits a fill event; the adapter looks the order
 		// up first. Returning not-found keeps the fill's own order.
 		mockStore.On("GetOrder", mock.Anything, "user-1", mock.Anything).Return(nil, tradewind.ErrOrderNotFound).Once()
@@ -542,8 +548,12 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 			Price:    50000.0,
 		}
 
-		filled, err := adapter.PlaceOrder(ctx, order)
+		accepted, err := adapter.PlaceOrder(ctx, order)
 		assert.NoError(t, err)
+		assert.Equal(t, tradewind.OrderStatusNew, accepted.Status)
+
+		// The fill arrives asynchronously through the latency buffer.
+		filled := waitForFill(t, filledCh)
 		assert.Equal(t, tradewind.OrderStatusFilled, filled.Status)
 
 		mockPos.AssertExpectations(t)
@@ -571,7 +581,10 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		}, nil).Once()
 		mockStore.On("SaveOrder", mock.Anything, "user-1", mock.Anything).Return(nil).Twice()
 		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once()
+		filledCh := make(chan *tradewind.Order, 1)
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once().Run(func(args mock.Arguments) {
+			filledCh <- args.Get(1).(*tradewind.Order)
+		})
 		// The book fill emits a fill event; the adapter looks the order
 		// up first. Returning not-found keeps the fill's own order.
 		mockStore.On("GetOrder", mock.Anything, "user-1", mock.Anything).Return(nil, tradewind.ErrOrderNotFound).Once()
@@ -602,8 +615,12 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 			Price:    50000.0,
 		}
 
-		filled, err := adapter.PlaceOrder(ctx, order)
+		accepted, err := adapter.PlaceOrder(ctx, order)
 		assert.NoError(t, err)
+		assert.Equal(t, tradewind.OrderStatusNew, accepted.Status)
+
+		// The fill arrives asynchronously through the latency buffer.
+		filled := waitForFill(t, filledCh)
 		assert.Equal(t, tradewind.OrderStatusFilled, filled.Status)
 
 		mockPos.AssertExpectations(t)
@@ -755,14 +772,19 @@ func TestSimulatedAdapter_OtherMethods(t *testing.T) {
 	t.Run("Execute wrapper", func(t *testing.T) {
 		mockPos.On("ListOpen", mock.Anything, "u1").Return([]*tradewind.Position{}, nil).Once()
 		mockStore.On("ListOpenOrders", mock.Anything, "u1").Return([]*tradewind.Order{}, nil).Once()
-		mockStore.On("SaveOrder", mock.Anything, "u1", mock.Anything).Return(nil).Twice()
+		mockStore.On("SaveOrder", mock.Anything, "u1", mock.Anything).Return(nil).Once()
 		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeRejected).Return(nil).Once()
 
+		// With no depth the market order is accepted and stays NEW
+		// instead of failing synchronously.
 		order := &tradewind.Order{UserID: "u1", Symbol: "BTCUSDT", Quantity: 0.1, Price: 50000.0, Side: tradewind.SideBuy, Type: tradewind.OrderTypeMarket}
 		res, err := adapter.Execute(ctx, order)
-		assert.ErrorIs(t, err, tradewind.ErrInsufficientLiquidity)
-		assert.Nil(t, res)
+		assert.NoError(t, err)
+		assert.Equal(t, tradewind.OrderStatusNew, res.Status)
+
+		// Let the async match run: with no depth it fills nothing
+		// and publishes nothing, so no further mock call may fire.
+		time.Sleep(200 * time.Millisecond)
 	})
 
 	t.Run("WithPaperEngineConfig Option", func(t *testing.T) {
@@ -848,13 +870,22 @@ func TestSimulatedAdapter_MultiLevelOrderBookExecution(t *testing.T) {
 		Price:    50000.0,
 	}
 
-	mockSettings.On("GetSettings", mock.Anything, "user-1").Return(&tradewind.Settings{InitialFunds: 1000000.0}, nil).Once()
+	// The funds check and the engine's per-order fee resolution each
+	// load the settings once.
+	mockSettings.On("GetSettings", mock.Anything, "user-1").Return(&tradewind.Settings{InitialFunds: 1000000.0}, nil).Twice()
 	mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil).Once()
 	mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
-	mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once()
+	filledCh := make(chan *tradewind.Order, 1)
+	mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once().Run(func(args mock.Arguments) {
+		filledCh <- args.Get(1).(*tradewind.Order)
+	})
 
-	filled, err := adapter.PlaceOrder(ctx, order)
+	accepted, err := adapter.PlaceOrder(ctx, order)
 	assert.NoError(t, err)
+	assert.Equal(t, tradewind.OrderStatusNew, accepted.Status)
+
+	// The fill arrives asynchronously through the latency buffer.
+	filled := waitForFill(t, filledCh)
 	assert.Equal(t, tradewind.OrderStatusFilled, filled.Status)
 	assert.Equal(t, 2.5, filled.FilledQty)
 	assert.GreaterOrEqual(t, filled.AvgFillPrice, 50060.0)
@@ -905,13 +936,94 @@ func TestSimulatedAdapter_MarketOrderPartialFillCancelsRemainder(t *testing.T) {
 		Price:    50000,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, tradewind.OrderStatusCancelled, order.Status)
-	assert.Equal(t, 30.0, order.FilledQty)
+	assert.Equal(t, tradewind.OrderStatusNew, order.Status)
 
+	// The fill arrives asynchronously through the latency buffer.
 	// The stored order agrees: cancelled, with the partial fill kept.
-	stored, err := adapter.GetOrderStatus(ctx, order.ID)
+	stored := waitForOrderStatus(t, adapter, order.ID, tradewind.OrderStatusCancelled)
+	assert.Equal(t, 30.0, stored.FilledQty)
+}
+
+// waitForFill waits for an async fill publish captured on a channel,
+// failing the test on timeout.
+func waitForFill(t *testing.T, ch <-chan *tradewind.Order) *tradewind.Order {
+	t.Helper()
+	select {
+	case filled := <-ch:
+		return filled
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for the async fill")
+		return nil
+	}
+}
+
+// waitForOrderStatus polls GetOrderStatus until the order reaches one of
+// the wanted statuses, or fails the test on timeout. Orders fill
+// asynchronously through the latency buffer, so their terminal status
+// is only visible after a short wait.
+func waitForOrderStatus(t *testing.T, adapter *tradewind.SimulatedAdapter, orderID string, want ...tradewind.OrderStatus) *tradewind.Order {
+	t.Helper()
+	ctx := context.Background()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		stored, err := adapter.GetOrderStatus(ctx, orderID)
+		if err == nil {
+			for _, w := range want {
+				if stored.Status == w {
+					return stored
+				}
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("order %s did not reach status %v in time", orderID, want)
+	return nil
+}
+
+func TestSimulatedAdapter_IOCLimitPartialFillCancelsRemainder(t *testing.T) {
+	ctx := context.Background()
+	userID := "user-1"
+
+	settings := tradewind.NewDefaultSettings(userID)
+	settings.InitialFunds = 3000000
+	settingsStore := tradewind.NewMemSettingsStore()
+	require.NoError(t, settingsStore.SaveSettings(ctx, settings))
+
+	posStore := tradewind.NewMemPositionStore()
+	orderStore := tradewind.NewMemOrderStore()
+
+	positions := tradewind.NewPositions(posStore, nil, nil)
+	positions.SetSettingsStore(settingsStore)
+	risk := tradewind.NewRisk(posStore, settingsStore, nil)
+
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
 	require.NoError(t, err)
-	assert.Equal(t, tradewind.OrderStatusCancelled, stored.Status)
+	defer func() { _ = adapter.Close() }()
+	adapter.SetOrderStore(orderStore)
+
+	// The book holds 30 units on the ask side.
+	require.NoError(t, adapter.ApplyDepth(&tradewind.Depth{
+		Symbol:    "BTCUSDT",
+		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
+		Asks:      []tradewind.Level{{Price: 50100, Quantity: 10}, {Price: 50101, Quantity: 20}},
+		Timestamp: time.Now(),
+	}))
+
+	// A crossing IOC buy for 40 units fills the 30 available; the
+	// remaining 10 are cancelled by the engine, so the stored order
+	// must agree instead of staying partially filled.
+	order, err := adapter.PlaceOrder(ctx, &tradewind.Order{
+		UserID:      userID,
+		Symbol:      "BTCUSDT",
+		Side:        tradewind.SideBuy,
+		Type:        tradewind.OrderTypeLimit,
+		TimeInForce: tradewind.TimeInForceIOC,
+		Quantity:    40.0,
+		Price:       50200,
+	})
+	require.NoError(t, err)
+
+	stored := waitForOrderStatus(t, adapter, order.ID, tradewind.OrderStatusCancelled)
 	assert.Equal(t, 30.0, stored.FilledQty)
 }
 
@@ -952,7 +1064,9 @@ func TestSimulatedAdapter_FillPopulatesOrderFeeAndNotional(t *testing.T) {
 		Price:    50000,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, tradewind.OrderStatusFilled, order.Status)
+
+	// Market orders fill asynchronously through the latency buffer.
+	order = waitForOrderStatus(t, adapter, order.ID, tradewind.OrderStatusFilled)
 	assert.InDelta(t, 2.0*order.AvgFillPrice, order.Notional, 1e-9)
 	assert.InDelta(t, order.Notional*0.0005, order.Fee, 1e-9)
 
