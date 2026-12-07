@@ -13,7 +13,7 @@ func TestKillSwitch_Unit(t *testing.T) {
 	ks := NewKillSwitch(pub)
 
 	t.Run("RecordLatency", func(t *testing.T) {
-		ks.RecordLatency("binance", 600*time.Millisecond)
+		ks.RecordLatency(600 * time.Millisecond)
 
 		halted, reason := ks.IsHalted()
 		assert.True(t, halted)
@@ -28,9 +28,9 @@ func TestKillSwitch_Unit(t *testing.T) {
 	})
 
 	t.Run("RecordError", func(t *testing.T) {
-		ks.RecordError("binance", nil)
-		ks.RecordError("binance", nil)
-		ks.RecordError("binance", nil)
+		ks.RecordError(nil)
+		ks.RecordError(nil)
+		ks.RecordError(nil)
 
 		halted, _ := ks.IsHalted()
 		assert.True(t, halted)
@@ -38,10 +38,10 @@ func TestKillSwitch_Unit(t *testing.T) {
 
 	t.Run("RecordSuccess", func(t *testing.T) {
 		ks.Resume(context.Background())
-		ks.RecordError("binance", nil)
-		ks.RecordSuccess("binance")
-		ks.RecordError("binance", nil)
-		ks.RecordError("binance", nil)
+		ks.RecordError(nil)
+		ks.RecordSuccess()
+		ks.RecordError(nil)
+		ks.RecordError(nil)
 
 		halted, _ := ks.IsHalted()
 		assert.False(t, halted) // Should only be 2 consecutive errors
@@ -52,5 +52,44 @@ func TestKillSwitch_Unit(t *testing.T) {
 		halted, _ := ks.IsHalted()
 		assert.True(t, halted)
 		assert.Equal(t, "MANUAL", ks.HaltType())
+	})
+}
+
+func TestKillSwitch_Options(t *testing.T) {
+	pub := &mockPublisher{}
+
+	t.Run("custom thresholds", func(t *testing.T) {
+		ks := NewKillSwitch(pub, WithLatencyThreshold(100*time.Millisecond), WithErrorThreshold(1))
+
+		ks.RecordLatency(50 * time.Millisecond)
+		halted, _ := ks.IsHalted()
+		assert.False(t, halted)
+
+		ks.RecordLatency(150 * time.Millisecond)
+		halted, _ = ks.IsHalted()
+		assert.True(t, halted)
+
+		ks.Resume(context.Background())
+		ks.RecordError(assert.AnError)
+		halted, reason := ks.IsHalted()
+		assert.True(t, halted)
+		assert.Contains(t, reason, assert.AnError.Error())
+	})
+
+	t.Run("non-positive thresholds keep the defaults", func(t *testing.T) {
+		ks := NewKillSwitch(pub, WithLatencyThreshold(0), WithErrorThreshold(-1))
+
+		ks.RecordLatency(400 * time.Millisecond)
+		halted, _ := ks.IsHalted()
+		assert.False(t, halted)
+
+		ks.RecordError(nil)
+		ks.RecordError(nil)
+		halted, _ = ks.IsHalted()
+		assert.False(t, halted)
+
+		ks.RecordError(nil)
+		halted, _ = ks.IsHalted()
+		assert.True(t, halted)
 	})
 }
