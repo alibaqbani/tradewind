@@ -222,6 +222,18 @@ the `PositionStore` interface.
   production caller existed. Hosts that need the lookup filter
   `ListAll` themselves. Breaking before v0.1.0, as expected; the API
   is still unstable.
+- `Bus` and `Publisher` are one interface now: `Publisher` is gone
+  and `Positions` takes a `Bus`, which carries both
+  `PublishOrderEvent` and `PublishPositionEvent`. The two interfaces
+  defined `PublishPositionEvent` identically with no reason for two.
+- `PositionStore.ResetPaperWallet` moved to the optional
+  `PaperWalletResetter` capability interface, implemented only by
+  the paper store (`MemPositionStore`). A live host's store is no
+  longer forced to implement a paper-wallet reset;
+  `Positions.ResetPaperWallet` returns
+  `ErrPaperWalletResetUnsupported` when the configured store does
+  not implement it. Breaking before v0.1.0, as expected; the API is
+  still unstable.
 
 ### Fixed
 

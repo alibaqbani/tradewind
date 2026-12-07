@@ -22,6 +22,11 @@ var (
 	ErrPositionNotFound = errors.New("position not found")
 )
 
+var (
+	_ PositionStore       = (*MemPositionStore)(nil)
+	_ PaperWalletResetter = (*MemPositionStore)(nil)
+)
+
 // NewMemPositionStore returns an empty, thread-safe in-memory position store; the zero value is not usable.
 func NewMemPositionStore() *MemPositionStore {
 	return &MemPositionStore{
@@ -149,6 +154,7 @@ func (s *MemPositionStore) Delete(_ context.Context, userID, id string) error {
 }
 
 // ResetPaperWallet deletes every stored position whose UserID matches userID and always returns nil, even for an empty userID, which matches nothing.
+// MemPositionStore implements PaperWalletResetter: it is the paper store, so it can clear a user's simulated data.
 func (s *MemPositionStore) ResetPaperWallet(_ context.Context, userID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
