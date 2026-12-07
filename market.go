@@ -30,6 +30,7 @@ type Depth struct {
 }
 
 // BestBidAsk returns the best bid and best ask price from the snapshot.
+// It assumes Bids and Asks are best-first (sorted); it does not sort them.
 // Either may be 0 when that side of the book is empty.
 func (d *Depth) BestBidAsk() (float64, float64) {
 	var bid, ask float64
@@ -42,7 +43,8 @@ func (d *Depth) BestBidAsk() (float64, float64) {
 	return bid, ask
 }
 
-// Spread returns ask minus bid. It is 0 when either side is empty.
+// Spread returns ask minus bid. It is 0 when either side is empty,
+// so 0 conflates an empty book with a zero spread.
 func (d *Depth) Spread() float64 {
 	bid, ask := d.BestBidAsk()
 	if bid == 0 || ask == 0 {
@@ -52,7 +54,7 @@ func (d *Depth) Spread() float64 {
 }
 
 // MidPrice returns the midpoint of best bid and best ask. It is 0 when
-// either side is empty.
+// either side is empty, so 0 conflates an empty book with a zero spread.
 func (d *Depth) MidPrice() float64 {
 	bid, ask := d.BestBidAsk()
 	if bid == 0 || ask == 0 {
