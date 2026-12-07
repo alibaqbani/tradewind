@@ -31,7 +31,7 @@ func (cb *CircuitBreaker) ensureStore() PositionStore {
 	return cb.positionStore
 }
 
-// NewCircuitBreaker creates a new CircuitBreaker.
+// NewCircuitBreaker returns a breaker backed by store, or by a fresh in-memory position store when store is nil; its daily counters start from the current day.
 func NewCircuitBreaker(store PositionStore, publisher EventPublisher) *CircuitBreaker {
 	if store == nil || isNilStore(store) {
 		store = NewMemPositionStore()
@@ -44,8 +44,8 @@ func NewCircuitBreaker(store PositionStore, publisher EventPublisher) *CircuitBr
 	}
 }
 
-// Check evaluates the circuit breaker conditions for a specific user.
-// Returns (tripped, reason, haltType, error)
+// Check reports whether the user's daily-loss or consecutive-loss limit has tripped, judging only positions closed today, and returns haltType "CIRCUIT_BREAKER" when tripped;
+// sub-dollar P&L noise below $0.0001 is ignored, and a store error is returned with tripped false.
 func (cb *CircuitBreaker) Check(
 	ctx context.Context,
 	userID string,
@@ -63,12 +63,10 @@ func (cb *CircuitBreaker) Check(
 		return false, "", "", fmt.Errorf("failed to list positions: %w", err)
 	}
 
-	// Check Daily Loss Limit
 	if tripped, reason := cb.checkDailyLossLimit(ctx, userID, portfolioValue, dailyLossLimit, closedToday, now); tripped {
 		return true, reason, "CIRCUIT_BREAKER", nil
 	}
 
-	// Check Consecutive Losses
 	if tripped, reason := cb.checkConsecutiveLossLimit(ctx, userID, consecutiveLossLimit, closedToday, now); tripped {
 		return true, reason, "CIRCUIT_BREAKER", nil
 	}
@@ -132,7 +130,6 @@ func (cb *CircuitBreaker) checkConsecutiveLossLimit(
 		return false, ""
 	}
 
-	// Sort by UpdatedAt descending to get latest first
 	sort.Slice(closedToday, func(i, j int) bool {
 		return closedToday[i].UpdatedAt.After(closedToday[j].UpdatedAt)
 	})

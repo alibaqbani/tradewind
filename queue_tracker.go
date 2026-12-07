@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// TrackedOrder represents an active passive limit order being tracked in the FIFO queue.
+// TrackedOrder is a passive limit order waiting in the queue tracker's FIFO queue at one price level, carrying the volume ahead of it at that level that must trade before any of its own quantity fills.
 type TrackedOrder struct {
 	OrderID     string    `json:"order_id"`
 	Symbol      string    `json:"symbol"`
@@ -18,7 +18,7 @@ type TrackedOrder struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-// FillEvent represents a fill execution event triggered by market trades.
+// FillEvent is the fill the queue tracker reports when a market trade consumes the volume ahead of a tracked passive order, carrying the fill quantity, cumulative filled quantity, and whether the order is now full.
 type FillEvent struct {
 	OrderID   string    `json:"order_id"`
 	Symbol    string    `json:"symbol"`
@@ -39,7 +39,7 @@ type QueueTracker struct {
 	byLevel map[string]map[float64][]string // symbol -> rounded price -> []orderID
 }
 
-// NewQueueTracker creates a new thread-safe QueueTracker instance.
+// NewQueueTracker creates a new QueueTracker safe for concurrent use.
 func NewQueueTracker() *QueueTracker {
 	return &QueueTracker{
 		orders:  make(map[string]*TrackedOrder),
@@ -77,7 +77,7 @@ func (qt *QueueTracker) RegisterOrder(orderID, symbol string, side Side, price, 
 	return *order
 }
 
-// CancelOrder removes an active order from queue tracking.
+// CancelOrder removes the order from tracking and from its price-level index, returning false when the order was never tracked.
 func (qt *QueueTracker) CancelOrder(orderID string) bool {
 	qt.mu.Lock()
 	defer qt.mu.Unlock()
@@ -93,7 +93,7 @@ func (qt *QueueTracker) CancelOrder(orderID string) bool {
 	return true
 }
 
-// GetOrder returns a copy of the tracked order if present.
+// GetOrder returns a copy of the tracked order and true, or a zero TrackedOrder and false when the order is not tracked.
 func (qt *QueueTracker) GetOrder(orderID string) (TrackedOrder, bool) {
 	qt.mu.RLock()
 	defer qt.mu.RUnlock()
@@ -106,7 +106,7 @@ func (qt *QueueTracker) GetOrder(orderID string) (TrackedOrder, bool) {
 	return *order, true
 }
 
-// OrdersByLevel returns copies of all active orders tracked at a specific symbol and price level.
+// OrdersByLevel returns copies of the active orders at the rounded price level for symbol, or nil when the symbol has no tracked orders; the price is rounded to 8 decimal places.
 func (qt *QueueTracker) OrdersByLevel(symbol string, price float64) []TrackedOrder {
 	qt.mu.RLock()
 	defer qt.mu.RUnlock()
@@ -128,7 +128,7 @@ func (qt *QueueTracker) OrdersByLevel(symbol string, price float64) []TrackedOrd
 	return result
 }
 
-// ActiveOrderCount returns the total number of currently tracked active orders.
+// ActiveOrderCount returns the number of orders currently tracked across all symbols and price levels.
 func (qt *QueueTracker) ActiveOrderCount() int {
 	qt.mu.RLock()
 	defer qt.mu.RUnlock()
@@ -136,7 +136,8 @@ func (qt *QueueTracker) ActiveOrderCount() int {
 	return len(qt.orders)
 }
 
-// OnTrade processes an incoming trade and returns any resulting fill events.
+// OnTrade applies a trade to the orders waiting at its exact rounded price, consuming each order's volume ahead first and returning the fill events produced;
+// fully filled orders leave tracking, and a nil trade or non-positive quantity returns nil.
 func (qt *QueueTracker) OnTrade(trade *Trade) []FillEvent {
 	if trade == nil || trade.Quantity <= 0 {
 		return nil

@@ -16,7 +16,7 @@ var (
 	ErrTradingHalted = errors.New("trading halted")
 )
 
-// Option defines a functional option for configuring SimulatedAdapter.
+// Option is a functional option passed to NewSimulatedAdapter, for example WithPaperEngine to supply a custom matching engine or WithOrderStore to persist orders; without an order store the adapter still fills and cancels but cannot find orders afterwards.
 type Option func(*SimulatedAdapter)
 
 // WithPaperEngine supplies a custom PaperMatchingEngine instance.
@@ -60,9 +60,9 @@ type SimulatedAdapter struct {
 	ownsEngine    bool
 }
 
-// NewSimulatedAdapter creates a new SimulatedAdapter. It returns an
-// error (not a nil-wired adapter) when posService or riskManager is
-// nil; bus and settingsStore are optional and may be nil.
+// NewSimulatedAdapter returns an error (not a nil-wired adapter)
+// when posService or riskManager is nil; bus and settingsStore are
+// optional and may be nil.
 //
 //nolint:contextcheck // paperEngine is long-lived and initialized with background context if nil
 func NewSimulatedAdapter(
@@ -105,19 +105,19 @@ func NewSimulatedAdapter(
 	return adapter, nil
 }
 
-// SetOrderStore sets the order store implementation.
+// SetOrderStore replaces the adapter's order store under lock without touching the bus or position service; a nil store is accepted and stored as-is.
 func (g *SimulatedAdapter) SetOrderStore(store OrderStore) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.orderStore = store
 }
 
-// PaperEngine returns the underlying PaperMatchingEngine instance.
+// PaperEngine returns the matching engine the adapter routes orders through, created by NewSimulatedAdapter when none was supplied, for direct depth and book access.
 func (g *SimulatedAdapter) PaperEngine() *PaperMatchingEngine {
 	return g.paperEngine
 }
 
-// ApplyDepth ingests normalized order book depth into the paper-trading engine.
+// ApplyDepth forwards the depth snapshot to the paper engine's order book, and silently returns nil when the adapter has no engine.
 func (g *SimulatedAdapter) ApplyDepth(depth *Depth) error {
 	if g.paperEngine == nil {
 		return nil
@@ -133,7 +133,8 @@ func (g *SimulatedAdapter) getStores() (OrderStore, Bus) {
 	return g.orderStore, g.bus
 }
 
-// PlaceOrder delegates placing an order to PaperMatchingEngine.
+// PlaceOrder checks the order against the user's paper funds and the kill switch, saves and publishes it, then executes market orders at once and rests limit orders in the engine;
+// a nil order returns ErrOrderNil.
 func (g *SimulatedAdapter) PlaceOrder(ctx context.Context, order *Order) (*Order, error) {
 	if order == nil {
 		return nil, ErrOrderNil
@@ -336,12 +337,13 @@ func (g *SimulatedAdapter) rejectOrder(ctx context.Context, newOrder *Order) {
 	}
 }
 
-// FetchPositions returns all open positions for a user.
+// FetchPositions returns the user's open positions from the position service; closed positions are never included.
 func (g *SimulatedAdapter) FetchPositions(ctx context.Context, userID string) ([]*Position, error) {
 	return g.posService.ListOpen(ctx, userID)
 }
 
-// CancelOrder delegates order cancellation to PaperMatchingEngine.
+// CancelOrder cancels the order in the engine first, then marks it cancelled in the store and publishes a cancellation event, returning a synthetic order carrying only the ID, cancelled status, and timestamp;
+// store and bus errors are ignored.
 func (g *SimulatedAdapter) CancelOrder(ctx context.Context, orderID string) (*Order, error) {
 	err := g.paperEngine.CancelOrder(ctx, orderID)
 	if err != nil {

@@ -29,30 +29,24 @@ import "context"
 // userID because the library is multi-user; a live adapter ignores it,
 // its API keys belong to one account.
 type Exchange interface {
-	// Name identifies the venue, for example "binance". The simulated
-	// adapter returns "paper".
+	// Name identifies the venue, for example "binance".
 	Name() string
 
 	// PlaceOrder places an order on the venue and returns it with the
 	// venue's state: ID, status, filled quantity and average fill price.
 	PlaceOrder(ctx context.Context, order *Order) (*Order, error)
 
-	// CancelOrder cancels an open order and returns it cancelled.
 	CancelOrder(ctx context.Context, orderID string) (*Order, error)
 
-	// GetOrderStatus returns the venue's current state for an order.
 	GetOrderStatus(ctx context.Context, orderID string) (*Order, error)
 
-	// Balances returns the account balances for a user: one entry per
-	// asset the account holds.
+	// Balances returns one entry per asset the account holds.
 	Balances(ctx context.Context, userID string) ([]Balance, error)
 }
 
-// Balance is one asset balance on an exchange account.
+// Balance records one asset held on an exchange account, split into the amount free to trade (Available) and the amount held by the venue (Frozen), with Total equal to their sum.
 type Balance struct {
-	// Asset is the currency, for example "USDT".
-	Asset string
-	// Available is the balance free to trade.
+	Asset     string
 	Available float64
 	// Frozen is the balance held by the venue and not free to trade.
 	Frozen float64
@@ -62,7 +56,7 @@ type Balance struct {
 
 var _ Exchange = (*SimulatedAdapter)(nil)
 
-// Name identifies the simulated adapter as the paper venue.
+// Name returns "paper", the TradingModePaper constant, so the adapter identifies itself as the paper venue wherever an Exchange is listed by name.
 func (g *SimulatedAdapter) Name() string {
 	return TradingModePaper
 }
