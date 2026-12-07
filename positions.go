@@ -63,7 +63,10 @@ func (m *Positions) ensureStore() PositionStore {
 	return m.store
 }
 
-// NewPositions creates a new Positions manager.
+// NewPositions creates a new Positions manager. The publisher and the
+// journaler may both be nil: with a nil publisher no position events
+// are published, and with a nil journaler nothing is journaled.
+// Positions are always tracked in memory regardless.
 func NewPositions(store PositionStore, publisher Publisher, journaler Journaler) *Positions {
 	if store == nil || isNilStore(store) {
 		store = NewMemPositionStore()

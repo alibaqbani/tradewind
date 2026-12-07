@@ -13,7 +13,7 @@ var (
 	ErrInvalidPrice       = errors.New("price must be positive")
 	ErrInvalidMargin      = errors.New("collateral margin cannot be negative")
 	ErrInvalidFundingRate = errors.New("invalid funding rate")
-	ErrInvalidTiers       = errors.New("invalid margin tiers configuration")
+	ErrInvalidTiers       = errors.New("invalid margin tiers: tiers must not be empty")
 )
 
 const (

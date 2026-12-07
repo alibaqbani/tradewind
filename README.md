@@ -34,6 +34,7 @@ only. **No real money moves, ever.**
 - [Rules that shape v1](#rules-that-shape-v1)
 - [Documentation](#documentation)
 - [Supported Go versions](#supported-go-versions)
+- [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -134,18 +135,23 @@ func main() {
 	orderStore := tradewind.NewMemOrderStore()
 	settingsStore := tradewind.NewMemSettingsStore()
 
+	// The nils mean "no publishing, no journaling": positions are
+	// tracked in memory either way, and no events leave the library.
 	positions := tradewind.NewPositions(posStore, nil, nil)
 	risk := tradewind.NewRisk(posStore, settingsStore, nil)
 
-	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+	// The nil is the event bus: with no bus the adapter publishes
+	// nothing. The order store goes in as an option.
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore,
+		tradewind.WithOrderStore(orderStore))
 	if err != nil {
 		panic(err)
 	}
 	defer func() { _ = adapter.Close() }()
-	adapter.SetOrderStore(orderStore)
 
-	// Feed the book first: without market data a market order has
-	// nothing to fill against.
+	// Feed the book first: the fill price comes from the book. Without
+	// depth a market order with a price still fills, at its own price
+	// (a fallback); with Price 0 it fails with ErrInsufficientLiquidity.
 	_ = adapter.ApplyDepth(&tradewind.Depth{
 		Symbol:    "BTCUSDT",
 		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
@@ -213,7 +219,9 @@ paper-trading account needs:
 2. Create the positions manager and the risk manager from the stores.
 3. Create the simulated adapter from the positions manager and the risk
    manager. The adapter returns an error when the positions manager or
-   the risk manager is nil.
+   the risk manager is nil. The nil in the call is the event bus (no
+   publishing without one); the order store goes in with
+   `WithOrderStore`.
 4. Feed the book with `ApplyDepth`. Without market data a market order
    has nothing to fill against.
 5. Place the order with `PlaceOrder`, then open the position from the
@@ -385,6 +393,12 @@ risk manager with custom sizer: 200.00 <nil>
 The fixed-fraction sizer shows the interface; it does not recommend
 that formula. For the sizing the risk manager applies, see
 [`ExampleDefaultSizer`](example_test.go).
+
+Watch the third call: it passes 0.8, a conviction, where the first
+two pass 10000, account equity. `Risk.CalculateSize` takes conviction
+and reads equity from the user's settings; `Sizer.CalculateSize` takes
+equity directly. Passing equity to the risk manager sizes the trade
+wrong.
 
 ### 4. Bringing your own stores
 
@@ -655,30 +669,63 @@ demo is in [`examples/backtest`](examples/backtest)
 (`go run ./examples/backtest`).
 
 ```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/alibaqbani/tradewind/backtest"
+)
+
 // A strategy that buys on the first candle and holds.
 type buyFirst struct{}
 
 func (buyFirst) OnCandle(_ context.Context, state backtest.State) (backtest.Action, error) {
 	if len(state.Candles) == 1 {
-		return backtest.Action{Kind: backtest.ActionOpenLong, Quantity: 1}, nil
+		return backtest.Action{Kind: backtest.ActionOpenLong, Quantity: 0.1}, nil
 	}
 	return backtest.Action{Kind: backtest.ActionNone}, nil
 }
 
-store := backtest.NewMemHistoryStore()
-store.Add("binance", "BTCUSDT", candles...)
+func main() {
+	ctx := context.Background()
+	day := 24 * time.Hour
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	candles := []backtest.Candle{
+		{Time: start, Open: 50000, High: 50100, Low: 49900, Close: 50000, Volume: 100},
+		{Time: start.Add(day), Open: 50000, High: 51100, Low: 49900, Close: 51000, Volume: 100},
+		{Time: start.Add(2 * day), Open: 51000, High: 52100, Low: 50900, Close: 52000, Volume: 100},
+	}
 
-engine := backtest.NewEngine(store)
-res, err := engine.Replay(ctx, backtest.Request{
-	Exchange: "binance",
-	Symbol:   "BTCUSDT",
-	Start:    candles[0].Time,
-	End:      candles[len(candles)-1].Time,
-	Strategy: buyFirst{},
-})
-// res.TotalTrades, res.NetProfit, res.WinRate, res.MaxDrawdown,
-// res.Trades, res.EquityCurve
+	store := backtest.NewMemHistoryStore()
+	store.Add("binance", "BTCUSDT", candles...)
+
+	engine := backtest.NewEngine(store)
+	res, err := engine.Replay(ctx, backtest.Request{
+		Exchange: "binance",
+		Symbol:   "BTCUSDT",
+		Start:    candles[0].Time,
+		End:      candles[len(candles)-1].Time,
+		Strategy: buyFirst{},
+	})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("trades %d net %.2f win %.0f%%\n", res.TotalTrades, res.NetProfit, res.WinRate*100)
+}
 ```
+
+Output:
+
+```
+trades 1 net 188.45 win 100%
+```
+
+The net is below the naive $200 (0.1 BTC from 50000 to 52000): fees
+and market impact take the rest. `res` also carries `WinRate`,
+`MaxDrawdown`, `Trades`, and `EquityCurve`.
 
 The harness is single-position and deterministic: same candles, same
 strategy, same result. It makes no network calls. Stops are checked
@@ -697,22 +744,53 @@ resubscribes automatically when the server drops the connection
 network and is run by hand, so CI does not run it.
 
 ```go
-client := feed.NewClient(feed.Config{})
-if err := client.Connect(ctx); err != nil {
-	// handle error
-}
-defer func() { _ = client.Close() }()
+package main
 
-_ = client.SubscribeTrade(ctx, "BTCUSDT")
-_ = client.SubscribeDepth(ctx, "BTCUSDT", 20)
+import (
+	"context"
+	"fmt"
+	"time"
 
-for ev := range client.Events() {
-	switch ev.Kind {
-	case feed.KindTrade:
-		// ev.Trade.Price, ev.Trade.Quantity, ev.Trade.Side
-	case feed.KindDepth:
-		// ev.Depth.BestBidAsk(), ev.Depth.Spread()
+	"github.com/alibaqbani/tradewind/feed"
+)
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	client := feed.NewClient(feed.Config{})
+	if err := client.Connect(ctx); err != nil {
+		panic(err)
 	}
+	defer func() { _ = client.Close() }()
+
+	if err := client.SubscribeTrade(ctx, "BTCUSDT"); err != nil {
+		panic(err)
+	}
+	if err := client.SubscribeDepth(ctx, "BTCUSDT", 20); err != nil {
+		panic(err)
+	}
+
+	// Read three events, then stop. The full demo in examples/feed
+	// runs until interrupted instead.
+	for i := 0; i < 3; i++ {
+		select {
+		case ev := <-client.Events():
+			switch ev.Kind {
+			case feed.KindTrade:
+				fmt.Printf("trade %s %.2f x %.4f (%s)\n",
+					ev.Trade.Symbol, ev.Trade.Price, ev.Trade.Quantity, ev.Trade.Side)
+			case feed.KindDepth:
+				bid, ask := ev.Depth.BestBidAsk()
+				fmt.Printf("depth %s bid %.2f ask %.2f spread %.2f\n",
+						ev.Depth.Symbol, bid, ask, ev.Depth.Spread())
+			}
+		case <-ctx.Done():
+			fmt.Println("timed out waiting for events")
+			return
+		}
+	}
+	fmt.Printf("stopped, %d events dropped\n", client.Dropped())
 }
 ```
 
@@ -789,6 +867,70 @@ documentation for the main API paths.
 Go 1.27 — the only version CI tests (see
 [.github/workflows/ci.yml](.github/workflows/ci.yml)). The module
 declares `go 1.27`.
+
+## Troubleshooting
+
+**`go get` fails with "repository not found" or "module not found".**
+The repository is private until flip day; the Go proxy cannot see it
+yet. After the repository goes public, `go get
+github.com/alibaqbani/tradewind` works as documented in
+[Install](#install).
+
+**`go` complains the module requires Go 1.27.** Install Go 1.27 or
+later. The module declares `go 1.27` and CI tests only that version.
+
+**A market order fills at your own price.** With no depth in the book,
+a market order with a `Price` still fills, at its own price plus
+market impact (a fallback); with `Price` 0 it fails with
+`ErrInsufficientLiquidity`. Feed the book with `ApplyDepth` first when
+you want fills at market prices.
+
+**A fill does not open a position.** The adapter fills orders and
+publishes fill events; you open positions from fills with
+`OpenPosition` (see the quick start). If you never call it, `ListOpen`
+stays empty even though the order is `FILLED`.
+
+**`GetOrderStatus` reports `FILLED` for an order you never placed.**
+Without an order store it falls back to reporting `FILLED` for any ID.
+Pass the store with `WithOrderStore` so statuses come from real
+orders.
+
+**`UpdatePrice` does not change the position you hold.** It records
+the latest price for subscribers and future closes; it does not
+rewrite the stored position. Call `UpdatePnL` on the position object
+you hold to recompute its unrealized P&L, or fetch the position again.
+
+**`ErrInsufficientFunds` on `PlaceOrder`.** The order notional, added
+to the notional already committed to open positions and open orders,
+exceeds the user's paper funds (default $10,000). Reduce the order
+quantity or raise `Settings.InitialFunds`.
+
+**A limit order stays `NEW`.** Limit orders return `NEW` right away and
+are matched after the simulated latency delay. If it still has not
+filled, it rests in the book until the market reaches its price:
+check the price against the book. A post-only limit that would cross
+the book is rejected immediately with `ErrPostOnlyWouldCross`.
+
+**`Risk.CalculateSize` sizes the trade wrong.** It takes conviction
+(0 to 1.1), not account equity: `Sizer.CalculateSize` takes equity,
+`Risk.CalculateSize` reads equity from the user's settings and takes
+conviction instead. Passing equity here sizes the trade wrong.
+
+**Backtest fails with `ErrNoCandles`.** No candles are in the store
+for the requested range. Add candles with `MemHistoryStore.Add` or
+widen `Request.Start` / `Request.End`.
+
+**Backtest entry fails with `ErrInsufficientFunds`.** The order
+notional (quantity × price) exceeds the replay's `InitialFunds`
+(default $10,000). Lower the action's quantity or raise
+`Config.InitialFunds`. An open action with no quantity is skipped
+unless `Config.DefaultQuantity` is set.
+
+**The feed example fails to connect.** It needs network: the public
+Binance streams must be reachable from your machine. Check the
+network and any proxy. It is not run in CI for exactly this reason.
+Once connected, Binance closes a connection after 24 hours; the
+client reconnects with backoff and resubscribes automatically.
 
 ## Contributing
 

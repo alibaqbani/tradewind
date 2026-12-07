@@ -11,10 +11,10 @@ import (
 
 // Errors returned by precision validation.
 var (
-	ErrInvalidTickSize  = errors.New("invalid tick size")
-	ErrInvalidLotSize   = errors.New("invalid lot size / step size")
+	ErrInvalidTickSize  = errors.New("invalid tick size: tick size must be positive")
+	ErrInvalidLotSize   = errors.New("invalid step size: step size must be positive")
 	ErrNilOrder         = errors.New("order cannot be nil")
-	ErrMissingRules     = errors.New("missing market rules for symbol")
+	ErrMissingRules     = errors.New("missing market rules for symbol; register rules with SetPrecisionRules or NewPrecisionValidator")
 	ErrPricePositive    = errors.New("price must be positive")
 	ErrQuantityPositive = errors.New("quantity must be positive")
 )

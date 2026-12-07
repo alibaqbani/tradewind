@@ -66,6 +66,14 @@ the `PositionStore` interface.
 - Dependabot configuration for Go modules and GitHub Actions (weekly).
 - Quick-start program now prints open positions and unrealized P&L,
   and the README quick start mirrors it exactly.
+- `WithOrderStore` option on `NewSimulatedAdapter`: the order store
+  can now go in at construction instead of a separate `SetOrderStore`
+  call afterwards.
+- Executable documentation for the subpackages: `ExampleEngine_Replay`
+  in `backtest` and `ExampleClient` in `feed` (the feed example runs
+  against a local Binance-shaped server, so it needs no network).
+- Troubleshooting section in the README: the frequent first-run
+  failures and their fixes.
 
 ### Changed
 
@@ -84,7 +92,17 @@ the `PositionStore` interface.
 - Flat single package split into `types`, `engine`, `positions`,
   `risk` and `execution` subpackages behind a root facade; all 215
   exported names unchanged.
-- Renamed 15 property getters to drop the `Get` prefix, per Go
+- Error messages now state the remedy as well as the failure: for
+  example `ErrInsufficientFunds` tells the caller to reduce the order
+  quantity or raise `Settings.InitialFunds`, and the adapter's nil
+  errors tell the caller which argument to pass. Sentinel names are
+  unchanged; only message text changed.
+- The README backtest and feed snippets are now complete runnable
+  programs (imports, context, candles, a bounded event loop) instead
+  of fragments; both are verified by compiling them.
+- The README quick start now names the nil arguments (no event bus,
+  no publisher, no journaler) and passes the order store with
+  `WithOrderStore`.
   naming conventions: `GetRequiredConfidence` →
   `RequiredConfidence` (on `Risk` and on `Throttler`),
   `GetRequiredConfidenceThreshold` →
@@ -128,3 +146,11 @@ the `PositionStore` interface.
 - Bumped `golang.org/x/net` v0.60.0 → v0.62.0 (indirect, via
   gorilla/websocket): fixes GO-2026-6866 and GO-2026-6860; neither
   vulnerability was called by the library.
+- `ErrInvalidConviction` stated the wrong bound ("must be between 0
+  and 1"); the code allows conviction up to 1.1, and the message now
+  says so.
+- The README quick start claimed a market order with no depth "has
+  nothing to fill against". Wrong: with a `Price` set it fills at its
+  own price (a fallback in the adapter); only with `Price` 0 does it
+  fail with `ErrInsufficientLiquidity`. The comment and the
+  Troubleshooting section now state the real behavior.

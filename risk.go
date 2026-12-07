@@ -11,7 +11,7 @@ import (
 
 // Errors returned by risk checks.
 var (
-	ErrInvalidConviction = errors.New("invalid conviction: must be between 0 and 1")
+	ErrInvalidConviction = errors.New("invalid conviction: must be between 0 and 1.1")
 	ErrConvictionTooLow  = errors.New("conviction too low")
 	ErrNilSetup          = errors.New("setup is nil")
 	// ErrUserIDEmpty is returned when a user ID is required but not provided.
@@ -87,7 +87,8 @@ func WithSizer(sizer Sizer) RiskOption {
 }
 
 // NewRisk creates a new Risk manager with the given stores and publisher.
-// Options configure it; WithSizer supplies a custom Sizer, and without
+// The publisher may be nil: with a nil publisher no risk events are
+// published. Options configure it; WithSizer supplies a custom Sizer, and without
 // one the risk manager uses DefaultSizer.
 func NewRisk(store PositionStore, settingsStore SettingsStore, publisher EventPublisher, opts ...RiskOption) *Risk {
 	if store == nil || isNilStore(store) {
@@ -843,6 +844,11 @@ func calculateVolatilityScaledSize(ctx context.Context, setup *Setup, accountEqu
 // CalculateSize determines the recommended position size based on continuous volatility-scaled position sizing.
 // The conviction argument is validated (it must be between 0 and 1.1)
 // and the sizing itself reads the setup's Confidence via the sizer.
+//
+// Note the third argument is conviction, not account equity: unlike
+// Sizer.CalculateSize, which takes account equity, this method reads
+// equity from the user's settings and takes the trade's conviction
+// instead. Passing account equity here sizes the trade wrong.
 func (m *Risk) CalculateSize(ctx context.Context, setup *Setup, conviction float64) (float64, error) {
 	if setup == nil {
 		return 0, ErrNilSetup

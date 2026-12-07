@@ -147,7 +147,7 @@ var (
 	// notional, added to the notional already committed to open positions
 	// and open orders, would exceed the user's initial paper-trading funds. It is
 	// a check only: no ledger is kept and no funds are reserved.
-	ErrInsufficientFunds = errors.New("insufficient paper funds: order notional exceeds available funds")
+	ErrInsufficientFunds = errors.New("insufficient paper funds: order notional exceeds available funds; reduce the order quantity or raise Settings.InitialFunds")
 )
 
 // Errors returned when opening, closing or updating positions.
@@ -157,7 +157,7 @@ var (
 	ErrUserIDRequired       = errors.New("userID is required for reset")
 	ErrInvalidStopLoss      = errors.New("new stop loss must be strictly more favorable than current stop loss")
 	ErrInvalidQuantity      = errors.New("close quantity must be greater than zero")
-	ErrMinNotionalUnmet     = errors.New("minimum notional requirement not met")
+	ErrMinNotionalUnmet     = errors.New("minimum notional requirement not met; increase quantity or price so quantity x price meets the symbol minimum notional")
 	ErrPriceDeviation       = errors.New("entry price deviates excessively from market reference price")
 	ErrInvalidBracketPrices = errors.New("bracket order prices violate directional bounds")
 )

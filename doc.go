@@ -33,6 +33,15 @@
 // live Trade and Depth events from the public Binance WebSocket
 // streams; see its package documentation.
 //
+// Errors are Err* sentinel values: match them with errors.Is, never by
+// comparing the message text, because messages may change. Each message
+// states what went wrong and what to do about it. The common ones a new
+// user meets are ErrInsufficientFunds (reduce the order quantity or
+// raise Settings.InitialFunds), ErrPositionNotFound and ErrOrderNotFound
+// (check the ID, or list what is open), and the feed's ErrNotConnected
+// (call Connect first). The README's Troubleshooting section lists the
+// rest of the frequent failures and their fixes.
+//
 // State is in memory by default. A restart loses the live order book and
 // open orders; positions survive only if the caller persists them through
 // the PositionStore interface.

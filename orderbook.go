@@ -8,11 +8,11 @@ import (
 
 var (
 	// ErrInsufficientLiquidity is returned when the order book cannot satisfy a market order attempt.
-	ErrInsufficientLiquidity = errors.New("insufficient liquidity")
+	ErrInsufficientLiquidity = errors.New("insufficient liquidity: reduce the order quantity or add depth with ApplyDepth")
 	// ErrCrossedBook is returned when an updated depth results in BestBid >= BestAsk.
 	ErrCrossedBook = errors.New("crossed order book anomaly detected")
-	// ErrInvalidDepth is returned when a nil depth snapshot or invalid depth structure is provided.
-	ErrInvalidDepth = errors.New("invalid depth structure")
+	// ErrInvalidDepth is returned when a nil depth is provided.
+	ErrInvalidDepth = errors.New("invalid depth: depth must not be nil")
 )
 
 // OrderBook maintains a thread-safe L2 order book with sorted bids and asks.
