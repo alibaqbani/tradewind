@@ -4,7 +4,8 @@
 // and tradewind.Depth events to the host.
 //
 // Public streams only: no API keys, no auth, no order placement, no
-// backfill. Binance only. A connection is valid for 24 hours; when the
+// backfill. Binance only. Events always carry Exchange "binance", even
+// when Config.URL points elsewhere. A connection is valid for 24 hours; when the
 // server closes it, or any read fails, the client reconnects with
 // backoff and resubscribes automatically.
 //
@@ -17,9 +18,9 @@
 // drop is counted (see Dropped). A slow host never blocks the read
 // loop.
 //
-// Reconnects and dropped events are reported through the library
-// logger installed with tradewind.SetLogger; with none set the client
-// is silent.
+// Reconnects are reported through the library logger installed with
+// tradewind.SetLogger; with none set the client is silent. Dropped
+// events are not logged, only counted (see Dropped).
 package feed
 
 import (
@@ -344,6 +345,17 @@ func (c *Client) unsubscribe(ctx context.Context, stream string) error {
 
 // unsubscribeDepth removes every depth stream held for a symbol.
 func (c *Client) unsubscribeDepth(ctx context.Context, symbol string) error {
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return ErrClosed
+	}
+	if c.conn == nil {
+		c.mu.Unlock()
+		return ErrNotConnected
+	}
+	c.mu.Unlock()
+
 	streams := c.depthStreams(symbol)
 	if len(streams) == 0 {
 		return nil
