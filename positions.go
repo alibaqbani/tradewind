@@ -283,14 +283,12 @@ func (m *Positions) resolveFeeFromSettings(ctx context.Context, userID string, i
 	if err != nil || set == nil {
 		return 0, false
 	}
-	if isMaker && set.MakerFeeRate > 0 {
+	// Settings saved for the user are authoritative, even at zero: a
+	// host that sets both rates to 0 runs fee-free on purpose.
+	if isMaker {
 		return set.MakerFeeRate, true
 	}
-	if !isMaker && set.TakerFeeRate > 0 {
-		return set.TakerFeeRate, true
-	}
-
-	return 0, false
+	return set.TakerFeeRate, true
 }
 
 func (m *Positions) resolveFeeFromProvider(ctx context.Context, userID, exchange, symbol string, isMaker bool) (float64, bool) {
@@ -318,7 +316,13 @@ func (m *Positions) resolveFeeRate(ctx context.Context, userID, exchange, symbol
 		return rate
 	}
 
-	return 0.0
+	// No store or provider: the documented default fee table, not a
+	// silent zero. A position opened without a settings store still
+	// pays the default maker/taker rate.
+	if isMaker {
+		return DefaultMakerFeeRate
+	}
+	return DefaultTakerFeeRate
 }
 
 func (m *Positions) resolveExitFeeRate(ctx context.Context, p *Position, reason string) float64 {
@@ -482,7 +486,7 @@ func (m *Positions) UpdatePrice(ctx context.Context, symbol string, price float6
 			w.OnPriceUpdate(ctx, p, price)
 		}
 
-		// Skip persistent Save on every tick to avoid N+1 DB writes.
+		// Skip the store Save on every tick.
 		// Real-time P&L is broadcast to subscribers and recalculated on read if needed.
 
 		m.broadcastMu.Lock()
