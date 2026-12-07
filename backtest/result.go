@@ -36,8 +36,11 @@ type EquityPoint struct {
 // trough fall in the equity curve, as a percentage of the peak.
 // SharpeRatio is annualised from the equity curve; the periods per year
 // come from the median time between candles, so it works for any
-// timeframe. TotalFees is every fee paid: entry fees on all positions
-// plus exit fees on closed ones.
+// timeframe. It assumes a zero risk-free rate, uses the population
+// standard deviation of per-period returns, and annualises over a
+// 365-day year. ProfitFactor is gross profit over gross loss: 99.99 when
+// there is profit and no loss, 0 when there is neither. TotalFees is
+// every fee paid: entry fees on all positions plus exit fees on closed ones.
 type Result struct {
 	Exchange     string
 	Symbol       string
