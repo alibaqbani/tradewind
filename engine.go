@@ -78,7 +78,6 @@ type PaperMatchingEngine struct {
 	wg     sync.WaitGroup
 
 	// Internal state tracking
-	currentDepth  *Depth
 	currentDepths map[string]*Depth
 	orderBooks    map[string]*OrderBook
 	orders        map[string]*Order
@@ -193,7 +192,9 @@ func (pme *PaperMatchingEngine) getDepth(symbol string) *Depth {
 		}
 	}
 
-	return pme.currentDepth
+	// No depth for this symbol: do not fall back to another symbol's
+	// depth. Callers treat a nil depth as no market data for the symbol.
+	return nil
 }
 
 // SetPrecisionRules updates the precision validator rules for a symbol.
@@ -280,7 +281,6 @@ func (pme *PaperMatchingEngine) ApplyDepth(depth *Depth) error {
 	if symKey != "" {
 		pme.currentDepths[symKey] = depth
 	}
-	pme.currentDepth = depth
 	pme.orderBook = ob
 	pme.mu.Unlock()
 
@@ -401,7 +401,7 @@ func (pme *PaperMatchingEngine) PlaceOrder(ctx context.Context, order *Order) (*
 	}
 
 	// 3. PostOnly Enforcement against current OrderBook state
-	if formattedOrder.TimeInForce == TimeInForcePostOnly || formattedOrder.Type == "POST_ONLY" {
+	if formattedOrder.TimeInForce == TimeInForcePostOnly || formattedOrder.Type == OrderTypePostOnly {
 		ob := pme.getOrderBook(formattedOrder.Symbol)
 		if pme.wouldCrossOrderBook(formattedOrder, ob) {
 			return nil, ErrPostOnlyWouldCross
@@ -569,7 +569,7 @@ func (pme *PaperMatchingEngine) matchMarketOrder(ord *Order, depth *Depth, ob *O
 }
 
 func (pme *PaperMatchingEngine) matchLimitOrder(ord *Order, depth *Depth, ob *OrderBook) (*Order, error) {
-	isPostOnly := ord.TimeInForce == TimeInForcePostOnly || ord.Type == "POST_ONLY"
+	isPostOnly := ord.TimeInForce == TimeInForcePostOnly || ord.Type == OrderTypePostOnly
 	wouldCross := pme.wouldCrossOrderBook(ord, ob)
 
 	if isPostOnly && wouldCross {
