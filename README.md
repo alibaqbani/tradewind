@@ -437,7 +437,7 @@ import (
 
 // mapSettingsStore is a SettingsStore backed by a sync.Map. It keeps
 // settings in memory, exactly like MemSettingsStore, but it shows the
-// four methods you implement to bring your own store. An empty Symbols
+// three methods you implement to bring your own store. An empty Symbols
 // list means the settings apply to every symbol.
 type mapSettingsStore struct {
 	m sync.Map // string -> *tradewind.Settings
@@ -460,28 +460,6 @@ func (s *mapSettingsStore) ListAll(_ context.Context) ([]*tradewind.Settings, er
 	var out []*tradewind.Settings
 	s.m.Range(func(_, v any) bool {
 		out = append(out, v.(*tradewind.Settings))
-		return true
-	})
-	return out, nil
-}
-
-func (s *mapSettingsStore) GetSettingsBySymbol(_ context.Context, exchange, symbol string) ([]*tradewind.Settings, error) {
-	var out []*tradewind.Settings
-	s.m.Range(func(_, v any) bool {
-		st := v.(*tradewind.Settings)
-		if st.ExchangeName != exchange {
-			return true
-		}
-		if len(st.Symbols) == 0 {
-			out = append(out, st)
-			return true
-		}
-		for _, sym := range st.Symbols {
-			if sym == symbol {
-				out = append(out, st)
-				break
-			}
-		}
 		return true
 	})
 	return out, nil

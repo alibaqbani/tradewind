@@ -116,10 +116,9 @@ type OrderStore interface {
 	DeleteOrder(ctx context.Context, userID string, id string) error
 }
 
-// SettingsStore persists per-user Settings, including listing every user's settings and finding the settings for one exchange and symbol.
+// SettingsStore persists per-user Settings, including listing every user's settings.
 type SettingsStore interface {
 	GetSettings(ctx context.Context, userID string) (*Settings, error)
 	SaveSettings(ctx context.Context, s *Settings) error
 	ListAll(ctx context.Context) ([]*Settings, error)
-	GetSettingsBySymbol(ctx context.Context, exchange, symbol string) ([]*Settings, error)
 }

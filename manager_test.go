@@ -60,15 +60,6 @@ func (m *MockSettingsStore) ListAll(ctx context.Context) ([]*Settings, error) {
 	return args.Get(0).([]*Settings), args.Error(1)
 }
 
-func (m *MockSettingsStore) GetSettingsBySymbol(ctx context.Context, exchange, symbol string) ([]*Settings, error) {
-	args := m.Called(ctx, exchange, symbol)
-	if args.Get(0) == nil {
-		return nil, args.Error(1)
-	}
-
-	return args.Get(0).([]*Settings), args.Error(1)
-}
-
 // MockStore is a scripted PositionStore for error-handling tests.
 type MockStore struct {
 	mock.Mock

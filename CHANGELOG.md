@@ -216,6 +216,12 @@ the `PositionStore` interface.
   no production callers, only a test assertion.
 - The dead `LatencyConfig.Jitter` field: declared, never read, never
   assigned.
+- `SettingsStore.GetSettingsBySymbol` is gone from the interface and
+  from its implementations (`MemSettingsStore`, the cached wrapper):
+  it forced every host store to maintain a symbol index, and no
+  production caller existed. Hosts that need the lookup filter
+  `ListAll` themselves. Breaking before v0.1.0, as expected; the API
+  is still unstable.
 
 ### Fixed
 

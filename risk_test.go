@@ -57,27 +57,6 @@ func (m *riskMockSettingsStore) ListAll(ctx context.Context) ([]*Settings, error
 	return results, nil
 }
 
-func (m *riskMockSettingsStore) GetSettingsBySymbol(
-	ctx context.Context,
-	exchange string,
-	symbol string,
-) ([]*Settings, error) {
-	var results []*Settings
-	for _, s := range m.settings {
-		if s.ExchangeName == exchange {
-			for _, sym := range s.Symbols {
-				if sym == symbol {
-					results = append(results, s)
-
-					break
-				}
-			}
-		}
-	}
-
-	return results, nil
-}
-
 func TestRisk_NilSafety(t *testing.T) {
 	ctx := context.Background()
 
