@@ -50,6 +50,19 @@ the `PositionStore` interface.
   parameters, validated against `Limits`.
 - Simulated adapter: the `ExecutionAdapter` implementation that wires
   the engine, positions and risk together, plus the `RiskEnforcer`.
+- Exchange interface (`exchange.go`): the live-trading port a host
+  implements to run real orders against a venue — `Name`, `PlaceOrder`,
+  `CancelOrder`, `GetOrderStatus`, `Balances` — plus the `Balance` type
+  (one asset: `Asset`, `Available`, `Frozen`, `Total`). The library
+  ships no live adapter and never calls a network. The simulated adapter
+  implements `Exchange` against the paper engine, so one code path
+  serves paper and live; its `Balances` reports the paper wallet as a
+  single USDT balance (available = initial funds minus the notional
+  committed to open positions and open orders, frozen = that committed
+  notional). Market data, connection lifecycle, positions and symbol
+  rules stay out of the interface: market data arrives through the
+  `feed` subpackage, positions live in the `PositionStore`, and
+  precision comes from `Settings` and `PrecisionValidator`.
 - Executable documentation: `Example` functions for the main API paths
   and benchmarks for the order book and matching hot paths.
 - CI: GitHub Actions workflow (gofmt, vet, tidy check, race tests,

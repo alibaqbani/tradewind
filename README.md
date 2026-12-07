@@ -30,6 +30,7 @@ only. **No real money moves, ever.**
 - [Usage](#usage)
 - [Backtesting](#backtesting)
 - [Market data feed](#market-data-feed)
+- [Live trading](#live-trading)
 - [Layout](#layout)
 - [Rules that shape v1](#rules-that-shape-v1)
 - [Documentation](#documentation)
@@ -54,6 +55,11 @@ only. **No real money moves, ever.**
   parameters, validated against `Limits`.
 - **Simulated adapter** — the `ExecutionAdapter` implementation that
   wires the engine, positions, and risk together, plus the `RiskEnforcer`.
+- **Live-trading port (`Exchange`)** — the interface a host implements
+  to run real orders against a venue: place and cancel orders, order
+  status, balances. The simulated adapter implements it against the
+  paper engine, so one code path serves paper and live. The library
+  ships no live adapter and never calls a network.
 - **Backtesting** — replay historical candles through your strategy
   with the `backtest` subpackage: one open position at a time, market
   orders through the simulated adapter, stop-loss and take-profit
@@ -630,6 +636,10 @@ cancelled, err := adapter.CancelOrder(ctx, order.ID)
 // cancelled.Status == CANCELLED
 ```
 
+The adapter implements the `Exchange` interface (see
+[Live trading](#live-trading)): the same calls work against a host's
+live venue.
+
 ### types — settings, stores, sizing
 
 ```go
@@ -801,6 +811,42 @@ and reads no account data. If the host reads slowly and the events
 channel fills, the newest event is dropped and counted (see
 `Dropped`); a slow host never blocks the read loop.
 
+## Live trading
+
+tradewind never places a live order itself, but the `Exchange`
+interface is the port a host implements to run real orders against a
+venue:
+
+```go
+type Exchange interface {
+	Name() string
+	PlaceOrder(ctx context.Context, order *tradewind.Order) (*tradewind.Order, error)
+	CancelOrder(ctx context.Context, orderID string) (*tradewind.Order, error)
+	GetOrderStatus(ctx context.Context, orderID string) (*tradewind.Order, error)
+	Balances(ctx context.Context, userID string) ([]tradewind.Balance, error)
+}
+```
+
+Implement it with your own venue client and your own API keys; the
+library never calls a network and never sees a key. The simulated
+adapter implements `Exchange` against the paper engine, so logic
+written against the interface runs unchanged on paper and live — the
+same `PlaceOrder`, the same `Balances`. `Balance` is one asset on the
+account: `Asset`, `Available`, `Frozen`, `Total`.
+
+What the interface deliberately leaves out: market data (stream Trade
+and Depth with the `feed` subpackage and apply them with
+`SimulatedAdapter.ApplyDepth`), connection lifecycle (your adapter
+connects and health-checks itself), positions (paper positions live in
+the `PositionStore`; a live host syncs its own positions there), and
+symbol rules (precision and limits come from `Settings` and
+`PrecisionValidator`). `CancelOrder` and `GetOrderStatus` take only the
+order ID: a live adapter resolves the symbol from its own order
+records, because venues key cancels and status lookups by symbol and
+order ID. The paper engine's built-in presets (latency profile, default
+settings) are still Binance-only; `Exchange` itself is venue-agnostic —
+a host names its venue in `Name()`.
+
 ## Layout
 
 One flat package, files named by concern:
@@ -818,8 +864,8 @@ One flat package, files named by concern:
 - Execution: `adapter.go`, `enforcer.go` — the simulated adapter and
   the risk enforcer that wire the engine, positions and risk together.
 - Shared types and interfaces: `market.go`, `position.go`,
-  `settings.go`, `setup.go`, `limits.go`, `interfaces.go`, `types.go`,
-  `logger.go`, `registry.go`, `sizer.go`.
+  `settings.go`, `setup.go`, `limits.go`, `interfaces.go`, `exchange.go`,
+  `types.go`, `logger.go`, `registry.go`, `sizer.go`.
 - In-memory stores: `position_store.go`, `settings_store.go`,
   `risk_store.go`, `execution_store.go`.
 - Backtesting: `backtest/` — replay engine, `Strategy` and

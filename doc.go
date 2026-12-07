@@ -21,6 +21,10 @@
 //     throttling, shadow recovery) and the DefaultSizer.
 //   - adapter, enforcer: the simulated adapter and the risk enforcer
 //     that wire the engine, positions and risk together.
+//   - exchange: the Exchange interface, the live-trading port a host
+//     implements with its own venue client; the simulated adapter
+//     implements it against the paper engine, so one code path serves
+//     paper and live.
 //   - market, position, settings, setup, limits, interfaces, stores:
 //     shared types, interfaces, in-memory stores, settings, limits,
 //     market data types, errors and the Logger interface.

@@ -212,15 +212,36 @@ func (g *SimulatedAdapter) checkSufficientFunds(ctx context.Context, order *Orde
 
 	notional := order.Quantity * refPrice
 
+	initialFunds := g.initialFunds(ctx, order.UserID)
+	committed := g.committedFunds(ctx, order.UserID, func(*Order) float64 { return refPrice })
+
+	if committed+notional > initialFunds {
+		return ErrInsufficientFunds
+	}
+
+	return nil
+}
+
+// initialFunds returns the user's paper-trading funds:
+// Settings.InitialFunds when the settings store knows the user,
+// DefaultInitialFunds otherwise.
+func (g *SimulatedAdapter) initialFunds(ctx context.Context, userID string) float64 {
 	initialFunds := DefaultInitialFunds
 	if g.settingsStore != nil {
-		if set, err := g.settingsStore.GetSettings(ctx, order.UserID); err == nil && set != nil {
+		if set, err := g.settingsStore.GetSettings(ctx, userID); err == nil && set != nil {
 			initialFunds = set.InitialFunds
 		}
 	}
+	return initialFunds
+}
 
+// committedFunds returns the notional already committed to the user's open
+// positions and open orders. resolvePrice supplies a reference price for
+// an open order with no price set; an order whose price still resolves
+// to 0 or below is skipped, it cannot be priced.
+func (g *SimulatedAdapter) committedFunds(ctx context.Context, userID string, resolvePrice func(*Order) float64) float64 {
 	committed := 0.0
-	positions, err := g.posService.ListOpen(ctx, order.UserID)
+	positions, err := g.posService.ListOpen(ctx, userID)
 	if err == nil {
 		for _, p := range positions {
 			n := p.Notional
@@ -233,7 +254,7 @@ func (g *SimulatedAdapter) checkSufficientFunds(ctx context.Context, order *Orde
 
 	store, _ := g.getStores()
 	if store != nil {
-		orders, err := store.ListOpenOrders(ctx, order.UserID)
+		orders, err := store.ListOpenOrders(ctx, userID)
 		if err == nil {
 			for _, o := range orders {
 				remaining := o.Quantity - o.FilledQty
@@ -242,18 +263,17 @@ func (g *SimulatedAdapter) checkSufficientFunds(ctx context.Context, order *Orde
 				}
 				price := o.Price
 				if price <= 0 {
-					price = refPrice
+					price = resolvePrice(o)
+				}
+				if price <= 0 {
+					continue
 				}
 				committed += remaining * price
 			}
 		}
 	}
 
-	if committed+notional > initialFunds {
-		return ErrInsufficientFunds
-	}
-
-	return nil
+	return committed
 }
 
 func (g *SimulatedAdapter) checkTradingHalted(ctx context.Context, order *Order, now time.Time) error {
