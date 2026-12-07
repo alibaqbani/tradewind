@@ -338,6 +338,13 @@ the `PositionStore` interface.
   base-unit size to quote notional: `size` is already the trade
   notional in quote currency, and `price` does not affect the result.
   The code was already behaving this way; only the doc was wrong.
+- `Balances` now floors `Available` at zero: when committed funds
+  exceed initial funds (for example after `InitialFunds` is lowered
+  with positions still open) the paper wallet reports 0 available
+  instead of a negative balance. `Total` stays the initial funds,
+  so in that case it is less than `Available` plus `Frozen`. The
+  `Balances` doc also states the wallet is USDT-only; a configurable
+  quote asset is a later feature.
 - The funds check no longer passes an order it cannot price: when no
   order price is set and the book holds no price for the symbol,
   `PlaceOrder` fails with the new `ErrNoReferencePrice` instead of

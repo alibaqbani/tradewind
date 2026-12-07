@@ -1,6 +1,9 @@
 package tradewind
 
-import "context"
+import (
+	"context"
+	"math"
+)
 
 // Exchange is the live-trading port: the interface a host implements to
 // run real orders against a venue. The library ships no live adapter and
@@ -63,9 +66,13 @@ func (g *SimulatedAdapter) Name() string {
 
 // Balances returns the paper wallet for a user: a single USDT balance.
 // Available is the initial funds minus the notional committed to open
-// positions and open orders; Frozen is that committed notional; Total
-// is the initial funds. The wallet is USDT because the traded pairs
-// are USDT pairs. A store error is returned instead of a balance
+// positions and open orders, floored at zero, so it never goes negative
+// when committed exceeds initial funds (for example after InitialFunds
+// is lowered with positions still open); Frozen is that committed
+// notional; Total is the initial funds, so when the floor applies Total
+// is less than Available plus Frozen. The wallet is USDT-only because
+// the traded pairs are USDT pairs; a configurable quote asset is a
+// later feature. A store error is returned instead of a balance
 // computed from incomplete data.
 func (g *SimulatedAdapter) Balances(ctx context.Context, userID string) ([]Balance, error) {
 	initial, err := g.initialFunds(ctx, userID)
@@ -78,7 +85,7 @@ func (g *SimulatedAdapter) Balances(ctx context.Context, userID string) ([]Balan
 	}
 	return []Balance{{
 		Asset:     "USDT",
-		Available: initial - committed,
+		Available: math.Max(0, initial-committed),
 		Frozen:    committed,
 		Total:     initial,
 	}}, nil
