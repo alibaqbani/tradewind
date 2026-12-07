@@ -114,3 +114,78 @@ func ExampleSimulatedAdapter() {
 	fmt.Println(order.Status, order.FilledQty, err)
 	// Output: FILLED 0.01 <nil>
 }
+
+// memExchange is a host venue that fills market orders at the order price
+// and keeps the orders it placed. It exists only to show the Exchange
+// shape; a real venue talks to an exchange API.
+type memExchange struct {
+	orders map[string]*tradewind.Order
+}
+
+func newMemExchange() *memExchange {
+	return &memExchange{orders: map[string]*tradewind.Order{}}
+}
+
+// Name identifies the venue.
+func (m *memExchange) Name() string { return "mem" }
+
+// PlaceOrder fills a market order at its price and stores it.
+func (m *memExchange) PlaceOrder(_ context.Context, order *tradewind.Order) (*tradewind.Order, error) {
+	if order == nil {
+		return nil, tradewind.ErrOrderNil
+	}
+	filled := *order
+	filled.ID = "mem-1"
+	filled.Status = tradewind.OrderStatusFilled
+	filled.FilledQty = order.Quantity
+	filled.AvgFillPrice = order.Price
+	m.orders[filled.ID] = &filled
+	return &filled, nil
+}
+
+// CancelOrder cancels a stored order.
+func (m *memExchange) CancelOrder(_ context.Context, orderID string) (*tradewind.Order, error) {
+	order, ok := m.orders[orderID]
+	if !ok {
+		return nil, tradewind.ErrOrderNotFound
+	}
+	order.Status = tradewind.OrderStatusCancelled
+	return order, nil
+}
+
+// GetOrderStatus returns a stored order.
+func (m *memExchange) GetOrderStatus(_ context.Context, orderID string) (*tradewind.Order, error) {
+	order, ok := m.orders[orderID]
+	if !ok {
+		return nil, tradewind.ErrOrderNotFound
+	}
+	return order, nil
+}
+
+// Balances returns the venue's fixed paper funds.
+func (m *memExchange) Balances(_ context.Context, _ string) ([]tradewind.Balance, error) {
+	return []tradewind.Balance{{Asset: "USDT", Available: 10000, Frozen: 0, Total: 10000}}, nil
+}
+
+// ExampleExchange shows a host wiring its own Exchange implementation:
+// the same calls work against the simulated adapter and a live venue.
+func ExampleExchange() {
+	ctx := context.Background()
+
+	var venue tradewind.Exchange = newMemExchange()
+	order, err := venue.PlaceOrder(ctx, &tradewind.Order{
+		UserID:   "user-1",
+		Exchange: venue.Name(),
+		Symbol:   "BTCUSDT",
+		Side:     tradewind.SideBuy,
+		Type:     tradewind.OrderTypeMarket,
+		Quantity: 0.01,
+		Price:    50000,
+	})
+	fmt.Println(order.Status, order.FilledQty, err)
+
+	balances, err := venue.Balances(ctx, "user-1")
+	fmt.Println(balances[0].Asset, balances[0].Available, err)
+	// Output: FILLED 0.01 <nil>
+	// USDT 10000 <nil>
+}
