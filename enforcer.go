@@ -301,9 +301,11 @@ func (re *RiskEnforcer) Start(ctx context.Context) error {
 
 	// 2. Subscribe to Position Events to keep cache in sync
 	if re.bus != nil {
-		_, err := re.bus.SubscribePositionEvents(ctx, re.handlePositionEvent)
+		unsubscribe, err := re.bus.SubscribePositionEvents(ctx, re.handlePositionEvent)
 		if err != nil {
 			LogError(ctx, "RiskEnforcer: failed to subscribe to position events", "error", err)
+		} else if unsubscribe != nil {
+			defer unsubscribe()
 		}
 	}
 

@@ -211,7 +211,8 @@ func TestRiskEnforcer_Lifecycle(t *testing.T) {
 
 	t.Run("Start and Stop", func(t *testing.T) {
 		pm.On("ListOpen", mock.Anything, "").Return([]*Position{{ID: "p1", UserID: "u1"}}, nil).Once()
-		bus.On("SubscribePositionEvents", mock.Anything, mock.Anything).Return(func() {}, nil).Once()
+		unsubscribed := false
+		bus.On("SubscribePositionEvents", mock.Anything, mock.Anything).Return(func() { unsubscribed = true }, nil).Once()
 
 		go func() {
 			time.Sleep(100 * time.Millisecond)
@@ -220,6 +221,9 @@ func TestRiskEnforcer_Lifecycle(t *testing.T) {
 
 		err := enforcer.Start(ctx)
 		assert.ErrorIs(t, err, context.Canceled)
+
+		// Start unsubscribes from position events on exit.
+		assert.True(t, unsubscribed)
 
 		val, ok := enforcer.cache.Load("u1:p1")
 		assert.True(t, ok)
