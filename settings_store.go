@@ -13,7 +13,7 @@ type MemSettingsStore struct {
 	settings map[string]*Settings
 }
 
-// NewMemSettingsStore creates an empty in-memory settings store.
+// NewMemSettingsStore returns an empty in-memory settings store whose state is lost on restart; the zero value is not usable.
 func NewMemSettingsStore() *MemSettingsStore {
 	return &MemSettingsStore{
 		settings: make(map[string]*Settings),
@@ -45,7 +45,7 @@ func (s *MemSettingsStore) SaveSettings(ctx context.Context, st *Settings) error
 	return nil
 }
 
-// ListAll retrieves all saved user settings.
+// ListAll returns pointers to every saved Settings value, in no particular order; mutating a returned pointer mutates the stored settings.
 func (s *MemSettingsStore) ListAll(ctx context.Context) ([]*Settings, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

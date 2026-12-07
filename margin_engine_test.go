@@ -22,7 +22,7 @@ func TestCalculateMarkPrice(t *testing.T) {
 		{
 			name:         "Standard positive funding rate at 4h remaining",
 			indexPrice:   50000.0,
-			fundingRate:  0.0001, // +0.01%
+			fundingRate:  0.0001,
 			tSettle:      4 * time.Hour,
 			expectedMark: 50002.5, // 50000 * (1 + 0.0001 * 0.5)
 			expectErr:    false,
@@ -30,7 +30,7 @@ func TestCalculateMarkPrice(t *testing.T) {
 		{
 			name:         "Negative funding rate at 8h remaining",
 			indexPrice:   50000.0,
-			fundingRate:  -0.0002, // -0.02%
+			fundingRate:  -0.0002,
 			tSettle:      8 * time.Hour,
 			expectedMark: 49990.0, // 50000 * (1 - 0.0002 * 1.0)
 			expectErr:    false,
@@ -109,7 +109,6 @@ func TestMarginTierLookupAndRequirement(t *testing.T) {
 	assert.Equal(t, 5, tier5.Tier)
 	assert.Equal(t, 0.100, tier5.MaintenanceMarginRate)
 
-	// Test custom tiers option
 	customTiers := []tradewind.MarginTier{
 		{
 			Tier:                  1,
@@ -187,7 +186,6 @@ func TestCalculateLiquidationPrice(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 0.0, liqPriceOver)
 
-	// Validation errors
 	_, err = engine.CalculateLiquidationPrice(nil)
 	assert.ErrorIs(t, err, tradewind.ErrNilPosition)
 
@@ -201,7 +199,7 @@ func TestCalculateLiquidationPrice(t *testing.T) {
 }
 
 func TestEvaluatePositionLiquidationStatus(t *testing.T) {
-	engine := tradewind.NewMarginEngine(tradewind.WithClearancePenaltyRate(0.015)) // 1.5% clearance penalty
+	engine := tradewind.NewMarginEngine(tradewind.WithClearancePenaltyRate(0.015))
 
 	// 1. Healthy Long Position
 	// Entry $50,000, Mark $50,500, Qty 1.0, Collateral $5,000
@@ -311,9 +309,7 @@ func TestFundingPayments(t *testing.T) {
 }
 
 func TestProcessFundingSettlementBoundaries(t *testing.T) {
-	// Base timestamp: 2025-01-01 02:00:00 UTC
 	baseTime := time.Date(2025, 1, 1, 2, 0, 0, 0, time.UTC)
-	// Next funding boundary is 2025-01-01 08:00:00 UTC
 	expectedNextBoundary := time.Date(2025, 1, 1, 8, 0, 0, 0, time.UTC)
 
 	assert.Equal(t, expectedNextBoundary, tradewind.NextFundingBoundary(baseTime))
@@ -356,7 +352,6 @@ func TestProcessFundingSettlementBoundaries(t *testing.T) {
 	assert.False(t, settled)
 	assert.Equal(t, baseTime.UTC(), newPos.LastFundingTime)
 
-	// Case 4: ProcessFunding errors
 	_, _, err = tradewind.ProcessFunding(nil, 50000.0, 0.0001, timeAtBoundary)
 	assert.ErrorIs(t, err, tradewind.ErrNilPosition)
 

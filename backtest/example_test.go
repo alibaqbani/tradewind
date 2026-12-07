@@ -8,7 +8,6 @@ import (
 	"github.com/alibaqbani/tradewind/backtest"
 )
 
-// buyFirst buys on the first candle and holds.
 type buyFirst struct{}
 
 func (buyFirst) OnCandle(_ context.Context, state backtest.State) (backtest.Action, error) {

@@ -25,7 +25,7 @@ const (
 	FeeTypeTaker FeeType = "TAKER"
 )
 
-// EngineFillEvent represents an order fill event emitted by PaperMatchingEngine.
+// EngineFillEvent is the fill the matching engine reports to its handlers, carrying order, user, symbol, side, fill price and quantity, cumulative filled quantity, whether the order is now full, and the fee charged with its rate and maker/taker type.
 type EngineFillEvent struct {
 	OrderID   string    `json:"order_id"`
 	UserID    string    `json:"user_id"`
@@ -42,10 +42,10 @@ type EngineFillEvent struct {
 	Timestamp time.Time `json:"timestamp"`
 }
 
-// FillHandler defines a callback function for fill events.
+// FillHandler is a callback the engine invokes with each EngineFillEvent, registered with PaperMatchingEngine.OnFill; the adapter installs one to update the order store and publish order events.
 type FillHandler func(event *EngineFillEvent)
 
-// PaperEngineConfig configures the PaperMatchingEngine instance.
+// PaperEngineConfig tunes a PaperMatchingEngine: maker and taker fee rates, simulated latency, market-impact settings, and margin tiers; a nil config takes the defaults of standard fee rates, no latency, and the default impact config.
 type PaperEngineConfig struct {
 	MakerFeeRate  float64
 	TakerFeeRate  float64
@@ -77,7 +77,6 @@ type PaperMatchingEngine struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	// Internal state tracking
 	currentDepths map[string]*Depth
 	orderBooks    map[string]*OrderBook
 	orders        map[string]*Order
@@ -197,12 +196,12 @@ func (pme *PaperMatchingEngine) getDepth(symbol string) *Depth {
 	return nil
 }
 
-// SetPrecisionRules updates the precision validator rules for a symbol.
+// SetPrecisionRules installs rule in the engine's precision validator, replacing any rule already held for the same symbol.
 func (pme *PaperMatchingEngine) SetPrecisionRules(rule MarketRules) {
 	pme.validator.SetRule(rule)
 }
 
-// BestBidAsk returns the current best bid and ask prices from the order book.
+// BestBidAsk returns the best bid and ask for the first symbol given, or for the default book when none is given; a nil receiver or an unknown symbol yields 0, 0.
 func (pme *PaperMatchingEngine) BestBidAsk(symbols ...string) (bestBid, bestAsk float64) {
 	if pme == nil {
 		return 0, 0
@@ -221,7 +220,7 @@ func (pme *PaperMatchingEngine) BestBidAsk(symbols ...string) (bestBid, bestAsk 
 	return ob.BestBidAsk()
 }
 
-// OnFill registers a callback for fill events.
+// OnFill appends handler to the handlers invoked on every fill event, in registration order.
 func (pme *PaperMatchingEngine) OnFill(handler FillHandler) {
 	pme.mu.Lock()
 	defer pme.mu.Unlock()
@@ -242,7 +241,7 @@ func (pme *PaperMatchingEngine) SetPosition(pos *MarginPosition) {
 	pme.positions[key] = pos
 }
 
-// Position retrieves an internal margin position by userID and symbol.
+// Position returns a copy of the internal margin position for userID and symbol, and false when no such position is held; mutating the copy never affects the engine.
 func (pme *PaperMatchingEngine) Position(userID, symbol string) (*MarginPosition, bool) {
 	pme.mu.RLock()
 	defer pme.mu.RUnlock()
@@ -320,10 +319,8 @@ func (pme *PaperMatchingEngine) ApplyTrade(trade *Trade) error {
 		}
 		pme.mu.Unlock()
 
-		// Calculate Maker fee (0.02%)
 		feeAmount := fill.FillQty * fill.Price * pme.makerFeeRate
 
-		// Mark in LatencyBuffer if full/partial
 		_, _ = pme.latencyBuffer.FillOrder(fill.OrderID, fill.FilledQty, fill.Price)
 
 		event := EngineFillEvent{
@@ -348,7 +345,8 @@ func (pme *PaperMatchingEngine) ApplyTrade(trade *Trade) error {
 	return nil
 }
 
-// ApplyFunding updates funding payments for open margin positions.
+// ApplyFunding settles funding only for open margin positions in symbol, and only once an 8-hour boundary has passed since each position's last funding time;
+// the first ProcessFunding error aborts the rest and is returned.
 func (pme *PaperMatchingEngine) ApplyFunding(symbol string, markPrice, fundingRate float64, now time.Time) error {
 	pme.mu.Lock()
 	defer pme.mu.Unlock()
@@ -509,7 +507,6 @@ func (pme *PaperMatchingEngine) matchOrder(ord *Order) (*Order, error) {
 	case OrderTypeLimit:
 		return pme.matchLimitOrder(ord, depth, ob)
 	default:
-		// Default to limit matching logic for custom types
 		return pme.matchLimitOrder(ord, depth, ob)
 	}
 }
@@ -527,10 +524,8 @@ func (pme *PaperMatchingEngine) matchMarketOrder(ord *Order, depth *Depth, ob *O
 		return ord, ErrInsufficientLiquidity
 	}
 
-	// Apply Almgren-Chriss Market Impact
 	effectivePrice, _, _ := pme.impactConfig.ApplyImpact(vwap, filledQty, ord.Side, depth)
 
-	// Calculate Taker Fee (0.05%)
 	feeAmount := filledQty * effectivePrice * pme.takerFeeRate
 
 	isFull := (ord.Quantity - filledQty) < 1e-9
@@ -774,7 +769,7 @@ func (pme *PaperMatchingEngine) emitFillEvent(event *EngineFillEvent) {
 	}
 }
 
-// Close gracefully stops the PaperMatchingEngine.
+// Close marks the engine closed, cancels its context, closes the latency buffer, and waits for in-flight work; a second call returns nil immediately.
 func (pme *PaperMatchingEngine) Close() error {
 	pme.mu.Lock()
 	if pme.closed {

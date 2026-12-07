@@ -12,7 +12,6 @@ import (
 
 const testUserID = "user1"
 
-// MockPublisher is a mock implementation of the Publisher interface.
 type MockPublisher struct {
 	mock.Mock
 }
@@ -70,7 +69,7 @@ func (m *MockSettingsStore) GetSettingsBySymbol(ctx context.Context, exchange, s
 	return args.Get(0).([]*Settings), args.Error(1)
 }
 
-// MockStore is a mock implementation of the PositionStore interface for testing error handling.
+// MockStore is a scripted PositionStore for error-handling tests.
 type MockStore struct {
 	mock.Mock
 }
@@ -164,7 +163,7 @@ func TestPositions_OpenPosition_PriceDeviationRejected(t *testing.T) {
 		Side:         PositionSideLong,
 		EntryPrice:   1.49, // BTC position with XRP price ($1.49)
 		Notional:     100.0,
-		ContextPrice: 79293.00, // Real market price
+		ContextPrice: 79293.00,
 	}
 
 	p, err := positions.OpenPosition(ctx, params)
@@ -382,9 +381,8 @@ func TestPositions_OpenPosition(t *testing.T) {
 		EntryPrice: 50000,
 		Notional:   50000.0,
 	}
-	expectedQuantity := params.Notional / params.EntryPrice // 1.0
+	expectedQuantity := params.Notional / params.EntryPrice
 
-	// Expect PublishPositionEvent to be called
 	publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeOpened).Return(nil)
 
 	p, err := positions.OpenPosition(ctx, params)
@@ -399,7 +397,6 @@ func TestPositions_OpenPosition(t *testing.T) {
 	assert.Equal(t, expectedQuantity, p.Size)
 	assert.Equal(t, params.EntryPrice, p.EntryPrice)
 
-	// Verify in store
 	retrieved, err := store.Get(ctx, testUserID, p.ID)
 	assert.NoError(t, err)
 	assert.Equal(t, p.ID, retrieved.ID)
@@ -425,7 +422,7 @@ func TestPositions_UpdatePrice_Throttling(t *testing.T) {
 	}
 	_ = store.Save(ctx, "", p1)
 
-	// PublishPositionEvent should be called exactly once for rapid succession within 100ms
+	// PublishPositionEvent fires at most once per 100ms throttle window.
 	publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeUpdated).Return(nil).Once()
 
 	for i := 0; i < 5; i++ {
@@ -488,14 +485,12 @@ func TestPositions_ClosePosition(t *testing.T) {
 	expectedTotalFees := 75.4745
 	expectedRealizedPnL := 873.5255
 
-	// Expect PublishPositionEvent to be called
 	publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
 
 	closed, err := positions.ClosePosition(ctx, userID, p.ID, exitPrice, "")
 	assert.NoError(t, err)
 	assert.NotNil(t, closed)
 
-	// Verify in store
 	updated, err := store.Get(ctx, userID, p.ID)
 	assert.NoError(t, err)
 	assert.Equal(t, PositionStatusClosed, updated.Status)
@@ -651,7 +646,7 @@ func TestPositions_UpdatePrice(t *testing.T) {
 	publisher := new(MockPublisher)
 	positions := NewPositions(store, publisher, nil)
 
-	// Using empty string for global updates in UpdatePrice as per current implementation
+	// The empty user ID is deliberate: this position receives global price updates.
 	p1 := &Position{
 		ID:           "pos1",
 		UserID:       "",
@@ -775,8 +770,8 @@ func TestPositions_ResolveFeeRate_OrderTypeAware(t *testing.T) {
 
 		userSet := &Settings{
 			UserID:       testUserID,
-			MakerFeeRate: 0.0002, // 0.02%
-			TakerFeeRate: 0.0006, // 0.06%
+			MakerFeeRate: 0.0002,
+			TakerFeeRate: 0.0006,
 		}
 		mockSettings.On("GetSettings", ctx, testUserID).Return(userSet, nil)
 
@@ -1295,7 +1290,7 @@ func TestPositions_ListPositionsClosedSince(t *testing.T) {
 func TestPositions_NilPublisherSafety(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
-	positions := NewPositions(store, nil, nil) // positions.publisher == nil
+	positions := NewPositions(store, nil, nil)
 
 	params := OpenPositionParams{
 		UserID:     testUserID,
@@ -1305,17 +1300,14 @@ func TestPositions_NilPublisherSafety(t *testing.T) {
 		Notional:   50000.0,
 	}
 
-	// 1. OpenPosition with nil publisher must not panic
 	pos, err := positions.OpenPosition(ctx, params)
 	assert.NoError(t, err)
 	assert.NotNil(t, pos)
 
-	// 2. UpdatePosition with nil publisher must not panic
 	pos.CurrentPrice = 51000.0
 	err = positions.UpdatePosition(ctx, pos)
 	assert.NoError(t, err)
 
-	// 3. ClosePosition with nil publisher must not panic
 	_, err = positions.ClosePosition(ctx, testUserID, pos.ID, 51000.0, "TP")
 	assert.NoError(t, err)
 }

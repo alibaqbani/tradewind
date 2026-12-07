@@ -48,7 +48,6 @@ func (m *enforcerMockSettingsStore) GetSettingsBySymbol(ctx context.Context, exc
 	return args.Get(0).([]*Settings), args.Error(1)
 }
 
-// MockEnforcerPositionManager is a mock implementation of EnforcerPositionManager.
 type MockEnforcerPositionManager struct {
 	mock.Mock
 }
@@ -112,7 +111,6 @@ func (m *MockEnforcerPositionManager) ClosePartialPosition(
 	return args.Get(0).(*Position), args.Error(1)
 }
 
-// MockEnforcerBus is a mock implementation of EnforcerBus.
 type MockEnforcerBus struct {
 	mock.Mock
 }
@@ -152,11 +150,9 @@ func TestRiskEnforcer_ZeroPrice_NoLiquidation(t *testing.T) {
 	// We don't expect ClosePosition to be called for a zero price.
 	// In the buggy version, it WILL be called.
 
-	// Test OnPriceUpdate with zero price
 	enforcer.OnPriceUpdate(ctx, pos, 0.0)
 
-	// Check if any liquidations were triggered (triggerLiquidation starts a goroutine)
-	// We wait a bit to be sure.
+	// triggerLiquidation starts a goroutine, so wait before asserting.
 	time.Sleep(100 * time.Millisecond)
 
 	pm.AssertNotCalled(t, "ClosePosition", mock.Anything, mock.Anything, "test-pos", mock.Anything, mock.Anything)
@@ -169,19 +165,16 @@ func TestRiskEnforcer_HandlePositionEvent(t *testing.T) {
 
 	p1 := &Position{ID: "pos1", UserID: "userA", Status: PositionStatusOpen}
 
-	// Open position event
 	enforcer.handlePositionEvent(context.Background(), &PositionEvent{
 		Type: EventTypeOpened,
 		Pos:  p1,
 	})
 
-	// Check cache
 	key := "userA:pos1"
 	val, ok := enforcer.cache.Load(key)
 	assert.True(t, ok)
 	assert.Equal(t, p1, val.(*Position))
 
-	// Update position event
 	p1.StopLoss = 55000
 	enforcer.handlePositionEvent(context.Background(), &PositionEvent{
 		Type: EventTypeUpdated,
@@ -200,14 +193,12 @@ func TestRiskEnforcer_HandlePositionEvent(t *testing.T) {
 	_, ok = enforcer.cache.Load(key)
 	assert.False(t, ok)
 
-	// Open again
 	p1.Status = PositionStatusOpen
 	enforcer.handlePositionEvent(context.Background(), &PositionEvent{
 		Type: EventTypeOpened,
 		Pos:  p1,
 	})
 
-	// Close position event
 	enforcer.handlePositionEvent(context.Background(), &PositionEvent{
 		Type: EventTypeClosed,
 		Pos:  p1,
@@ -216,7 +207,6 @@ func TestRiskEnforcer_HandlePositionEvent(t *testing.T) {
 	_, ok = enforcer.cache.Load(key)
 	assert.False(t, ok)
 
-	// Test nil event
 	enforcer.handlePositionEvent(context.Background(), &PositionEvent{Pos: nil})
 }
 

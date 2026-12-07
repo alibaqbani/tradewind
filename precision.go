@@ -19,7 +19,6 @@ var (
 	ErrQuantityPositive = errors.New("quantity must be positive")
 )
 
-// getDecimalPlaces returns the number of decimal places in a float step.
 func getDecimalPlaces(v float64) int {
 	if v <= 0 {
 		return 0
@@ -181,8 +180,7 @@ func canonicalizeSymbol(symbol string) string {
 	return s
 }
 
-// PrecisionValidator manages rules per symbol and validates/formats orders.
-// The zero value is not usable; use NewPrecisionValidator.
+// PrecisionValidator validates and formats orders against per-symbol rules; the zero value is not usable, use NewPrecisionValidator.
 type PrecisionValidator struct {
 	mu    sync.RWMutex
 	rules map[string]MarketRules
@@ -201,7 +199,7 @@ func NewPrecisionValidator(rules ...MarketRules) *PrecisionValidator {
 	return pv
 }
 
-// SetRule stores or updates market rules for a symbol.
+// SetRule stores rule under both its raw symbol and its separator-stripped canonical form, so later lookups match either spelling.
 func (pv *PrecisionValidator) SetRule(rule MarketRules) {
 	pv.mu.Lock()
 	defer pv.mu.Unlock()
@@ -209,18 +207,16 @@ func (pv *PrecisionValidator) SetRule(rule MarketRules) {
 	pv.rules[canonicalizeSymbol(rule.Symbol)] = rule
 }
 
-// Rule retrieves market rules for a symbol.
+// Rule returns the rules for symbol, trying an exact match first and then the separator-stripped canonical form, with false when neither is stored.
 func (pv *PrecisionValidator) Rule(symbol string) (MarketRules, bool) {
 	pv.mu.RLock()
 	defer pv.mu.RUnlock()
 
-	// Exact match
 	r, ok := pv.rules[symbol]
 	if ok {
 		return r, true
 	}
 
-	// Fallback to canonical match
 	r, ok = pv.rules[canonicalizeSymbol(symbol)]
 
 	return r, ok

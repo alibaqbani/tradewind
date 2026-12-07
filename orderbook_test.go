@@ -48,7 +48,6 @@ func TestOrderBook_ApplyDepth_SortingAndSnapshots(t *testing.T) {
 func TestOrderBook_ApplyDepth_DeltaUpdates(t *testing.T) {
 	ob := NewOrderBook()
 
-	// Initial snapshot
 	snapshot := &Depth{
 		Bids: []Level{
 			{Price: 100.0, Quantity: 2.0},
@@ -61,14 +60,13 @@ func TestOrderBook_ApplyDepth_DeltaUpdates(t *testing.T) {
 	}
 	require.NoError(t, ob.ApplyDepth(snapshot))
 
-	// Delta update: remove bid 99.0, update ask 101.0 qty, add bid 100.5
 	delta := &Depth{
 		Bids: []Level{
-			{Price: 99.0, Quantity: 0.0},  // remove
-			{Price: 100.5, Quantity: 1.0}, // new level
+			{Price: 99.0, Quantity: 0.0}, // remove
+			{Price: 100.5, Quantity: 1.0},
 		},
 		Asks: []Level{
-			{Price: 101.0, Quantity: 2.5}, // update
+			{Price: 101.0, Quantity: 2.5},
 		},
 	}
 	require.NoError(t, ob.ApplyDepthDelta(delta))
@@ -89,7 +87,6 @@ func TestOrderBook_ApplyDepth_DeltaUpdates(t *testing.T) {
 func TestOrderBook_ApplyDepth_CrossedBookAnomaly(t *testing.T) {
 	ob := NewOrderBook()
 
-	// Valid initial snapshot
 	validSnapshot := &Depth{
 		Bids: []Level{
 			{Price: 100.0, Quantity: 1.0},
@@ -117,7 +114,6 @@ func TestOrderBook_ApplyDepth_CrossedBookAnomaly(t *testing.T) {
 	assert.Equal(t, 100.0, bestBid)
 	assert.Equal(t, 101.0, bestAsk)
 
-	// Crossed delta update
 	crossedDelta := &Depth{
 		Bids: []Level{
 			{Price: 101.5, Quantity: 1.0},
@@ -193,7 +189,6 @@ func TestOrderBook_WalkMarketOrder_Buy(t *testing.T) {
 	assert.Equal(t, 2.5, filledQty)
 	assert.Equal(t, 0.0, remainingQty)
 
-	// Verify remaining asks
 	asks := ob.Asks()
 	require.Len(t, asks, 2)
 	assert.Equal(t, 101.0, asks[0].Price)
@@ -227,7 +222,6 @@ func TestOrderBook_WalkMarketOrder_Sell(t *testing.T) {
 	assert.Equal(t, 2.0, filledQty)
 	assert.Equal(t, 0.0, remainingQty)
 
-	// Verify remaining bids
 	bids := ob.Bids()
 	require.Len(t, bids, 2)
 	assert.Equal(t, 98.0, bids[0].Price)
@@ -239,11 +233,9 @@ func TestOrderBook_WalkMarketOrder_Sell(t *testing.T) {
 func TestOrderBook_WalkMarketOrder_InsufficientLiquidityAndPartialFill(t *testing.T) {
 	ob := NewOrderBook()
 
-	// Walk empty book
 	_, _, _, err := ob.WalkMarketOrder(SideBuy, 1.0)
 	assert.ErrorIs(t, err, ErrInsufficientLiquidity)
 
-	// Single ask level with qty 2.0
 	depth := &Depth{
 		Asks: []Level{
 			{Price: 100.0, Quantity: 2.0},
@@ -266,7 +258,6 @@ func TestOrderBook_WalkMarketOrder_InsufficientLiquidityAndPartialFill(t *testin
 func TestOrderBook_WalkMarketOrder_InvalidInputs(t *testing.T) {
 	ob := NewOrderBook()
 
-	// Nil depth
 	err := ob.ApplyDepth(nil)
 	assert.ErrorIs(t, err, ErrInvalidDepth)
 
@@ -277,7 +268,6 @@ func TestOrderBook_WalkMarketOrder_InvalidInputs(t *testing.T) {
 	_, _, _, err = ob.WalkMarketOrder(SideBuy, -1.5)
 	assert.ErrorIs(t, err, ErrInvalidQuantity)
 
-	// Unsupported side
 	depth := &Depth{
 		Bids: []Level{{Price: 100.0, Quantity: 1.0}},
 		Asks: []Level{{Price: 101.0, Quantity: 1.0}},
@@ -290,7 +280,6 @@ func TestOrderBook_WalkMarketOrder_InvalidInputs(t *testing.T) {
 func TestOrderBook_ConcurrentAccess(t *testing.T) {
 	ob := NewOrderBook()
 
-	// Seed book
 	require.NoError(t, ob.ApplyDepth(&Depth{
 		Bids: []Level{{Price: 100.0, Quantity: 1000.0}},
 		Asks: []Level{{Price: 101.0, Quantity: 1000.0}},
@@ -299,7 +288,6 @@ func TestOrderBook_ConcurrentAccess(t *testing.T) {
 	var wg sync.WaitGroup
 	stopChan := make(chan struct{})
 
-	// Goroutine writing depth updates
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -320,7 +308,6 @@ func TestOrderBook_ConcurrentAccess(t *testing.T) {
 		}
 	}()
 
-	// Goroutines walking market orders and querying prices
 	for worker := 0; worker < 5; worker++ {
 		wg.Add(1)
 		go func(id int) {

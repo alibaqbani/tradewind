@@ -54,8 +54,7 @@ import (
 	"time"
 )
 
-// Candle is one historical price candle. The root package has no candle
-// type; the harness defines its own input type.
+// Candle is the harness's own input type: the root package has no candle type.
 type Candle struct {
 	Time   time.Time
 	Open   float64
@@ -65,23 +64,20 @@ type Candle struct {
 	Volume float64
 }
 
-// HistoryStore supplies the historical candles for a replay. It has one
-// method: the harness reads candles, it never writes them.
+// HistoryStore is read-only: the harness reads candles, it never writes them.
 type HistoryStore interface {
 	// Candles returns the candles for the symbol in [start, end], in
 	// time order.
 	Candles(ctx context.Context, exchange, symbol string, start, end time.Time) ([]Candle, error)
 }
 
-// MemHistoryStore is an in-memory HistoryStore. Add candles with Add;
-// Candles returns the stored range in time order. It is safe for
-// concurrent use.
+// MemHistoryStore is safe for concurrent use. Add candles with Add; Candles returns the stored range in time order.
 type MemHistoryStore struct {
 	mu      sync.RWMutex
 	candles map[string][]Candle
 }
 
-// NewMemHistoryStore creates an empty in-memory history store.
+// NewMemHistoryStore returns an empty history store that keeps candles sorted by time and is safe for concurrent use; candles are added with Add.
 func NewMemHistoryStore() *MemHistoryStore {
 	return &MemHistoryStore{candles: make(map[string][]Candle)}
 }
@@ -90,8 +86,7 @@ func historyKey(exchange, symbol string) string {
 	return exchange + "\x00" + symbol
 }
 
-// Add appends candles for an exchange and symbol. The store keeps them
-// sorted by time.
+// Add appends candles and keeps them sorted by time.
 func (s *MemHistoryStore) Add(exchange, symbol string, candles ...Candle) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -105,8 +100,7 @@ func (s *MemHistoryStore) Add(exchange, symbol string, candles ...Candle) {
 	})
 }
 
-// Candles returns the stored candles for the symbol in [start, end], in
-// time order.
+// Candles returns the stored candles for exchange and symbol whose times fall in the inclusive range [start, end], in time order; an unknown symbol yields an empty slice and the error is always nil.
 func (s *MemHistoryStore) Candles(_ context.Context, exchange, symbol string, start, end time.Time) ([]Candle, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

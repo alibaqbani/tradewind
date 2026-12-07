@@ -11,7 +11,7 @@ type Limits struct {
 	MaxConsecutiveLosses int
 }
 
-// NewDefaultLimits returns the default guardrails.
+// NewDefaultLimits returns guardrails of 5 active symbols, 5% risk per trade, 10% daily loss, 20 open positions, and 10 consecutive losses, as plain values the settings validator checks against.
 func NewDefaultLimits() Limits {
 	return Limits{
 		MaxActiveSymbols:     5,

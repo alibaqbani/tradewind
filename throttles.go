@@ -11,7 +11,7 @@ import (
 
 const keyLossStreak = "loss_streak"
 
-// Throttler handles behavioral-based trading adjustments.
+// Throttler adjusts trading after win and loss streaks, shrinking position size or pausing trading from the streak thresholds in Settings, and routing prolonged loss streaks into per-symbol quarantine or shadow recovery when those defenses are enabled.
 type Throttler struct {
 	positionStore PositionStore
 	shadowEngine  *ShadowRecoveryEngine
@@ -35,7 +35,7 @@ func (t *Throttler) ensureStore() PositionStore {
 	return t.positionStore
 }
 
-// NewThrottler creates a new Throttler instance.
+// NewThrottler returns a throttler backed by store, or by a fresh in-memory position store when store is nil; only the first shadow engine argument is used, and the rest are ignored.
 func NewThrottler(store PositionStore, shadowEngine ...*ShadowRecoveryEngine) *Throttler {
 	if store == nil || isNilStore(store) {
 		store = NewMemPositionStore()
@@ -304,7 +304,8 @@ func (t *Throttler) RequiredConfidenceThreshold(lossStreak int, s *Settings) flo
 	return baseConf + (sniper-baseConf)*step
 }
 
-// RequiredConfidence gets the escalated confidence threshold for a user.
+// RequiredConfidence returns the confidence threshold escalated by the user's consecutive-loss streak, or 0.70 when userID is empty or s is nil;
+// a store error returns the un-escalated settings threshold alongside the error.
 func (t *Throttler) RequiredConfidence(ctx context.Context, userID string, s *Settings) (float64, error) {
 	if userID == "" || s == nil {
 		return 0.70, nil
@@ -360,7 +361,6 @@ func (t *Throttler) getClosedPositions(ctx context.Context, userID string) ([]*P
 		}
 	}
 
-	// Sort by UpdatedAt descending to get latest first
 	sort.Slice(closed, func(i, j int) bool {
 		return closed[i].UpdatedAt.After(closed[j].UpdatedAt)
 	})

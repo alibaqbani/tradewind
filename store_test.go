@@ -25,28 +25,23 @@ func TestMemStore_CRUD(t *testing.T) {
 		EntryPrice: 50000,
 	}
 
-	// Test Save
 	err := store.Save(ctx, userID, p)
 	assert.NoError(t, err)
 
-	// Test Get
 	retrieved, err := store.Get(ctx, userID, "pos1")
 	assert.NoError(t, err)
 	assert.Equal(t, p.ID, retrieved.ID)
 	assert.Equal(t, p.Symbol, retrieved.Symbol)
 	assert.Equal(t, p.Side, retrieved.Side)
 
-	// Test List
 	list, err := store.List(ctx, userID)
 	assert.NoError(t, err)
 	assert.Len(t, list, 1)
 	assert.Equal(t, p.ID, list[0].ID)
 
-	// Test Delete
 	err = store.Delete(ctx, userID, "pos1")
 	assert.NoError(t, err)
 
-	// Test Get after Delete
 	_, err = store.Get(ctx, userID, "pos1")
 	assert.Error(t, err)
 }
@@ -59,7 +54,6 @@ func TestMemStore_ThreadSafety_And_Immutability(t *testing.T) {
 	numGoroutines := 50
 	numOperations := 50
 
-	// Test concurrent access
 	wg.Add(numGoroutines)
 	for i := 0; i < numGoroutines; i++ {
 		go func(id int) {
@@ -91,7 +85,7 @@ func TestMemStore_ThreadSafety_And_Immutability(t *testing.T) {
 	_ = store.Save(ctx, "user1", p)
 
 	ret, _ := store.Get(ctx, "user1", "immutable")
-	ret.Size = 20 // Modify returned object
+	ret.Size = 20
 
 	retAgain, _ := store.Get(ctx, "user1", "immutable")
 	assert.Equal(t, float64(10), retAgain.Size, "Store state should not be affected by modifying returned pointer")

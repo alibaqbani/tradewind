@@ -18,7 +18,7 @@ type ImpactConfig struct {
 	Gamma float64 // Permanent impact scale factor (default: 0.1)
 }
 
-// NewDefaultImpactConfig creates an ImpactConfig populated with standard defaults.
+// NewDefaultImpactConfig returns an ImpactConfig with Eta 0.05, Alpha 0.6, and Gamma 0.1 for Almgren-Chriss temporary and permanent impact.
 func NewDefaultImpactConfig() *ImpactConfig {
 	return &ImpactConfig{
 		Eta:   0.05,
@@ -27,7 +27,6 @@ func NewDefaultImpactConfig() *ImpactConfig {
 	}
 }
 
-// defaultImpactConfig provides default market impact configuration.
 var defaultImpactConfig = NewDefaultImpactConfig()
 
 // ApplyImpact calculates the temporary and permanent price impact using default configuration.
@@ -40,14 +39,12 @@ func ApplyImpact(
 	return defaultImpactConfig.ApplyImpact(basePrice, size, side, depth)
 }
 
-// ApplyImpact calculates temporary and permanent price impact for a market order based on Almgren-Chriss framework.
+// ApplyImpact calculates temporary and permanent price impact for a market order.
 //
-// Temporary impact: \Delta P_temp = \eta * sgn(side) * (Q / TopDepth)^\alpha
-// Permanent impact: \Delta P_perm = \gamma * sgn(side) * (Q / TotalDepth)
+// Temporary impact: \u0394P_temp = \u03b7 * sgn(side) * (Q / TopDepth)^\u03b1
+// Permanent impact: \u0394P_perm = \u03b3 * sgn(side) * (Q / TotalDepth)
 //
-// Returns:
-//   - effectivePrice: basePrice + \Delta P_temp + \Delta P_perm
-//   - residualShift: \Delta P_perm (price shift to persist for subsequent executions)
+// effectivePrice is basePrice + \u0394P_temp + \u0394P_perm; residualShift is \u0394P_perm, the price shift to persist for subsequent executions.
 func (c *ImpactConfig) ApplyImpact(
 	basePrice float64,
 	size float64,
@@ -116,7 +113,6 @@ func (c *ImpactConfig) ApplyImpact(
 	return effectivePrice, residualShift, nil
 }
 
-// extractDepth returns the top level depth and total depth for the given side from normalized order book depth.
 func extractDepth(side Side, depth *Depth) (topDepth, totalDepth float64) {
 	if depth == nil {
 		return 0, 0

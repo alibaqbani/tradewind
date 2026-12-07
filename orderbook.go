@@ -26,7 +26,7 @@ type OrderBook struct {
 	tmpAsks []Level
 }
 
-// NewOrderBook initializes and returns a new OrderBook instance.
+// NewOrderBook returns an empty book with bids sorted highest-first and asks lowest-first, preallocating room for 100 levels a side.
 func NewOrderBook() *OrderBook {
 	return &OrderBook{
 		bids:    make([]Level, 0, 100),
@@ -124,7 +124,6 @@ func (ob *OrderBook) commitStagingLevels() {
 }
 
 // WalkMarketOrder consumes available liquidity level by level to execute a market order.
-// Returns computed VWAP, filled quantity, remaining unfilled quantity, and error if liquidity is insufficient.
 func (ob *OrderBook) WalkMarketOrder(side Side, qty float64) (vwap, filledQty, remainingQty float64, err error) {
 	if qty <= 0 {
 		return 0, 0, qty, ErrInvalidQuantity
@@ -200,7 +199,7 @@ func (ob *OrderBook) walkLevels(levels *[]Level, requestedQty float64) (totalCos
 	return totalCost, filledQty, remainingQty
 }
 
-// BestBidAsk returns the current best bid and ask prices.
+// BestBidAsk returns the highest bid and lowest ask currently in the book, or 0 for a side that has no levels.
 func (ob *OrderBook) BestBidAsk() (bestBid, bestAsk float64) {
 	ob.mu.RLock()
 	defer ob.mu.RUnlock()
@@ -237,7 +236,6 @@ func (ob *OrderBook) Asks() []Level {
 	return result
 }
 
-// applyDeltas applies incremental updates to a list of price levels.
 func applyDeltas(levels *[]Level, deltas []Level) {
 	for _, delta := range deltas {
 		found := false
@@ -245,10 +243,8 @@ func applyDeltas(levels *[]Level, deltas []Level) {
 			if (*levels)[i].Price == delta.Price {
 				found = true
 				if delta.Quantity <= 0 {
-					// Remove level
 					*levels = append((*levels)[:i], (*levels)[i+1:]...)
 				} else {
-					// Update quantity
 					(*levels)[i].Quantity = delta.Quantity
 				}
 

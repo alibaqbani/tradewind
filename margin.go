@@ -16,13 +16,13 @@ var (
 )
 
 const (
-	// DefaultClearancePenaltyRate is the 1.5% penalty applied during liquidation.
+	// DefaultClearancePenaltyRate is the 1.5% of notional deducted as a clearance penalty when EvaluatePosition finds a position liquidated.
 	DefaultClearancePenaltyRate = 0.015
-	// DefaultFundingInterval is the standard 8-hour funding settlement window.
+	// DefaultFundingInterval is the 8-hour window between funding settlements, used as the denominator when CalculateMarkPrice scales the funding rate by the time remaining.
 	DefaultFundingInterval = 8 * time.Hour
 )
 
-// MarginTier represents a maintenance margin tier based on position notional value.
+// MarginTier sets the maintenance margin rate, maximum leverage, and quick-deduct amount for positions whose notional falls in its [MinNotional, MaxNotional] band, with a zero or MaxFloat64 MaxNotional meaning no upper bound.
 type MarginTier struct {
 	Tier                  int     `json:"tier"`
 	MinNotional           float64 `json:"min_notional"`
@@ -32,14 +32,14 @@ type MarginTier struct {
 	MaintenanceAmount     float64 `json:"maintenance_amount"` // Quick deduct amount for tiered calculation
 }
 
-// DefaultMarginTiers returns standard perpetual futures maintenance margin tiers.
+// DefaultMarginTiers returns five tiers from 0.5% maintenance margin at up to 125x leverage for notionals under 50,000 to 10% at 10x above 10,000,000.
 func DefaultMarginTiers() []MarginTier {
 	return []MarginTier{
 		{
 			Tier:                  1,
 			MinNotional:           0,
 			MaxNotional:           50000,
-			MaintenanceMarginRate: 0.005, // 0.5%
+			MaintenanceMarginRate: 0.005,
 			MaxLeverage:           125.0,
 			MaintenanceAmount:     0,
 		},
@@ -47,7 +47,7 @@ func DefaultMarginTiers() []MarginTier {
 			Tier:                  2,
 			MinNotional:           50000,
 			MaxNotional:           250000,
-			MaintenanceMarginRate: 0.010, // 1.0%
+			MaintenanceMarginRate: 0.010,
 			MaxLeverage:           100.0,
 			MaintenanceAmount:     250, // 50,000 * (0.010 - 0.005)
 		},
@@ -55,7 +55,7 @@ func DefaultMarginTiers() []MarginTier {
 			Tier:                  3,
 			MinNotional:           250000,
 			MaxNotional:           1000000,
-			MaintenanceMarginRate: 0.025, // 2.5%
+			MaintenanceMarginRate: 0.025,
 			MaxLeverage:           50.0,
 			MaintenanceAmount:     4000,
 		},
@@ -63,7 +63,7 @@ func DefaultMarginTiers() []MarginTier {
 			Tier:                  4,
 			MinNotional:           1000000,
 			MaxNotional:           10000000,
-			MaintenanceMarginRate: 0.050, // 5.0%
+			MaintenanceMarginRate: 0.050,
 			MaxLeverage:           20.0,
 			MaintenanceAmount:     29000,
 		},
@@ -71,14 +71,14 @@ func DefaultMarginTiers() []MarginTier {
 			Tier:                  5,
 			MinNotional:           10000000,
 			MaxNotional:           math.MaxFloat64,
-			MaintenanceMarginRate: 0.100, // 10.0%
+			MaintenanceMarginRate: 0.100,
 			MaxLeverage:           10.0,
 			MaintenanceAmount:     529000,
 		},
 	}
 }
 
-// MarginPosition represents a perpetual futures position evaluated by the margin engine.
+// MarginPosition is the perpetual-futures position the margin engine evaluates: side, quantity, entry price, collateral, and leverage, plus LastFundingTime for 8-hour funding settlement.
 type MarginPosition struct {
 	ID              string       `json:"id"`
 	UserID          string       `json:"user_id"`
@@ -91,7 +91,7 @@ type MarginPosition struct {
 	LastFundingTime time.Time    `json:"last_funding_time"`
 }
 
-// LiquidationStatus contains position margin and liquidation evaluation metrics.
+// LiquidationStatus reports the margin engine's verdict on a position at a mark price: whether equity fell below the maintenance margin requirement, with the equity, margin ratio, liquidation price, and the clearance penalty and remaining collateral when liquidated.
 type LiquidationStatus struct {
 	IsLiquidated                 bool    `json:"is_liquidated"`
 	MarkPrice                    float64 `json:"mark_price"`
@@ -106,10 +106,10 @@ type LiquidationStatus struct {
 	LiquidationPrice             float64 `json:"liquidation_price"`
 }
 
-// EngineOption configures a MarginEngine instance.
+// EngineOption is a functional option passed to NewMarginEngine, for example WithMarginTiers to replace the default tiers or WithClearancePenaltyRate to change the liquidation penalty.
 type EngineOption func(*MarginEngine)
 
-// WithMarginTiers overrides the default margin tiers.
+// WithMarginTiers replaces the engine's tiers when NewMarginEngine applies the option, and silently keeps the current tiers when the slice is empty.
 func WithMarginTiers(tiers []MarginTier) EngineOption {
 	return func(e *MarginEngine) {
 		if len(tiers) > 0 {
@@ -118,7 +118,7 @@ func WithMarginTiers(tiers []MarginTier) EngineOption {
 	}
 }
 
-// WithClearancePenaltyRate overrides the default liquidation clearance penalty rate.
+// WithClearancePenaltyRate replaces the engine's liquidation penalty rate when NewMarginEngine applies the option, and silently keeps the current rate for a negative value.
 func WithClearancePenaltyRate(rate float64) EngineOption {
 	return func(e *MarginEngine) {
 		if rate >= 0 {
@@ -127,14 +127,14 @@ func WithClearancePenaltyRate(rate float64) EngineOption {
 	}
 }
 
-// MarginEngine calculates mark prices, tiered maintenance margin, liquidation statuses, and funding payments.
+// MarginEngine evaluates perpetual-futures margin: it derives mark prices from index prices and funding rates, picks the maintenance tier by notional, reports liquidation status, and settles 8-hour funding. It is safe for concurrent use and starts with the default tiers and a 1.5% clearance penalty.
 type MarginEngine struct {
 	mu          sync.RWMutex
 	tiers       []MarginTier
 	penaltyRate float64
 }
 
-// NewMarginEngine creates a new MarginEngine with default or customized settings.
+// NewMarginEngine returns an engine using the default tiers and the 1.5% clearance penalty, with each option applied in order; with no options the defaults stand.
 func NewMarginEngine(opts ...EngineOption) *MarginEngine {
 	e := &MarginEngine{
 		tiers:       DefaultMarginTiers(),
@@ -147,7 +147,7 @@ func NewMarginEngine(opts ...EngineOption) *MarginEngine {
 	return e
 }
 
-// SetTiers updates the maintenance margin tiers.
+// SetTiers replaces the engine's tiers for later calculations, returning ErrInvalidTiers and changing nothing when the slice is empty.
 func (e *MarginEngine) SetTiers(tiers []MarginTier) error {
 	if len(tiers) == 0 {
 		return ErrInvalidTiers
@@ -159,7 +159,8 @@ func (e *MarginEngine) SetTiers(tiers []MarginTier) error {
 	return nil
 }
 
-// Tier retrieves the matching MarginTier for a given notional position value.
+// Tier returns the tier whose notional band contains the absolute value of notional, falling back to a 0.5% / 125x tier when no tiers are set and to the last tier when notional exceeds every band;
+// a MaxNotional of 0 or less means unbounded.
 func (e *MarginEngine) Tier(notional float64) MarginTier {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -189,8 +190,7 @@ func (e *MarginEngine) Tier(notional float64) MarginTier {
 	return e.tiers[len(e.tiers)-1]
 }
 
-// CalculateMarkPrice calculates fair mark price based on index price, funding rate, and settlement time remaining.
-// Formula: MarkPrice = IndexPrice * (1 + FundingRate * (T_settle / 8h))
+// CalculateMarkPrice returns the fair mark price: MarkPrice = IndexPrice * (1 + FundingRate * (T_settle / 8h)).
 func CalculateMarkPrice(indexPrice, fundingRate float64, tSettle time.Duration) (float64, error) {
 	if indexPrice <= 0 {
 		return 0, ErrInvalidPrice
@@ -215,7 +215,7 @@ func CalculateMarkPriceWithRatio(indexPrice, fundingRate, tSettleRatio float64) 
 	return markPrice, nil
 }
 
-// CalculateMaintenanceMargin calculates total maintenance margin requirement for a given notional value.
+// CalculateMaintenanceMargin returns the tier's rate applied to the absolute notional, minus the tier's MaintenanceAmount, or the undiscounted amount when that deduction would go negative.
 func (e *MarginEngine) CalculateMaintenanceMargin(notional float64) float64 {
 	absNotional := math.Abs(notional)
 	tier := e.Tier(absNotional)
@@ -271,7 +271,8 @@ func (e *MarginEngine) CalculateLiquidationPrice(pos *MarginPosition) (float64, 
 	return liqPrice, nil
 }
 
-// EvaluatePosition calculates continuous unrealized PnL, equity, margin ratio, and liquidation trigger status.
+// EvaluatePosition values a position at markPrice, reporting unrealised P&L, equity, margin ratio, and whether equity has fallen below the maintenance requirement;
+// it returns an error for a nil position, non-positive quantity or prices, or negative collateral.
 func (e *MarginEngine) EvaluatePosition(pos *MarginPosition, markPrice float64) (*LiquidationStatus, error) {
 	if pos == nil {
 		return nil, ErrNilPosition
@@ -346,9 +347,7 @@ func (e *MarginEngine) EvaluatePosition(pos *MarginPosition, markPrice float64) 
 	}, nil
 }
 
-// CalculateFundingPayment calculates the funding payment collateral change for a position.
-// Payment = PositionSize * MarkPrice * FundingRate
-// Returns positive float if position receives funding, negative if position pays funding.
+// CalculateFundingPayment returns the funding payment collateral change: PositionSize * MarkPrice * FundingRate, positive when the position receives funding, negative when it pays.
 func CalculateFundingPayment(side PositionSide, quantity, markPrice, fundingRate float64) float64 {
 	if quantity <= 0 || markPrice <= 0 || fundingRate == 0 {
 		return 0
@@ -357,11 +356,9 @@ func CalculateFundingPayment(side PositionSide, quantity, markPrice, fundingRate
 	paymentMagnitude := quantity * markPrice * fundingRate
 
 	if side == PositionSideLong {
-		// Long pays when fundingRate > 0 (negative collateral change)
 		return -paymentMagnitude
 	}
 
-	// Short receives when fundingRate > 0 (positive collateral change)
 	return paymentMagnitude
 }
 
@@ -378,7 +375,6 @@ func NextFundingBoundary(t time.Time) time.Time {
 	case hour < 16:
 		nextHour = 16
 	default:
-		// Advance to 00:00 UTC of next day
 		return time.Date(year, month, day+1, 0, 0, 0, 0, time.UTC)
 	}
 

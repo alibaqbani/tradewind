@@ -202,7 +202,6 @@ func TestConsecutiveExecutionsPermanentShift(t *testing.T) {
 
 	basePrice := 100.0
 
-	// First execution
 	effPrice1, shift1, err1 := tradewind.ApplyImpact(basePrice, 5.0, tradewind.SideBuy, depth)
 	require.NoError(t, err1)
 	assert.Greater(t, shift1, 0.0)
@@ -229,7 +228,6 @@ func TestEdgeCases_ZeroAndFallbackDepths(t *testing.T) {
 	assert.False(t, math.IsNaN(effPrice))
 	assert.False(t, math.IsNaN(shift))
 
-	// Unknown side fallback
 	effPriceUnknown, _, errUnknown := tradewind.ApplyImpact(100.0, 5.0, tradewind.Side("UNKNOWN"), depthWithZeroTop)
 	require.NoError(t, errUnknown)
 	assert.Greater(t, effPriceUnknown, 100.0)
