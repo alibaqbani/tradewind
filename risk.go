@@ -485,7 +485,7 @@ func (m *Risk) validateSetupRiskLimits(ctx context.Context, setup *Setup, size f
 		return false, fmt.Sprintf("Maximum number of open positions (%d) reached", userSettings.MaxOpenPositions), nil
 	}
 
-	if userSettings.SmartDrawdownDefenseEnabled && userSettings.PerSymbolQuarantineEnabled {
+	if userSettings.DrawdownDefenseEnabled && userSettings.PerSymbolQuarantineEnabled {
 		if quarantined, qReason, qErr := m.throttler.IsSymbolQuarantined(ctx, setup.UserID, setup.Symbol, userSettings); qErr == nil && quarantined {
 			return false, qReason, nil
 		}

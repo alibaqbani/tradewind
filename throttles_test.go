@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestThrottler_SmartDrawdownDefense(t *testing.T) {
+func TestThrottler_DrawdownDefense(t *testing.T) {
 	ctx := context.Background()
 	userID := "test-smart-drawdown-user"
 
@@ -20,7 +20,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		shadowEngine := tradewind.NewShadowRecoveryEngine()
 		throttler := tradewind.NewThrottler(store, shadowEngine)
 		s := tradewind.NewDefaultSettings(userID)
-		s.SmartDrawdownDefenseEnabled = true
+		s.DrawdownDefenseEnabled = true
 		s.LossStreakDecayRate = 0.65
 
 		p1 := &tradewind.Position{
@@ -60,7 +60,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		store := tradewind.NewMemPositionStore()
 		throttler := tradewind.NewThrottler(store)
 		s := tradewind.NewDefaultSettings(userID)
-		s.SmartDrawdownDefenseEnabled = true
+		s.DrawdownDefenseEnabled = true
 		s.ConfidenceThreshold = 0.70
 		s.LossStreakConfidenceCeiling = 0.85
 
@@ -96,7 +96,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		shadowEngine := tradewind.NewShadowRecoveryEngine()
 		throttler := tradewind.NewThrottler(store, shadowEngine)
 		s := tradewind.NewDefaultSettings(userID)
-		s.SmartDrawdownDefenseEnabled = true
+		s.DrawdownDefenseEnabled = true
 		s.ShadowRecoveryEnabled = true
 		s.PerSymbolQuarantineEnabled = false // Multi-symbol or global streak test
 
@@ -112,7 +112,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		assert.NoError(t, err)
 		assert.False(t, halted)
 		assert.Equal(t, 0.0, multiplier)
-		assert.Contains(t, reason, "Smart drawdown defense: 3 consecutive losses shifted system to shadow recovery mode")
+		assert.Contains(t, reason, "Drawdown defense: 3 consecutive losses shifted system to shadow recovery mode")
 
 		status, err := shadowEngine.RiskStatus(ctx)
 		assert.NoError(t, err)
@@ -145,7 +145,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		shadowEngine := tradewind.NewShadowRecoveryEngine()
 		throttler := tradewind.NewThrottler(store, shadowEngine)
 		s := tradewind.NewDefaultSettings(userID)
-		s.SmartDrawdownDefenseEnabled = true
+		s.DrawdownDefenseEnabled = true
 		s.ShadowRecoveryEnabled = true
 		s.PerSymbolQuarantineEnabled = false
 
@@ -185,7 +185,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		shadowEngine := tradewind.NewShadowRecoveryEngine()
 		throttler := tradewind.NewThrottler(store, shadowEngine)
 		s := tradewind.NewDefaultSettings(userID)
-		s.SmartDrawdownDefenseEnabled = true
+		s.DrawdownDefenseEnabled = true
 		s.ShadowRecoveryEnabled = true
 		s.PerSymbolQuarantineEnabled = false
 
@@ -222,7 +222,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		shadowEngine := tradewind.NewShadowRecoveryEngine()
 		throttler := tradewind.NewThrottler(store, shadowEngine)
 		s := tradewind.NewDefaultSettings(userID)
-		s.SmartDrawdownDefenseEnabled = true
+		s.DrawdownDefenseEnabled = true
 		s.ShadowRecoveryEnabled = true
 		s.PerSymbolQuarantineEnabled = false
 
@@ -267,7 +267,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		shadowEngine := tradewind.NewShadowRecoveryEngine()
 		throttler := tradewind.NewThrottler(store, shadowEngine)
 		s := tradewind.NewDefaultSettings(userID)
-		s.SmartDrawdownDefenseEnabled = true
+		s.DrawdownDefenseEnabled = true
 		s.ShadowRecoveryEnabled = true
 		s.PerSymbolQuarantineEnabled = false
 
@@ -300,7 +300,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		store := tradewind.NewMemPositionStore()
 		throttler := tradewind.NewThrottler(store)
 		s := tradewind.NewDefaultSettings(userID)
-		s.SmartDrawdownDefenseEnabled = true
+		s.DrawdownDefenseEnabled = true
 		s.PerSymbolQuarantineEnabled = true
 
 		// 3 losses isolated on BTCUSDT
@@ -340,7 +340,7 @@ func TestThrottler_LegacyBehavior(t *testing.T) {
 	throttler := tradewind.NewThrottler(store)
 	userID := "legacy-user"
 	s := tradewind.NewDefaultSettings(userID)
-	s.SmartDrawdownDefenseEnabled = false // Legacy mode
+	s.DrawdownDefenseEnabled = false // Drawdown defense off: the threshold path applies
 
 	ctx := context.Background()
 

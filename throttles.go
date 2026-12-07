@@ -69,14 +69,14 @@ func (t *Throttler) CalculateThrottles(ctx context.Context, userID string, s *Se
 
 	winStreak, lossStreak, lastLossTime := t.calculateStreaks(closed)
 
-	if s.SmartDrawdownDefenseEnabled {
-		return t.applySmartDrawdown(ctx, winStreak, lossStreak, lastLossTime, s, closed)
+	if s.DrawdownDefenseEnabled {
+		return t.applyDrawdownDefense(ctx, winStreak, lossStreak, lastLossTime, s, closed)
 	}
 
 	return t.applyThresholds(winStreak, lossStreak, lastLossTime, s)
 }
 
-func (t *Throttler) applySmartDrawdown(ctx context.Context, winStreak, lossStreak int, lastLossTime time.Time, s *Settings, closed []*Position) (multiplier float64, halted bool, haltUntil time.Time, reason string, err error) {
+func (t *Throttler) applyDrawdownDefense(ctx context.Context, winStreak, lossStreak int, lastLossTime time.Time, s *Settings, closed []*Position) (multiplier float64, halted bool, haltUntil time.Time, reason string, err error) {
 	if active, m, r := t.checkShadowRecoveryState(ctx, s, closed); active {
 		return m, false, time.Time{}, r, nil
 	}
@@ -200,7 +200,7 @@ func (t *Throttler) handlePauseStreak(ctx context.Context, lossStreak int, s *Se
 	if s.PerSymbolQuarantineEnabled {
 		singleSymbol, sym := t.isLossStreakSingleSymbol(closed, lossStreak)
 		if singleSymbol {
-			msg := fmt.Sprintf("Smart drawdown active: symbol %s quarantined (%d losses); unaffected pairs remain active", sym, lossStreak)
+			msg := fmt.Sprintf("Drawdown defense active: symbol %s quarantined (%d losses); unaffected pairs remain active", sym, lossStreak)
 			LogActivity(ctx, "RISK", "WARN", msg, sym, map[string]any{keyLossStreak: lossStreak})
 
 			return 1.0, false, time.Time{}, msg, nil
@@ -209,7 +209,7 @@ func (t *Throttler) handlePauseStreak(ctx context.Context, lossStreak int, s *Se
 
 	if s.ShadowRecoveryEnabled && t.shadowEngine != nil {
 		_, _ = t.shadowEngine.UpdateLossStreak(ctx, lossStreak)
-		msg := fmt.Sprintf("Smart drawdown defense: %d consecutive losses shifted system to shadow recovery mode", lossStreak)
+		msg := fmt.Sprintf("Drawdown defense: %d consecutive losses shifted system to shadow recovery mode", lossStreak)
 		LogActivity(ctx, "RISK", "WARN", msg, "", map[string]any{keyLossStreak: lossStreak})
 
 		return 0.0, false, time.Time{}, msg, nil
@@ -226,7 +226,7 @@ func (t *Throttler) handleLossStreakDecay(ctx context.Context, lossStreak int, s
 	multiplier = math.Pow(decayRate, float64(lossStreak))
 	reason = fmt.Sprintf("Size reduced %.0f%% due to %d consecutive losses (drawdown defense)", (1.0-multiplier)*100.0, lossStreak)
 
-	LogActivity(ctx, "RISK", "WARN", fmt.Sprintf("Smart Drawdown Defense activated: Position size reduced due to %d consecutive losses", lossStreak), "", map[string]any{keyLossStreak: lossStreak, "multiplier": multiplier})
+	LogActivity(ctx, "RISK", "WARN", fmt.Sprintf("Drawdown defense activated: Position size reduced due to %d consecutive losses", lossStreak), "", map[string]any{keyLossStreak: lossStreak, "multiplier": multiplier})
 
 	return multiplier, false, time.Time{}, reason, nil
 }
@@ -277,7 +277,7 @@ func (t *Throttler) RequiredConfidenceThreshold(lossStreak int, s *Settings) flo
 		baseConf = s.ConfidenceThreshold
 	}
 
-	if s == nil || !s.SmartDrawdownDefenseEnabled || lossStreak <= 0 {
+	if s == nil || !s.DrawdownDefenseEnabled || lossStreak <= 0 {
 		return baseConf
 	}
 
@@ -323,7 +323,7 @@ func (t *Throttler) RequiredConfidence(ctx context.Context, userID string, s *Se
 
 // IsSymbolQuarantined checks if a specific symbol is quarantined due to symbol-level loss streak.
 func (t *Throttler) IsSymbolQuarantined(ctx context.Context, userID, symbol string, s *Settings) (quarantined bool, reason string, err error) {
-	if userID == "" || symbol == "" || s == nil || !s.SmartDrawdownDefenseEnabled || !s.PerSymbolQuarantineEnabled {
+	if userID == "" || symbol == "" || s == nil || !s.DrawdownDefenseEnabled || !s.PerSymbolQuarantineEnabled {
 		return false, "", nil
 	}
 

@@ -58,7 +58,7 @@ type Settings struct {
 	PyramidingAllowed           bool              `json:"pyramiding_allowed"`
 	PyramidingMinRMultiple      float64           `json:"pyramiding_min_r_multiple"`
 	MaxDirectionalClusterPct    float64           `json:"max_directional_cluster_pct"`
-	SmartDrawdownDefenseEnabled bool              `json:"smart_drawdown_defense_enabled"`
+	DrawdownDefenseEnabled      bool              `json:"drawdown_defense_enabled"`
 	LossStreakConfidenceCeiling float64           `json:"loss_streak_confidence_ceiling"`
 	LossStreakDecayRate         float64           `json:"loss_streak_decay_rate"`
 	PerSymbolQuarantineEnabled  bool              `json:"per_symbol_quarantine_enabled"`
@@ -345,8 +345,8 @@ func NewDefaultSettings(userID ...string) *Settings {
 		// Confidence & Sizing Control
 		ConfidenceThreshold:  0.70,
 		SizingRiskMultiplier: 0.35,
-		// Smart Drawdown Defense
-		SmartDrawdownDefenseEnabled: true,
+		// Drawdown Defense
+		DrawdownDefenseEnabled:      true,
 		LossStreakConfidenceCeiling: 0.85,
 		LossStreakDecayRate:         0.65,
 		PerSymbolQuarantineEnabled:  true,
