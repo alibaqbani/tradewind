@@ -289,6 +289,17 @@ func TestRiskEnforcer_Lifecycle(t *testing.T) {
 	})
 }
 
+func TestRiskEnforcer_Options(t *testing.T) {
+	enforcer := NewRiskEnforcer(nil, nil, WithTickInterval(50*time.Millisecond), WithLiquidationTimeout(2*time.Second))
+	assert.Equal(t, 50*time.Millisecond, enforcer.tickInterval)
+	assert.Equal(t, 2*time.Second, enforcer.liquidationTimeout)
+
+	// Non-positive values keep the defaults.
+	defaults := NewRiskEnforcer(nil, nil, WithTickInterval(0), WithLiquidationTimeout(-1))
+	assert.Equal(t, 1*time.Second, defaults.tickInterval)
+	assert.Equal(t, 10*time.Second, defaults.liquidationTimeout)
+}
+
 func TestRiskEnforcer_Errors(t *testing.T) {
 	pm := new(MockEnforcerPositionManager)
 	bus := new(MockEnforcerBus)

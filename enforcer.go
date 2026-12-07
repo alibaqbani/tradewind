@@ -21,15 +21,48 @@ type RiskEnforcer struct {
 	trailingStops sync.Map // posID -> bool
 	posMu         sync.Mutex
 	wg            sync.WaitGroup
+
+	tickInterval       time.Duration
+	liquidationTimeout time.Duration
+}
+
+// EnforcerOption configures a RiskEnforcer; a nil option is ignored.
+type EnforcerOption func(*RiskEnforcer)
+
+// WithTickInterval sets how often Start re-checks cached positions; a non-positive duration keeps the 1s default.
+func WithTickInterval(d time.Duration) EnforcerOption {
+	return func(re *RiskEnforcer) {
+		if d > 0 {
+			re.tickInterval = d
+		}
+	}
+}
+
+// WithLiquidationTimeout sets how long a triggered liquidation may run before its context times out; a non-positive duration keeps the 10s default.
+func WithLiquidationTimeout(d time.Duration) EnforcerOption {
+	return func(re *RiskEnforcer) {
+		if d > 0 {
+			re.liquidationTimeout = d
+		}
+	}
 }
 
 // NewRiskEnforcer wires a RiskEnforcer to pm for position reads and bus for position events, without validating either; Start is what first uses the position manager.
-func NewRiskEnforcer(pm EnforcerPositionManager, bus EnforcerBus) *RiskEnforcer {
-	return &RiskEnforcer{
-		posManager: pm,
-		bus:        bus,
-		prices:     make(map[string]float64),
+func NewRiskEnforcer(pm EnforcerPositionManager, bus EnforcerBus, opts ...EnforcerOption) *RiskEnforcer {
+	re := &RiskEnforcer{
+		posManager:         pm,
+		bus:                bus,
+		prices:             make(map[string]float64),
+		tickInterval:       1 * time.Second,
+		liquidationTimeout: 10 * time.Second,
 	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(re)
+		}
+	}
+
+	return re
 }
 
 // SetSettingsStore sets the user settings store for protection parameters.
@@ -90,6 +123,8 @@ type protectionParams struct {
 	takerFee               float64
 }
 
+// getProtectionParams resolves the protection parameters for one position from its defaults, then the user's settings, then the fee provider.
+// Start calls it once per cached position per tick, so the settings store and fee provider are hit that often: both must be cheap and side-effect-free.
 func (re *RiskEnforcer) getProtectionParams(ctx context.Context, p *Position) protectionParams {
 	params := protectionParams{
 		autoBEEnabled:          true,
@@ -236,8 +271,9 @@ func (re *RiskEnforcer) getPrice(symbol string) (float64, bool) {
 	return price, ok
 }
 
-// Start loads every open position into the enforcement cache, subscribes to position events when a bus is set, then re-checks cached positions once a second until ctx ends, when it waits for pending liquidations and returns ctx.Err();
+// Start loads every open position into the enforcement cache, subscribes to position events when a bus is set, then re-checks cached positions every tickInterval (default 1s) until ctx ends, when it waits for pending liquidations and returns ctx.Err();
 // initialisation failures are only logged, never returned.
+// Each tick hits the settings store and the fee provider once per cached position (see getProtectionParams), so both must be cheap and side-effect-free.
 func (re *RiskEnforcer) Start(ctx context.Context) error {
 	LogInfo(ctx, "Risk Enforcer Started")
 
@@ -262,7 +298,7 @@ func (re *RiskEnforcer) Start(ctx context.Context) error {
 		}
 	}
 
-	ticker := time.NewTicker(1 * time.Second)
+	ticker := time.NewTicker(re.tickInterval)
 	defer ticker.Stop()
 
 	for {
@@ -349,7 +385,7 @@ func (re *RiskEnforcer) triggerLiquidation(ctx context.Context, p *Position, pri
 		defer re.liquidating.Delete(posID)
 
 		// Create a separate context for liquidation to ensure it completes even if parent is canceled
-		liqCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		liqCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), re.liquidationTimeout)
 		defer cancel()
 
 		if _, err := re.posManager.ClosePosition(liqCtx, uID, posID, closePrice, exitReason); err != nil {
