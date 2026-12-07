@@ -315,3 +315,6 @@ the `PositionStore` interface.
   orders only.
 - CHANGELOG history entries no longer name the private product this
   library was extracted from.
+- README and CONTRIBUTING now state Go 1.27.4+ as the required version:
+  govulncheck is clean only on Go 1.27.4 or later. The `go 1.27`
+  language directive in go.mod is unchanged.
