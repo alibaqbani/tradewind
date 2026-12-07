@@ -348,6 +348,11 @@ func (m *Positions) resolveExitFeeRate(ctx context.Context, p *Position, reason 
 }
 
 // ClosePosition marks a position as closed and calculates realized P&L.
+// The close price is moved adversely by the user's Slippage before P&L
+// is calculated: a long exit fills below the given price, a short exit
+// above it. A Slippage of 0 in settings means the 0.001 default, not no
+// slippage — the same zero-means-default rule the engine and the
+// enforcer use.
 // Realized P&L accumulates across partial closes, so the final close
 // holds the trade's total realised P&L, not just the last fraction's.
 func (m *Positions) ClosePosition(ctx context.Context, userID, id string, price float64, reason string) (*Position, error) {
@@ -410,10 +415,11 @@ func (m *Positions) resolveClosePrice(ctx context.Context, p *Position, price fl
 }
 
 func (m *Positions) applyAdverseExitSlippage(ctx context.Context, p *Position, price float64) float64 {
-	// Paper-only library: slippage always applies.
+	// Paper-only library: slippage always applies. A Slippage of 0 in
+	// settings means the default, not no slippage.
 	slippage := 0.001
 	if m.settingsStore != nil {
-		if set, err := m.settingsStore.GetSettings(ctx, p.UserID); err == nil && set != nil {
+		if set, err := m.settingsStore.GetSettings(ctx, p.UserID); err == nil && set != nil && set.Slippage > 0 {
 			slippage = set.Slippage
 		}
 	}

@@ -613,6 +613,60 @@ func TestPositions_AdverseExitSlippage(t *testing.T) {
 		assert.NoError(t, err)
 		assert.InDelta(t, 1001.0, closed.CurrentPrice, 0.0001)
 	})
+
+	t.Run("Zero slippage in settings means the default", func(t *testing.T) {
+		settingsStore := NewMemSettingsStore()
+		set := NewDefaultSettings(userID)
+		set.Slippage = 0
+		require.NoError(t, settingsStore.SaveSettings(ctx, set))
+		positions.SetSettingsStore(settingsStore)
+
+		p := &Position{
+			ID:         "long-slippage-zero",
+			UserID:     userID,
+			Symbol:     "BTCUSDT",
+			Side:       PositionSideLong,
+			Status:     PositionStatusOpen,
+			Quantity:   1.0,
+			Notional:   1000.0,
+			EntryPrice: 1000.0,
+		}
+		_ = store.Save(ctx, userID, p)
+
+		_, err := positions.ClosePosition(ctx, userID, p.ID, 1000.0, "TP")
+		assert.NoError(t, err)
+
+		closed, err := store.Get(ctx, userID, p.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, 999.0, closed.CurrentPrice)
+	})
+
+	t.Run("Explicit slippage in settings overrides the default", func(t *testing.T) {
+		settingsStore := NewMemSettingsStore()
+		set := NewDefaultSettings(userID)
+		set.Slippage = 0.002
+		require.NoError(t, settingsStore.SaveSettings(ctx, set))
+		positions.SetSettingsStore(settingsStore)
+
+		p := &Position{
+			ID:         "long-slippage-explicit",
+			UserID:     userID,
+			Symbol:     "BTCUSDT",
+			Side:       PositionSideLong,
+			Status:     PositionStatusOpen,
+			Quantity:   1.0,
+			Notional:   1000.0,
+			EntryPrice: 1000.0,
+		}
+		_ = store.Save(ctx, userID, p)
+
+		_, err := positions.ClosePosition(ctx, userID, p.ID, 1000.0, "TP")
+		assert.NoError(t, err)
+
+		closed, err := store.Get(ctx, userID, p.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, 998.0, closed.CurrentPrice)
+	})
 }
 
 func TestPositions_ClosePosition_Short(t *testing.T) {
@@ -928,16 +982,18 @@ func TestPositions_FeeSettlement_OpenAndCloseTypes(t *testing.T) {
 		assert.Equal(t, 10.0, p.EntryFee) // 50000 * 0.0002
 
 		// Close via Take Profit (resting limit order -> Maker rate).
-		// The mock settings carry Slippage 0, so no exit slippage applies.
+		// The mock settings carry Slippage 0, which means the 0.001
+		// default, so the exit fills at 52000 * (1 - 0.001).
+		closePrice := 52000.0 * (1 - 0.001)
 		_, err = positions.ClosePosition(ctx, testUserID, p.ID, 52000.0, "TAKE_PROFIT")
 		assert.NoError(t, err)
 
 		closed, err := store.Get(ctx, testUserID, p.ID)
 		assert.NoError(t, err)
-		assert.Equal(t, 10.4, closed.ExitFee) // 52000 * 1.0 * 0.0002
-		assert.Equal(t, 20.4, closed.TotalFees)
-		assert.Equal(t, 2000.0, closed.GrossPnL)
-		assert.Equal(t, 1979.6, closed.RealizedPnL)
+		assert.InDelta(t, closePrice*1.0*0.0002, closed.ExitFee, 1e-9)
+		assert.InDelta(t, 10.0+closePrice*1.0*0.0002, closed.TotalFees, 1e-9)
+		assert.InDelta(t, (closePrice-50000.0)*1.0, closed.GrossPnL, 1e-9)
+		assert.InDelta(t, (closePrice-50000.0)*1.0-(10.0+closePrice*1.0*0.0002), closed.RealizedPnL, 1e-9)
 
 		bus.AssertExpectations(t)
 		mockSettings.AssertExpectations(t)
@@ -975,16 +1031,18 @@ func TestPositions_FeeSettlement_OpenAndCloseTypes(t *testing.T) {
 		assert.InDelta(t, 30.0, p.EntryFee, 1e-6) // 50000 * 0.0006
 
 		// Close via Stop Loss (aggressive market stop -> Taker rate).
-		// The mock settings carry Slippage 0, so no exit slippage applies.
+		// The mock settings carry Slippage 0, which means the 0.001
+		// default, so the exit fills at 49000 * (1 - 0.001).
+		closePrice := 49000.0 * (1 - 0.001)
 		_, err = positions.ClosePosition(ctx, testUserID, p.ID, 49000.0, "STOP_LOSS")
 		assert.NoError(t, err)
 
 		closed, err := store.Get(ctx, testUserID, p.ID)
 		assert.NoError(t, err)
-		assert.InDelta(t, 29.4, closed.ExitFee, 1e-6) // 49000 * 1.0 * 0.0006
-		assert.InDelta(t, 59.4, closed.TotalFees, 1e-6)
-		assert.InDelta(t, -1000.0, closed.GrossPnL, 1e-6)
-		assert.InDelta(t, -1059.4, closed.RealizedPnL, 1e-6)
+		assert.InDelta(t, closePrice*1.0*0.0006, closed.ExitFee, 1e-6)
+		assert.InDelta(t, 30.0+closePrice*1.0*0.0006, closed.TotalFees, 1e-6)
+		assert.InDelta(t, (closePrice-50000.0)*1.0, closed.GrossPnL, 1e-6)
+		assert.InDelta(t, (closePrice-50000.0)*1.0-(30.0+closePrice*1.0*0.0006), closed.RealizedPnL, 1e-6)
 
 		bus.AssertExpectations(t)
 		mockSettings.AssertExpectations(t)
