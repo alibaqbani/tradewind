@@ -369,6 +369,12 @@ func (m *Positions) ClosePosition(ctx context.Context, userID, id string, price 
 			return fmt.Errorf("failed to save closed position: %w", err)
 		}
 
+		if m.journaler != nil {
+			if err := m.journaler.LogEntry(txCtx, p); err != nil {
+				return fmt.Errorf("failed to log trade exit in journal: %w", err)
+			}
+		}
+
 		return nil
 	})
 	if err != nil {
@@ -710,6 +716,13 @@ func (m *Positions) savePartialClose(ctx context.Context, userID string, p, part
 		}
 		if err := store.Save(txCtx, userID, partialPos); err != nil {
 			return fmt.Errorf("failed to save closed leg of partial close: %w", err)
+		}
+
+		// The closed leg is the lifecycle entry: the remainder stays open.
+		if m.journaler != nil {
+			if err := m.journaler.LogEntry(txCtx, partialPos); err != nil {
+				return fmt.Errorf("failed to log partial close in journal: %w", err)
+			}
 		}
 
 		return nil

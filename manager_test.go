@@ -770,10 +770,37 @@ func TestPositions_Journaling(t *testing.T) {
 	}
 
 	bus.On("PublishPositionEvent", ctx, mock.Anything, mock.Anything).Return(nil)
-	journaler.On("LogEntry", ctx, mock.Anything).Return(nil)
+	journaler.On("LogEntry", ctx, mock.Anything).Return(nil).Times(2)
 
 	p, _ := positions.OpenPosition(ctx, params)
 	_, _ = positions.ClosePosition(ctx, testUserID, p.ID, 51000.0, "")
+
+	journaler.AssertExpectations(t)
+}
+
+func TestPositions_Journaling_PartialClose(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemPositionStore()
+	bus := new(MockBus)
+	journaler := new(MockJournaler)
+	positions := NewPositions(store, bus, journaler)
+
+	params := OpenPositionParams{
+		UserID:     testUserID,
+		Symbol:     "BTCUSDT",
+		Side:       PositionSideLong,
+		EntryPrice: 50000,
+		Quantity:   2.0,
+	}
+
+	bus.On("PublishPositionEvent", ctx, mock.Anything, mock.Anything).Return(nil)
+	// One entry for the open, one for the closed leg.
+	journaler.On("LogEntry", ctx, mock.Anything).Return(nil).Times(2)
+
+	p, err := positions.OpenPosition(ctx, params)
+	require.NoError(t, err)
+	_, err = positions.ClosePartialPosition(ctx, testUserID, p.ID, 51000.0, 1.0, "TP1")
+	require.NoError(t, err)
 
 	journaler.AssertExpectations(t)
 }
