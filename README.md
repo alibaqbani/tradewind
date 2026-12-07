@@ -81,7 +81,10 @@ only. **No real money moves, ever.**
   already committed to open positions and open orders, would exceed the
   user's initial paper-trading funds (default $10,000, from
   `Settings.InitialFunds`). It is a check only: no ledger is kept and no
-  funds are reserved. Reduce-only orders are exempt.
+  funds are reserved. Reduce-only orders are exempt. When the order
+  cannot be priced (no order price and no book price) the check fails
+  with `ErrNoReferencePrice` instead of passing silently; a store error
+  fails the check too.
 - **In-memory by default** — `MemPositionStore`, `MemOrderStore`, and
   `MemSettingsStore` are provided. Bring your own store by implementing
   `PositionStore`, `OrderStore`, or `SettingsStore`.
@@ -954,6 +957,11 @@ you hold to recompute its unrealized P&L, or fetch the position again.
 to the notional already committed to open positions and open orders,
 exceeds the user's paper funds (default $10,000). Reduce the order
 quantity or raise `Settings.InitialFunds`.
+
+**`ErrNoReferencePrice` on `PlaceOrder`.** The funds check cannot price
+the order: no order price is set and the book holds no price for the
+symbol. Feed market data with `ApplyDepth` first, or set the order
+price.
 
 **A limit order stays `NEW`.** Limit orders return `NEW` right away and
 are matched after the simulated latency delay. If it still has not

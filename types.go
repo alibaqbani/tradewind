@@ -149,6 +149,9 @@ var (
 
 	// ErrInsufficientFunds is returned by PlaceOrder when the order would exceed the user's initial paper-trading funds.
 	ErrInsufficientFunds = errors.New("insufficient paper funds: order notional exceeds available funds; reduce the order quantity or raise Settings.InitialFunds")
+
+	// ErrNoReferencePrice is returned by PlaceOrder when the funds check cannot price the order: no order price is set and the book holds no price for the symbol. Feed market data first, or set the order price.
+	ErrNoReferencePrice = errors.New("no reference price available for the funds check: feed market data or set the order price")
 )
 
 // Errors returned when opening, closing or updating positions.

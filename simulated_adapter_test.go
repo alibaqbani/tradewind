@@ -2,6 +2,7 @@ package tradewind_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -279,6 +280,70 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		mockBus.AssertExpectations(t)
 	})
 
+	t.Run("No reference price fails closed", func(t *testing.T) {
+		mockPos := new(mockPosService)
+		mockBus := new(mockBus)
+		mockStore := new(mockOrderStore)
+
+		adapter := newTestAdapter(t, ctx, mockPos, mockBus, nil)
+		adapter.SetOrderStore(mockStore)
+		defer func() {
+			_ = adapter.Close()
+		}()
+
+		// No order price and no depth in the book: the funds check
+		// cannot price the order, so it fails instead of passing
+		// silently. No store call is made: the check fails at price
+		// resolution, before loading committed funds.
+		order := &tradewind.Order{
+			UserID:   "user-1",
+			Symbol:   "BTCUSDT",
+			Side:     tradewind.SideBuy,
+			Type:     tradewind.OrderTypeMarket,
+			Quantity: 0.1,
+		}
+
+		filled, err := adapter.PlaceOrder(ctx, order)
+		assert.ErrorIs(t, err, tradewind.ErrNoReferencePrice)
+		assert.Nil(t, filled)
+
+		mockPos.AssertExpectations(t)
+		mockStore.AssertExpectations(t)
+		mockBus.AssertExpectations(t)
+	})
+
+	t.Run("Store error fails the funds check", func(t *testing.T) {
+		mockPos := new(mockPosService)
+		mockBus := new(mockBus)
+		mockStore := new(mockOrderStore)
+
+		adapter := newTestAdapter(t, ctx, mockPos, mockBus, nil)
+		adapter.SetOrderStore(mockStore)
+		defer func() {
+			_ = adapter.Close()
+		}()
+
+		mockPos.On("ListOpen", mock.Anything, "user-1").Return(nil, errors.New("position store down")).Once()
+
+		order := &tradewind.Order{
+			UserID:   "user-1",
+			Symbol:   "BTCUSDT",
+			Side:     tradewind.SideBuy,
+			Type:     tradewind.OrderTypeMarket,
+			Quantity: 0.1,
+			Price:    50000.0,
+		}
+
+		_, err := adapter.PlaceOrder(ctx, order)
+		assert.Error(t, err)
+		assert.Contains(t, err.Error(), "list open positions")
+		assert.NotErrorIs(t, err, tradewind.ErrInsufficientFunds)
+
+		mockPos.AssertExpectations(t)
+		mockStore.AssertExpectations(t)
+		mockBus.AssertExpectations(t)
+	})
+
 	t.Run("Rejected when halted", func(t *testing.T) {
 		mockPos := new(mockPosService)
 		mockBus := new(mockBus)
@@ -296,13 +361,18 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 			UserID:   "user-1",
 			Symbol:   "BTCUSDT",
 			Quantity: 1.0,
+			Price:    5000.0,
 		}
 
+		// Notional 5000 passes the funds check, so the order reaches
+		// the halt check.
+		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil).Once()
 		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeRejected).Return(nil).Once()
 
 		_, err = adapter.PlaceOrder(ctx, order)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "trading halted")
+		mockPos.AssertExpectations(t)
 		mockBus.AssertExpectations(t)
 	})
 
