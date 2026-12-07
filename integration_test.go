@@ -179,9 +179,10 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 	require.Equal(t, "take-profit", closedSince[0].CloseReason)
 
 	// Full close of the rest at 52000, about $9.50 for the remaining
-	// 0.005 BTC. RealizedPnL accumulates across closes, so the final
-	// record holds the trade total: about $14.00 ($4.50 from the
-	// partial close plus $9.50 from this close).
+	// 0.005 BTC. RealizedPnL accumulates across closes, so the returned
+	// position holds the trade total: about $14.00 ($4.50 from the
+	// partial close plus $9.50 from this close). The stored record
+	// carries only this close's fraction (asserted below).
 	closed, err := positions.ClosePosition(ctx, userID, pos.ID, 52000, "take-profit")
 	require.NoError(t, err)
 	require.Equal(t, tradewind.PositionStatusClosed, closed.Status)
@@ -194,6 +195,17 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 	closedSince, err = positions.ListPositionsClosedSince(ctx, userID, time.Now().Add(-time.Hour))
 	require.NoError(t, err)
 	require.Len(t, closedSince, 2)
+
+	// Each stored record carries only its own fraction: the partial leg
+	// $4.50 and the final close $9.50, so the listing sums to the
+	// $14.00 trade total without double-counting the leg.
+	for _, c := range closedSince {
+		if c.ID == pos.ID {
+			require.InDelta(t, (52000-fillPrice)*0.005, c.RealizedPnL, 1e-9)
+		} else {
+			require.InDelta(t, (51000-fillPrice)*0.005, c.RealizedPnL, 1e-9)
+		}
+	}
 
 	open, err = positions.ListOpen(ctx, userID)
 	require.NoError(t, err)

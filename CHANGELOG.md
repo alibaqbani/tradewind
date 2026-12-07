@@ -248,6 +248,13 @@ the `PositionStore` interface.
 
 ### Fixed
 
+- The final close of a multi-part trade no longer carries the trade's
+  total realised P&L in its stored record: the record now carries only
+  the final fraction, so listings of closed positions sum without
+  double-counting the partial legs (the daily-loss sum and the
+  consecutive-loss counter used to count one losing trade several
+  times). The position returned by `ClosePosition` still accumulates
+  to the trade total.
 - A take-profit exit now pays the maker fee for every spelling of
   the reason, not just the exact `TAKE_PROFIT` constant: `isTakeProfitReason`
   matches `take-profit`, `take_profit` and `TAKE_PROFIT`

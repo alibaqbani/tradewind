@@ -348,8 +348,11 @@ func (m *Positions) resolveExitFeeRate(ctx context.Context, p *Position, reason 
 }
 
 // ClosePosition marks a position as closed and calculates realized P&L.
-// Realized P&L accumulates across partial closes, so the final close
-// holds the trade's total realised P&L, not just the last fraction's.
+// Realized P&L accumulates across partial closes, so the returned
+// position holds the trade's total realised P&L, not just the last
+// fraction's. The stored closed record carries only this close's
+// fraction, so listings of closed positions sum without double-counting
+// the earlier legs.
 func (m *Positions) ClosePosition(ctx context.Context, userID, id string, price float64, reason string) (*Position, error) {
 	store := m.ensureStore()
 	p, err := m.Get(ctx, userID, id)
@@ -364,8 +367,15 @@ func (m *Positions) ClosePosition(ctx context.Context, userID, id string, price 
 	price = m.resolveClosePrice(ctx, p, price)
 	m.updateClosedPositionFields(ctx, p, price, reason)
 
+	// The record carries only this close's fraction: GrossPnL and
+	// TotalFees already describe the final fraction, so the record's
+	// realised P&L is their difference. The position itself keeps the
+	// accumulated total for the caller.
+	record := *p
+	record.RealizedPnL = p.GrossPnL - p.TotalFees
+
 	err = store.WithTx(ctx, func(txCtx context.Context) error {
-		if err := store.Save(txCtx, userID, p); err != nil {
+		if err := store.Save(txCtx, userID, &record); err != nil {
 			return fmt.Errorf("failed to save closed position: %w", err)
 		}
 
@@ -450,7 +460,9 @@ func (m *Positions) updateClosedPositionFields(ctx context.Context, p *Position,
 	// RealizedPnL accumulates across closes: a partial close already
 	// recorded its share in RealizedPnL, so this close adds only its
 	// own fraction's net P&L. GrossPnL and TotalFees describe this
-	// final fraction only; RealizedPnL is the trade total.
+	// final fraction only; RealizedPnL is the trade total. ClosePosition
+	// saves a copy whose RealizedPnL is only this fraction's net P&L,
+	// so the stored record does not repeat the earlier legs.
 	p.RealizedPnL += p.GrossPnL - p.TotalFees
 	p.UnrealizedPnL = 0
 }

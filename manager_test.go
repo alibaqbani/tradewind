@@ -1307,8 +1307,9 @@ func TestPositions_ClosePosition_AccumulatesRealizedPnL(t *testing.T) {
 	assert.InDelta(t, 1872.026, remaining.RealizedPnL, 1e-6)
 
 	// Full close of the remaining 1.0 BTC at 52000: the final
-	// fraction's realised P&L is again 1872.026, so the closed
-	// position must hold the total, 3744.052.
+	// fraction's realised P&L is again 1872.026, so the returned
+	// position holds the total, 3744.052. The stored record carries
+	// only this close's fraction, 1872.026.
 	closed, err := positions.ClosePosition(ctx, userID, pos.ID, 52000.0, "TP2")
 	assert.NoError(t, err)
 	assert.Equal(t, PositionStatusClosed, closed.Status)
@@ -1316,6 +1317,10 @@ func TestPositions_ClosePosition_AccumulatesRealizedPnL(t *testing.T) {
 	assert.InDelta(t, 1948.0, closed.GrossPnL, 1e-6)
 	assert.InDelta(t, 3744.052, closed.RealizedPnL, 1e-6)
 	assert.InDelta(t, 0.0, closed.UnrealizedPnL, 1e-12)
+
+	stored, err := store.Get(ctx, userID, pos.ID)
+	assert.NoError(t, err)
+	assert.InDelta(t, 1872.026, stored.RealizedPnL, 1e-6)
 }
 
 func TestPositions_ListPositionsClosedSince(t *testing.T) {
