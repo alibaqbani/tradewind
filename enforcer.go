@@ -94,13 +94,13 @@ type protectionParams struct {
 func (re *RiskEnforcer) getProtectionParams(ctx context.Context, p *Position) protectionParams {
 	params := protectionParams{
 		autoBEEnabled:          true,
-		autoBETriggerPct:       0.0120, // 1.20% buffer
+		autoBETriggerPct:       0.0030, // 0.30% buffer, same as NewDefaultSettings
 		trailingStopEnabled:    false,
 		trailingStopTriggerPct: 0.0060,
 		trailingStopATRMult:    1.50,
 		slippage:               0.001,
-		makerFee:               0.0002,
-		takerFee:               0.0005,
+		makerFee:               DefaultMakerFeeRate,
+		takerFee:               DefaultTakerFeeRate,
 	}
 
 	if re.settingsStore != nil {
@@ -242,7 +242,7 @@ func (re *RiskEnforcer) getPrice(symbol string) (float64, bool) {
 func (re *RiskEnforcer) Start(ctx context.Context) error {
 	LogInfo(ctx, "Risk Enforcer Started")
 
-	// 1. Initialize Cache from DB
+	// 1. Initialize cache from the position manager
 	// Multi-Tenancy: Use empty string to list all positions across all users for global enforcement.
 	positions, err := re.posManager.ListOpen(ctx, "")
 	if err != nil {
