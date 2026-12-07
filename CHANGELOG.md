@@ -297,3 +297,9 @@ the `PositionStore` interface.
   base-unit size to quote notional: `size` is already the trade
   notional in quote currency, and `price` does not affect the result.
   The code was already behaving this way; only the doc was wrong.
+- The funds check no longer passes an order it cannot price: when no
+  order price is set and the book holds no price for the symbol,
+  `PlaceOrder` fails with the new `ErrNoReferencePrice` instead of
+  skipping the check. A settings or position/order store error fails
+  the check too, instead of being silently ignored (an unknown user
+  still falls back to `DefaultInitialFunds`).
