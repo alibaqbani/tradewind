@@ -133,23 +133,26 @@ func (g *SimulatedAdapter) getStores() (OrderStore, Bus) {
 	return g.orderStore, g.bus
 }
 
-// PlaceOrder checks the order against the user's paper funds and the kill switch, saves and publishes it, then executes market orders at once and rests limit orders in the engine;
-// a nil order returns ErrOrderNil.
+// PlaceOrder checks the order against the kill switch first and then
+// the user's paper funds, saves and publishes it, then executes market
+// orders at once and rests limit orders in the engine; a nil order
+// returns ErrOrderNil. The order is prepared (its ID assigned) before
+// either check, so a rejection event always carries the order ID.
 func (g *SimulatedAdapter) PlaceOrder(ctx context.Context, order *Order) (*Order, error) {
 	if order == nil {
 		return nil, ErrOrderNil
 	}
 
-	if err := g.checkSufficientFunds(ctx, order); err != nil {
-		return nil, err
-	}
-
 	now := time.Now().UTC()
-	if err := g.checkTradingHalted(ctx, order, now); err != nil {
+	newOrder := g.prepareOrder(order, now)
+	if err := g.checkTradingHalted(ctx, &newOrder, now); err != nil {
 		return nil, err
 	}
 
-	newOrder := g.prepareOrder(order, now)
+	if err := g.checkSufficientFunds(ctx, &newOrder); err != nil {
+		return nil, err
+	}
+
 	g.saveAndPublishNewOrder(ctx, &newOrder)
 
 	if newOrder.Type == OrderTypeMarket {

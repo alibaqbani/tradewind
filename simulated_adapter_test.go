@@ -385,15 +385,35 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 			Price:    5000.0,
 		}
 
-		// Notional 5000 passes the funds check, so the order reaches
-		// the halt check.
-		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeRejected).Return(nil).Once()
+		// The halt check runs before the funds check, so no store
+		// call is made; the rejection event carries the prepared
+		// order, ID included.
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.MatchedBy(func(o *tradewind.Order) bool {
+			return o.ID != "" && o.Status == tradewind.OrderStatusRejected
+		}), tradewind.OrderEventTypeRejected).Return(nil).Once()
 
 		_, err = adapter.PlaceOrder(ctx, order)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "trading halted")
 		mockPos.AssertExpectations(t)
+		mockBus.AssertExpectations(t)
+
+		// A halted user with insufficient funds still gets the halt
+		// error, not the funds error.
+		bigOrder := &tradewind.Order{
+			UserID:   "user-1",
+			Symbol:   "BTCUSDT",
+			Quantity: 1000.0,
+			Price:    5000.0,
+		}
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.MatchedBy(func(o *tradewind.Order) bool {
+			return o.ID != "" && o.Status == tradewind.OrderStatusRejected
+		}), tradewind.OrderEventTypeRejected).Return(nil).Once()
+
+		_, err = adapter.PlaceOrder(ctx, bigOrder)
+		assert.Error(t, err)
+		assert.Contains(t, err.Error(), "trading halted")
+		assert.NotContains(t, err.Error(), "insufficient")
 		mockBus.AssertExpectations(t)
 	})
 
