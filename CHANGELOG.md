@@ -159,7 +159,7 @@ the `PositionStore` interface.
   instead of a silent fallback. `NewDefaultSettings` still defaults
   to Binance. Symbol validation stays fail-closed: setting symbols
   without a market list is still rejected with "cannot validate
-  symbols" (Nonstop's settings handler depends on that rejection).
+  symbols" (the host application's settings handler depends on that rejection).
 - `Risk.SizeFor` now sizes from its conviction argument: it overrides
   the setup's `Confidence` for the call (the caller's setup is not
   modified). Previously the argument was validated and then ignored,
@@ -185,7 +185,7 @@ the `PositionStore` interface.
   for `SizeFor`); the `SetupContext.StrategyWinRate` and
   `HawkesIntensity` fields; the `Position.Hurst` field and the
   `hurst` parameter it fed. The `(TASK-307)` comments and the
-  Nonstop name in the package docs are gone too.
+  private product's name in the package docs are gone too.
 - Dead error sentinels that were defined but never returned:
   `ErrInvalidOrder`, `ErrInvalidFundingRate`, `ErrConvictionTooLow`.
   `ErrInvalidConviction` stays: it is the live conviction error.
@@ -289,7 +289,7 @@ the `PositionStore` interface.
   on a candle is first stop-checked on the next candle;
   `Position.UpdatePnL` documents that the exit-fee estimate uses the
   entry rate.
-- Nonstop-adjacent residue language ("the origin", "N+1 DB writes")
+- Residue language from the origin product ("the origin", "N+1 DB writes")
   reworded; `doc.go`'s layout list now names `sizer.go` and `types.go`;
   SECURITY.md notes no tag exists yet; the backtest demo points at the
   StopLoss/TakeProfit brackets.
@@ -313,3 +313,5 @@ the `PositionStore` interface.
   `PlaceOrder` and the matching engine reject it with the new
   `ErrUnsupportedOrderType`. v1 supports market, limit and post-only
   orders only.
+- CHANGELOG history entries no longer name the private product this
+  library was extracted from.
