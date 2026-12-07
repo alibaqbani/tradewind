@@ -17,6 +17,10 @@ var (
 
 	// ErrUnsupportedOrderType is returned by PlaceOrder and matchOrder for an order type the engine cannot match. v1 supports market, limit and post-only orders only.
 	ErrUnsupportedOrderType = errors.New("unsupported order type: v1 supports market, limit and post-only orders")
+
+	// ErrReduceOnlyWrongSide is returned by PlaceOrder and ExecuteOrderDirect for a reduce-only order on the same side as
+	// the position: the position exists, but the order would add to it instead of reducing it.
+	ErrReduceOnlyWrongSide = errors.New("reduce-only order is on the same side as the position; a reduce-only order must reduce the position")
 )
 
 // FeeType represents the role in execution (Maker vs Taker).
@@ -361,6 +365,8 @@ func (pme *PaperMatchingEngine) ApplyFunding(symbol string, markPrice, fundingRa
 }
 
 // PlaceOrder validates precision, submits order to LatencyBuffer, and matches execution.
+// A reduce-only order on the wrong side of its position is rejected with ErrReduceOnlyWrongSide; one larger than the
+// position is clamped to the position size instead of rejected.
 // Lock hierarchy: LatencyBuffer -> OrderBook -> QueueTracker
 func (pme *PaperMatchingEngine) PlaceOrder(ctx context.Context, order *Order) (*Order, error) {
 	if order == nil {
@@ -752,6 +758,10 @@ func (pme *PaperMatchingEngine) canFulfillFOK(ord *Order, ob *OrderBook) bool {
 	return false
 }
 
+// enforceReduceOnly rejects a reduce-only order with no position to
+// reduce and one on the wrong side of its position, and clamps an
+// oversized reduce-only order to the position size (documented, not
+// rejected: the host asked to close, and closing less is safe).
 func (pme *PaperMatchingEngine) enforceReduceOnly(ord *Order) error {
 	pme.mu.Lock()
 	defer pme.mu.Unlock()
@@ -765,7 +775,7 @@ func (pme *PaperMatchingEngine) enforceReduceOnly(ord *Order) error {
 	// ReduceOnly must be in opposite side of position
 	if (pos.Side == PositionSideLong && ord.Side != SideSell) ||
 		(pos.Side == PositionSideShort && ord.Side != SideBuy) {
-		return ErrPositionNotFound
+		return ErrReduceOnlyWrongSide
 	}
 
 	if ord.Quantity > pos.Quantity {

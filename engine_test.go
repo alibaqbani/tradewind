@@ -363,6 +363,22 @@ func TestPaperMatchingEngine_ReduceOnlyFlagEnforcement(t *testing.T) {
 	executed, err := engine.ExecuteOrderDirect(ctx, clampedOrder)
 	require.NoError(t, err)
 	assert.Equal(t, 1.5, executed.FilledQty)
+
+	// Reduce-only on the wrong side of an existing position is a
+	// distinct error: the position exists, the side is wrong.
+	wrongSideOrder := &tradewind.Order{
+		ID:         "ro-3",
+		UserID:     "user-1",
+		Symbol:     "BTCUSDT",
+		Side:       tradewind.SideBuy,
+		Type:       tradewind.OrderTypeMarket,
+		Quantity:   1.0,
+		ReduceOnly: true,
+	}
+
+	_, err = engine.PlaceOrder(ctx, wrongSideOrder)
+	assert.ErrorIs(t, err, tradewind.ErrReduceOnlyWrongSide)
+	assert.NotErrorIs(t, err, tradewind.ErrPositionNotFound)
 }
 
 func TestPaperMatchingEngine_ExecuteOrderDirect_RejectsNonPositiveQuantity(t *testing.T) {
