@@ -54,7 +54,6 @@ type LatencyConfig struct {
 	ChanSize    int
 	MinLatency  time.Duration
 	MaxLatency  time.Duration
-	Jitter      time.Duration
 }
 
 type inFlightOrder struct {

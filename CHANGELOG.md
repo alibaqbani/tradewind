@@ -202,6 +202,8 @@ the `PositionStore` interface.
   exchange latency profile (see above);
   the `ExecutionService` interface is deleted outright — it had
   no production callers, only a test assertion.
+- The dead `LatencyConfig.Jitter` field: declared, never read, never
+  assigned.
 
 ### Fixed
 
