@@ -16,6 +16,11 @@ holds no exchange API keys and no strategy or signal code. Strategies
 and signals stay in your application; this library is order-based
 only. **No real money moves, ever.**
 
+**Stability.** v0.1.0 is a pre-1.0 release: the API is unstable and
+may change in minor releases before v1.0.0. Paper-trading behaviour
+is stable; any breaking change will be noted in the
+[CHANGELOG](CHANGELOG.md).
+
 ## Contents
 
 - [Features](#features)

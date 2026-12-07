@@ -318,3 +318,6 @@ the `PositionStore` interface.
 - README and CONTRIBUTING now state Go 1.27.4+ as the required version:
   govulncheck is clean only on Go 1.27.4 or later. The `go 1.27`
   language directive in go.mod is unchanged.
+- README carries a short stability statement: v0.1.0 is pre-1.0, the
+  API may change in minor releases before v1.0.0, and breaking changes
+  are noted here.
