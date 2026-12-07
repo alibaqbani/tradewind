@@ -7,6 +7,12 @@ import (
 
 // cachedSettingsStore implements SettingsStore with an in-memory cache.
 // The zero value is not usable; use newCachedSettingsStore.
+//
+// Staleness contract (v0.1.0): there is no TTL and no invalidation. A
+// GetSettings hit returns the cached copy; direct updates to the
+// underlying store are never seen until the cache is refreshed by
+// SaveSettings or Update for that user. ListAll bypasses the cache and
+// always reads the underlying store.
 type cachedSettingsStore struct {
 	mu         sync.RWMutex
 	cache      map[string]*Settings
