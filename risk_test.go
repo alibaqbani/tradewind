@@ -166,6 +166,19 @@ func TestRisk_CanTrade(t *testing.T) {
 		assert.Contains(t, reason, "exceeds maximum allowed")
 	})
 
+	t.Run("Price does not affect the notional check", func(t *testing.T) {
+		// size is the trade notional in quote currency: the same size
+		// is allowed or blocked whatever price is passed.
+		canTrade, _, err := risk.CanTrade(ctx, userID, 50.0, 51000.0)
+		assert.NoError(t, err)
+		assert.True(t, canTrade)
+
+		canTrade, reason, err := risk.CanTrade(ctx, userID, 1000.0, 51000.0)
+		assert.NoError(t, err)
+		assert.False(t, canTrade)
+		assert.Equal(t, "Position size 1000.00 exceeds maximum allowed (100.00, 1% of portfolio)", reason)
+	})
+
 	t.Run("Block trade when max open positions reached", func(t *testing.T) {
 		store = NewMemPositionStore()
 		risk = NewRisk(store, settingsStore, publisher)

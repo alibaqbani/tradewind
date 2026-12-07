@@ -293,3 +293,7 @@ the `PositionStore` interface.
   reworded; `doc.go`'s layout list now names `sizer.go` and `types.go`;
   SECURITY.md notes no tag exists yet; the backtest demo points at the
   StopLoss/TakeProfit brackets.
+- `Risk.CanTrade` no longer claims its `price` argument converts a
+  base-unit size to quote notional: `size` is already the trade
+  notional in quote currency, and `price` does not affect the result.
+  The code was already behaving this way; only the doc was wrong.
