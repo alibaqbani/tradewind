@@ -249,6 +249,10 @@ the `PositionStore` interface.
 
 ### Fixed
 
+- An IOC/FOK limit order that only partially fills now shows as
+  cancelled in the store, not partially filled: the engine already
+  cancelled the remainder, and the store now agrees, the same way the
+  market-order case was fixed in PR #5.
 - Inverted stop-loss / take-profit brackets are now rejected everywhere
   they can be set, instead of silently ignored: `UpdatePosition` and
   `UpdateStopLoss` return `ErrInvalidBracketPrices` for a long whose

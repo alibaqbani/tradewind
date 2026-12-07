@@ -462,8 +462,11 @@ func (g *SimulatedAdapter) handleFillEvent(event *EngineFillEvent) {
 		if existing, err := store.GetOrder(ctx, event.UserID, event.OrderID); err == nil && existing != nil {
 			// A market order does not rest on the book: a partial fill
 			// cancels the remainder, so the stored order ends
-			// cancelled, not partially filled.
-			if !event.IsFull && existing.Type == OrderTypeMarket {
+			// cancelled, not partially filled. An IOC/FOK limit order
+			// is the same: the engine cancels its remainder, so the
+			// store must agree instead of keeping PARTIALLY_FILLED.
+			if !event.IsFull && (existing.Type == OrderTypeMarket ||
+				existing.TimeInForce == TimeInForceIOC || existing.TimeInForce == TimeInForceFOK) {
 				status = OrderStatusCancelled
 			}
 			order = existing

@@ -890,3 +890,73 @@ func TestSimulatedAdapter_MarketOrderPartialFillCancelsRemainder(t *testing.T) {
 	assert.Equal(t, tradewind.OrderStatusCancelled, stored.Status)
 	assert.Equal(t, 30.0, stored.FilledQty)
 }
+
+// waitForOrderStatus polls GetOrderStatus until the order reaches one of
+// the wanted statuses, or fails the test on timeout. Limit orders fill
+// asynchronously through the latency buffer, so their terminal status
+// is only visible after a short wait.
+func waitForOrderStatus(t *testing.T, adapter *tradewind.SimulatedAdapter, orderID string, want ...tradewind.OrderStatus) *tradewind.Order {
+	t.Helper()
+	ctx := context.Background()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		stored, err := adapter.GetOrderStatus(ctx, orderID)
+		if err == nil {
+			for _, w := range want {
+				if stored.Status == w {
+					return stored
+				}
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("order %s did not reach status %v in time", orderID, want)
+	return nil
+}
+
+func TestSimulatedAdapter_IOCLimitPartialFillCancelsRemainder(t *testing.T) {
+	ctx := context.Background()
+	userID := "user-1"
+
+	settings := tradewind.NewDefaultSettings(userID)
+	settings.InitialFunds = 3000000
+	settingsStore := tradewind.NewMemSettingsStore()
+	require.NoError(t, settingsStore.SaveSettings(ctx, settings))
+
+	posStore := tradewind.NewMemPositionStore()
+	orderStore := tradewind.NewMemOrderStore()
+
+	positions := tradewind.NewPositions(posStore, nil, nil)
+	positions.SetSettingsStore(settingsStore)
+	risk := tradewind.NewRisk(posStore, settingsStore, nil)
+
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+	require.NoError(t, err)
+	defer func() { _ = adapter.Close() }()
+	adapter.SetOrderStore(orderStore)
+
+	// The book holds 30 units on the ask side.
+	require.NoError(t, adapter.ApplyDepth(&tradewind.Depth{
+		Symbol:    "BTCUSDT",
+		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
+		Asks:      []tradewind.Level{{Price: 50100, Quantity: 10}, {Price: 50101, Quantity: 20}},
+		Timestamp: time.Now(),
+	}))
+
+	// A crossing IOC buy for 40 units fills the 30 available; the
+	// remaining 10 are cancelled by the engine, so the stored order
+	// must agree instead of staying partially filled.
+	order, err := adapter.PlaceOrder(ctx, &tradewind.Order{
+		UserID:      userID,
+		Symbol:      "BTCUSDT",
+		Side:        tradewind.SideBuy,
+		Type:        tradewind.OrderTypeLimit,
+		TimeInForce: tradewind.TimeInForceIOC,
+		Quantity:    40.0,
+		Price:       50200,
+	})
+	require.NoError(t, err)
+
+	stored := waitForOrderStatus(t, adapter, order.ID, tradewind.OrderStatusCancelled)
+	assert.Equal(t, 30.0, stored.FilledQty)
+}
