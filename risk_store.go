@@ -22,14 +22,14 @@ func newCachedSettingsStore(underlying SettingsStore) *cachedSettingsStore {
 	}
 }
 
-// GetSettings retrieves settings from cache if available, otherwise from the underlying store.
+// GetSettings retrieves settings from cache if available, otherwise from the underlying store; the returned value is a copy, so the cache stays isolated from callers.
 func (s *cachedSettingsStore) GetSettings(ctx context.Context, userID string) (*Settings, error) {
 	s.mu.RLock()
 	set, ok := s.cache[userID]
 	s.mu.RUnlock()
 
 	if ok {
-		return set, nil
+		return copySettings(set), nil
 	}
 
 	// Double-checked locking to ensure only one goroutine fetches from underlying store
@@ -39,7 +39,7 @@ func (s *cachedSettingsStore) GetSettings(ctx context.Context, userID string) (*
 	// Check cache again after acquiring write lock
 	set, ok = s.cache[userID]
 	if ok {
-		return set, nil
+		return copySettings(set), nil
 	}
 
 	if s.underlying == nil {
@@ -51,9 +51,9 @@ func (s *cachedSettingsStore) GetSettings(ctx context.Context, userID string) (*
 		return nil, err
 	}
 
-	s.cache[userID] = set
+	s.cache[userID] = copySettings(set)
 
-	return set, nil
+	return copySettings(set), nil
 }
 
 // SaveSettings saves settings to the underlying store and updates the cache.
@@ -69,14 +69,14 @@ func (s *cachedSettingsStore) SaveSettings(ctx context.Context, set *Settings) e
 	return nil
 }
 
-// Update manually updates the cache for a user.
+// Update manually updates the cache for a user, storing a copy so later mutations of the caller's value never leak into the cache.
 func (s *cachedSettingsStore) Update(set *Settings) {
 	if set == nil {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.cache[set.UserID] = set
+	s.cache[set.UserID] = copySettings(set)
 }
 
 // ListAll returns every user's settings from the underlying store, bypassing the cache; a nil underlying store yields nil, nil.

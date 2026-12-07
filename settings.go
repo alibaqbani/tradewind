@@ -10,6 +10,9 @@ import (
 // ErrNotFound is returned when no settings exist for a user.
 var ErrNotFound = errors.New("settings not found")
 
+// ErrSettingsNil is returned when a nil Settings is saved, like ErrOrderNil and ErrPositionNil for the sibling stores.
+var ErrSettingsNil = errors.New("settings cannot be nil")
+
 // RiskProfilePreset names a preset bundle of risk parameters applied by Settings.ApplyPreset.
 type RiskProfilePreset string
 
