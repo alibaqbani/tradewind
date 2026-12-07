@@ -167,6 +167,17 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 	require.InDelta(t, 0.005, storedPos.Quantity, 1e-12)
 	require.InDelta(t, (51000-fillPrice)*0.005, storedPos.RealizedPnL, 1e-9)
 
+	// The closed leg is recorded as its own closed position, so the
+	// circuit breaker and ListPositionsClosedSince see partial closes.
+	closedSince, err := positions.ListPositionsClosedSince(ctx, userID, time.Now().Add(-time.Hour))
+	require.NoError(t, err)
+	require.Len(t, closedSince, 1)
+	require.Equal(t, tradewind.PositionStatusClosed, closedSince[0].Status)
+	require.NotEqual(t, pos.ID, closedSince[0].ID)
+	require.InDelta(t, 0.005, closedSince[0].Quantity, 1e-12)
+	require.InDelta(t, (51000-fillPrice)*0.005, closedSince[0].RealizedPnL, 1e-9)
+	require.Equal(t, "take-profit", closedSince[0].CloseReason)
+
 	// Full close of the rest at 52000, about $9.50 for the remaining
 	// 0.005 BTC. RealizedPnL accumulates across closes, so the final
 	// record holds the trade total: about $14.00 ($4.50 from the
@@ -179,12 +190,18 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 	require.InDelta(t, (51000-fillPrice)*0.005+(52000-fillPrice)*0.005, closed.RealizedPnL, 1e-9)
 	require.InDelta(t, 0.0, closed.UnrealizedPnL, 1e-12)
 
+	// The final close adds a second closed record; the partial leg is still there.
+	closedSince, err = positions.ListPositionsClosedSince(ctx, userID, time.Now().Add(-time.Hour))
+	require.NoError(t, err)
+	require.Len(t, closedSince, 2)
+
 	open, err = positions.ListOpen(ctx, userID)
 	require.NoError(t, err)
 	require.Empty(t, open)
 
 	all, err := positions.List(ctx, userID)
 	require.NoError(t, err)
-	require.Len(t, all, 1)
+	// Two rows for one trade: the partial-close leg and the final close.
+	require.Len(t, all, 2)
 	require.Equal(t, tradewind.PositionStatusClosed, all[0].Status)
 }

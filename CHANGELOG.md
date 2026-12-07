@@ -321,3 +321,10 @@ the `PositionStore` interface.
 - README carries a short stability statement: v0.1.0 is pre-1.0, the
   API may change in minor releases before v1.0.0, and breaking changes
   are noted here.
+- Partial close now records the closed leg as its own closed position
+  with a CLOSED event: previously only the remaining open position
+  was saved, so the closed fraction never appeared in
+  `ListPositionsClosedSince` and the circuit breaker never saw
+  partial-close losses. A trade closed in parts now appears as its
+  leg plus its final close in the listing; the final close still
+  holds the trade's total realised P&L.
