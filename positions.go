@@ -105,7 +105,12 @@ func clampValueToIncrement(val, increment float64, isRound bool) float64 {
 		steps = math.Floor(val/increment + 1e-12)
 	}
 	res := steps * increment
-	res = math.Round(res*1e8) / 1e8
+	// Round at the increment's own scale, so increments finer than
+	// 1e-8 clamp correctly instead of collapsing to zero.
+	if decimals := getDecimalPlaces(increment); decimals > 0 {
+		scale := math.Pow10(decimals)
+		res = math.Round(res*scale) / scale
+	}
 
 	return res
 }

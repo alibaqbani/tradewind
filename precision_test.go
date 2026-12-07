@@ -57,6 +57,14 @@ func TestRoundAndTruncatePrice(t *testing.T) {
 			expectedErr:      nil,
 		},
 		{
+			name:             "Tick finer than 1e-8 (1e-9)",
+			price:            0.0000000015,
+			tickSize:         0.000000001,
+			expectedRound:    0.000000002,
+			expectedTruncate: 0.000000001,
+			expectedErr:      nil,
+		},
+		{
 			name:             "Large number",
 			price:            123456789.128,
 			tickSize:         0.01,
@@ -155,6 +163,14 @@ func TestRoundAndTruncateQuantity(t *testing.T) {
 			expectedErr:      nil,
 		},
 		{
+			name:             "Step finer than 1e-8 (1e-9)",
+			qty:              0.0000000015,
+			stepSize:         0.000000001,
+			expectedRound:    0.000000002,
+			expectedTruncate: 0.000000001,
+			expectedErr:      nil,
+		},
+		{
 			name:             "Large number",
 			qty:              987654321.9876,
 			stepSize:         0.01,
@@ -214,16 +230,21 @@ func TestRoundAndTruncateQuantity(t *testing.T) {
 func TestValidationHelpers(t *testing.T) {
 	t.Run("ValidatePrice", func(t *testing.T) {
 		assert.NoError(t, ValidatePrice(100.01, 0.01))
-		assert.ErrorIs(t, ValidatePrice(100.015, 0.01), ErrInvalidTickSize)
+		assert.ErrorIs(t, ValidatePrice(100.015, 0.01), ErrPriceMisaligned)
 		assert.ErrorIs(t, ValidatePrice(100.0, 0), ErrInvalidTickSize)
 		assert.Error(t, ValidatePrice(-10.0, 0.01))
+		// A 1e-9 tick rounds and validates at its own scale.
+		assert.NoError(t, ValidatePrice(0.000000002, 0.000000001))
+		assert.ErrorIs(t, ValidatePrice(0.0000000015, 0.000000001), ErrPriceMisaligned)
 	})
 
 	t.Run("ValidateQuantity", func(t *testing.T) {
 		assert.NoError(t, ValidateQuantity(1.23, 0.01))
-		assert.ErrorIs(t, ValidateQuantity(1.234, 0.01), ErrInvalidLotSize)
+		assert.ErrorIs(t, ValidateQuantity(1.234, 0.01), ErrQuantityMisaligned)
 		assert.ErrorIs(t, ValidateQuantity(1.0, 0), ErrInvalidLotSize)
-		assert.ErrorIs(t, ValidateQuantity(-1.0, 0.01), ErrInvalidLotSize)
+		assert.ErrorIs(t, ValidateQuantity(-1.0, 0.01), ErrQuantityPositive)
+		assert.NoError(t, ValidateQuantity(0.000000002, 0.000000001))
+		assert.ErrorIs(t, ValidateQuantity(0.0000000015, 0.000000001), ErrQuantityMisaligned)
 	})
 
 	t.Run("ValidateNotional", func(t *testing.T) {
@@ -326,7 +347,7 @@ func TestPrecisionValidator_FormatOrder(t *testing.T) {
 		}
 
 		_, err := pv.FormatOrder(order, rules)
-		assert.ErrorIs(t, err, ErrInvalidLotSize)
+		assert.ErrorIs(t, err, ErrQuantityPositive)
 	})
 }
 
@@ -358,7 +379,7 @@ func TestPrecisionValidator_ValidateOrder(t *testing.T) {
 			Price:    3000.505,
 			Quantity: 0.10,
 		}
-		assert.ErrorIs(t, pv.ValidateOrder(order, rules), ErrInvalidTickSize)
+		assert.ErrorIs(t, pv.ValidateOrder(order, rules), ErrPriceMisaligned)
 	})
 
 	t.Run("Invalid quantity alignment", func(t *testing.T) {
@@ -367,7 +388,7 @@ func TestPrecisionValidator_ValidateOrder(t *testing.T) {
 			Price:    3000.50,
 			Quantity: 0.105,
 		}
-		assert.ErrorIs(t, pv.ValidateOrder(order, rules), ErrInvalidLotSize)
+		assert.ErrorIs(t, pv.ValidateOrder(order, rules), ErrQuantityMisaligned)
 	})
 
 	t.Run("Min notional fail", func(t *testing.T) {
