@@ -32,8 +32,7 @@ func main() {
 	positions := tradewind.NewPositions(posStore, nil, nil)
 	risk := tradewind.NewRisk(posStore, settingsStore, nil)
 
-	// The nil is the event bus: with no bus the adapter publishes
-	// nothing. The order store goes in as an option.
+	// The nil is the event bus: with no bus the adapter publishes nothing.
 	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore,
 		tradewind.WithOrderStore(orderStore))
 	if err != nil {
@@ -66,7 +65,6 @@ func main() {
 	}
 	fmt.Printf("order %s: %s, filled %.4f @ %.2f\n", order.ID, order.Status, order.FilledQty, order.AvgFillPrice)
 
-	// Open the position from the fill.
 	_, err = positions.OpenPosition(ctx, tradewind.OpenPositionParams{
 		UserID:     order.UserID,
 		Exchange:   order.Exchange,

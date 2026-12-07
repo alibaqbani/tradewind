@@ -115,9 +115,7 @@ func ExampleSimulatedAdapter() {
 	// Output: FILLED 0.01 <nil>
 }
 
-// memExchange is a host venue that fills market orders at the order price
-// and keeps the orders it placed. It exists only to show the Exchange
-// shape; a real venue talks to an exchange API.
+// memExchange is a test-only Exchange that fills market orders at the order price; a real venue talks to an exchange API.
 type memExchange struct {
 	orders map[string]*tradewind.Order
 }
@@ -126,10 +124,8 @@ func newMemExchange() *memExchange {
 	return &memExchange{orders: map[string]*tradewind.Order{}}
 }
 
-// Name identifies the venue.
 func (m *memExchange) Name() string { return "mem" }
 
-// PlaceOrder fills a market order at its price and stores it.
 func (m *memExchange) PlaceOrder(_ context.Context, order *tradewind.Order) (*tradewind.Order, error) {
 	if order == nil {
 		return nil, tradewind.ErrOrderNil
@@ -143,7 +139,6 @@ func (m *memExchange) PlaceOrder(_ context.Context, order *tradewind.Order) (*tr
 	return &filled, nil
 }
 
-// CancelOrder cancels a stored order.
 func (m *memExchange) CancelOrder(_ context.Context, orderID string) (*tradewind.Order, error) {
 	order, ok := m.orders[orderID]
 	if !ok {
@@ -153,7 +148,6 @@ func (m *memExchange) CancelOrder(_ context.Context, orderID string) (*tradewind
 	return order, nil
 }
 
-// GetOrderStatus returns a stored order.
 func (m *memExchange) GetOrderStatus(_ context.Context, orderID string) (*tradewind.Order, error) {
 	order, ok := m.orders[orderID]
 	if !ok {
@@ -162,7 +156,6 @@ func (m *memExchange) GetOrderStatus(_ context.Context, orderID string) (*tradew
 	return order, nil
 }
 
-// Balances returns the venue's fixed paper funds.
 func (m *memExchange) Balances(_ context.Context, _ string) ([]tradewind.Balance, error) {
 	return []tradewind.Balance{{Asset: "USDT", Available: 10000, Frozen: 0, Total: 10000}}, nil
 }

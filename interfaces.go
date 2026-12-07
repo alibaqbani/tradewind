@@ -49,7 +49,7 @@ type PositionService interface {
 	UpdatePosition(ctx context.Context, p *Position) error
 }
 
-// ExecutionAdapter executes paper-trading orders against the simulated engine.
+// ExecutionAdapter is the order-execution surface the host uses against the simulated engine: placing, cancelling, and checking orders, plus Execute as a PlaceOrder alias and FetchPositions for a user's open positions.
 type ExecutionAdapter interface {
 	PlaceOrder(ctx context.Context, order *Order) (*Order, error)
 	CancelOrder(ctx context.Context, orderID string) (*Order, error)
@@ -58,7 +58,7 @@ type ExecutionAdapter interface {
 	FetchPositions(ctx context.Context, userID string) ([]*Position, error)
 }
 
-// FeeProvider resolves maker/taker fee rates for a user.
+// FeeProvider resolves the maker and taker fee rates for one user on one exchange and symbol, used to price entry and exit fees when Settings carry no rate.
 type FeeProvider interface {
 	GetFeeRates(ctx context.Context, userID, exchange, symbol string) (FeeRates, error)
 }
@@ -89,7 +89,7 @@ type EnforcerBus interface {
 	SubscribePositionEvents(ctx context.Context, handler func(ctx context.Context, event *PositionEvent)) (func(), error)
 }
 
-// PositionStore persists positions.
+// PositionStore persists positions per user, including listing open positions by symbol and positions closed since a time, clearing all of a user's simulated data, and running a save inside a transaction when the store supports one.
 type PositionStore interface {
 	Save(ctx context.Context, userID string, p *Position) error
 	Get(ctx context.Context, userID string, id string) (*Position, error)
@@ -106,7 +106,7 @@ type PositionStore interface {
 	WithTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
-// OrderStore persists orders.
+// OrderStore persists orders per user, including listing open orders and cancelling one by ID; without one the adapter still fills and cancels orders but cannot find them afterwards.
 type OrderStore interface {
 	SaveOrder(ctx context.Context, userID string, order *Order) error
 	GetOrder(ctx context.Context, userID string, id string) (*Order, error)
@@ -116,7 +116,7 @@ type OrderStore interface {
 	DeleteOrder(ctx context.Context, userID string, id string) error
 }
 
-// SettingsStore persists per-user settings.
+// SettingsStore persists per-user Settings, including listing every user's settings and finding the settings for one exchange and symbol.
 type SettingsStore interface {
 	GetSettings(ctx context.Context, userID string) (*Settings, error)
 	SaveSettings(ctx context.Context, s *Settings) error

@@ -20,15 +20,12 @@ type DefaultSizer struct {
 	settingsStore SettingsStore
 }
 
-// NewDefaultSizer returns the library's default sizer. The settings
-// store may be nil, in which case NewDefaultSettings is used.
+// NewDefaultSizer returns the default sizer; a nil settings store means NewDefaultSettings is used.
 func NewDefaultSizer(settingsStore SettingsStore) *DefaultSizer {
 	return &DefaultSizer{settingsStore: settingsStore}
 }
 
-// CalculateSize implements Sizer for DefaultSizer. The concrete
-// calculation lives in risk.go (calculateVolatilityScaledSize) so the
-// risk manager and the sizer share one implementation.
+// CalculateSize delegates to calculateVolatilityScaledSize in risk.go, so the risk manager and the sizer share one implementation.
 func (s *DefaultSizer) CalculateSize(ctx context.Context, setup *Setup, accountEquity float64) (float64, error) {
 	userSettings := NewDefaultSettings("")
 	if s.settingsStore != nil {

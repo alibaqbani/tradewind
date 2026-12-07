@@ -4,13 +4,13 @@ import (
 	"time"
 )
 
-// Level is one price level of an order book.
+// Level is one price and its resting quantity on one side of an order book, as carried in Depth's Bids and Asks.
 type Level struct {
 	Price    float64
 	Quantity float64
 }
 
-// Trade is one executed trade observed on a market feed.
+// Trade is one executed trade observed on a market feed, carrying exchange, symbol, price, quantity, taker side, and execution time.
 type Trade struct {
 	Exchange  string
 	Symbol    string
@@ -71,7 +71,7 @@ type MarketRules struct {
 	MaxQty      float64 `json:"max_qty,omitempty"`
 }
 
-// NewMarketRules creates a MarketRules value for a symbol.
+// NewMarketRules returns the market rules for symbol with the given tick size, step size, and minimum notional; MinQty and MaxQty are left at zero, meaning unset.
 func NewMarketRules(symbol string, tickSize, stepSize, minNotional float64) MarketRules {
 	return MarketRules{
 		Symbol:      symbol,

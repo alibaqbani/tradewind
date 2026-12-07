@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// funcStrategy is a Strategy implemented by a function, for tests.
 type funcStrategy func(ctx context.Context, state State) (Action, error)
 
 func (f funcStrategy) OnCandle(ctx context.Context, state State) (Action, error) {
@@ -52,17 +51,12 @@ func replayReq(strategy Strategy) Request {
 	}
 }
 
-// Prices and P&L are asserted to 1e-4, a hundredth of a cent. Entries
-// fill at the book price plus the engine's market impact, a
-// deterministic ~1.3e-5 at the default book depth, so tighter
-// tolerances would pin the engine's impact model rather than the
-// harness. Counts, sides, reasons, times and quantities are exact.
+// TestReplayBuyAndHoldRising asserts prices and P&L to 1e-4: entries fill at the book price plus the engine's deterministic ~1.3e-5 market impact, so tighter tolerances would pin the impact model rather than the harness.
 func TestReplayBuyAndHoldRising(t *testing.T) {
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	cs := candles(t0, 100, 101, 102, 103, 104)
 	engine := NewEngine(storeWith(t, "binance", "BTCUSDT", cs))
 
-	// Buy one unit on the first candle, then hold.
 	strategy := funcStrategy(func(_ context.Context, state State) (Action, error) {
 		if len(state.Candles) == 1 {
 			return Action{Kind: ActionOpenLong, Quantity: 1}, nil
@@ -277,7 +271,6 @@ func TestReplaySinglePosition(t *testing.T) {
 	cs := candles(t0, 100, 101, 102, 103, 104)
 	engine := NewEngine(storeWith(t, "binance", "BTCUSDT", cs))
 
-	// Tries to open on every candle and close on the last one.
 	strategy := funcStrategy(func(_ context.Context, state State) (Action, error) {
 		if len(state.Candles) == len(cs) {
 			return Action{Kind: ActionClose}, nil
@@ -329,7 +322,6 @@ func TestReplayDefaultQuantity(t *testing.T) {
 	require.Len(t, res.Trades, 1)
 	require.InDelta(t, 2.0, res.Trades[0].Quantity, 1e-9)
 
-	// No quantity anywhere means no trade.
 	req.Config.DefaultQuantity = 0
 	res, err = engine.Replay(context.Background(), req)
 	require.NoError(t, err)
@@ -343,49 +335,41 @@ func TestReplayErrors(t *testing.T) {
 		return Action{Kind: ActionNone}, nil
 	})
 
-	// No candles in range.
 	engine := NewEngine(NewMemHistoryStore())
 	_, err := engine.Replay(context.Background(), replayReq(never))
 	require.ErrorIs(t, err, ErrNoCandles)
 
-	// Nil strategy.
 	engine = NewEngine(storeWith(t, "binance", "BTCUSDT", cs))
 	_, err = engine.Replay(context.Background(), replayReq(nil))
 	require.ErrorIs(t, err, ErrNoStrategy)
 
-	// Nil store.
 	engine = NewEngine(nil)
 	_, err = engine.Replay(context.Background(), replayReq(never))
 	require.ErrorIs(t, err, ErrStoreNil)
 
-	// Start after end.
 	engine = NewEngine(storeWith(t, "binance", "BTCUSDT", cs))
 	req := replayReq(never)
 	req.Start, req.End = req.End, req.Start
 	_, err = engine.Replay(context.Background(), req)
 	require.Error(t, err)
 
-	// Empty symbol.
 	req = replayReq(never)
 	req.Symbol = ""
 	_, err = engine.Replay(context.Background(), req)
 	require.Error(t, err)
 
-	// Unknown action kind.
 	bogus := funcStrategy(func(_ context.Context, state State) (Action, error) {
 		return Action{Kind: "BOGUS"}, nil
 	})
 	_, err = engine.Replay(context.Background(), replayReq(bogus))
 	require.Error(t, err)
 
-	// Strategy error fails the replay.
 	failing := funcStrategy(func(_ context.Context, state State) (Action, error) {
 		return Action{}, errors.New("strategy broke")
 	})
 	_, err = engine.Replay(context.Background(), replayReq(failing))
 	require.ErrorContains(t, err, "strategy broke")
 
-	// Insufficient funds fails the replay.
 	big := funcStrategy(func(_ context.Context, state State) (Action, error) {
 		if len(state.Candles) == 1 {
 			return Action{Kind: ActionOpenLong, Quantity: 1000}, nil
@@ -452,7 +436,6 @@ func TestSharpeRatio(t *testing.T) {
 		{Time: t0.Add(48 * time.Hour), Equity: 10000},
 	}
 	require.InDelta(t, 0.0, sharpeRatio(flat, 252), 1e-9)
-	// Rising curve: positive Sharpe.
 	rising := []EquityPoint{
 		{Time: t0, Equity: 10000},
 		{Time: t0.Add(24 * time.Hour), Equity: 10100},

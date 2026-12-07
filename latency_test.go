@@ -22,9 +22,9 @@ func TestLatencySampling(t *testing.T) {
 		defer func() { _ = lb.Close() }()
 
 		for range 100 {
-			sample := lb.SampleLatency("binance") // dynamic lookup returns the default profile (25ms)
+			sample := lb.SampleLatency("binance")
 			assert.GreaterOrEqual(t, sample, 1*time.Millisecond)
-			assert.Less(t, sample, 80*time.Millisecond) // highly likely < 80ms
+			assert.Less(t, sample, 80*time.Millisecond)
 		}
 	})
 
@@ -117,7 +117,6 @@ func TestCancelBeforeFill(t *testing.T) {
 	})
 	defer func() { _ = lb.Close() }()
 
-	// Use custom latency for order: 100ms
 	order := &Order{
 		ID:       "ord-cancel-1",
 		Symbol:   "ETHUSDT",
@@ -126,18 +125,15 @@ func TestCancelBeforeFill(t *testing.T) {
 		Price:    3000.0,
 	}
 
-	// Override latencyFunc for order submit: 100ms
 	lb.latencyFunc = func() time.Duration { return 100 * time.Millisecond }
 	err := lb.SubmitOrder(context.Background(), order)
 	require.NoError(t, err)
 
-	// Cancel latency: 10ms
 	lb.latencyFunc = func() time.Duration { return 10 * time.Millisecond }
 	cancelErrCh, err := lb.SubmitCancel(context.Background(), "ord-cancel-1")
 	require.NoError(t, err)
 	assert.Equal(t, 1, lb.InFlightCancelsCount())
 
-	// Cancel should succeed before order finishes 100ms delay
 	select {
 	case cancelErr := <-cancelErrCh:
 		assert.NoError(t, cancelErr)
@@ -149,11 +145,9 @@ func TestCancelBeforeFill(t *testing.T) {
 	assert.True(t, found)
 	assert.Equal(t, OrderStatusCancelled, storedOrder.Status)
 
-	// Attempting to fill canceled order should fail
 	_, fillErr := lb.FillOrder("ord-cancel-1", 2.0, 3000.0)
 	assert.ErrorIs(t, fillErr, ErrOrderAlreadyCanceled)
 
-	// OutboundOrders should NOT receive canceled order
 	select {
 	case released := <-lb.OutboundOrders():
 		t.Fatalf("unexpected order release: %v", released)
@@ -180,7 +174,6 @@ func TestFillBeforeCancel_RaceCondition(t *testing.T) {
 	err := lb.SubmitOrder(context.Background(), order)
 	require.NoError(t, err)
 
-	// Wait for order release
 	select {
 	case released := <-lb.OutboundOrders():
 		assert.Equal(t, "ord-fill-1", released.ID)
@@ -188,12 +181,10 @@ func TestFillBeforeCancel_RaceCondition(t *testing.T) {
 		t.Fatal("timed out waiting for order release")
 	}
 
-	// Mark order filled at exchange
 	filledOrd, fillErr := lb.FillOrder("ord-fill-1", 10.0, 150.0)
 	require.NoError(t, fillErr)
 	assert.Equal(t, OrderStatusFilled, filledOrd.Status)
 
-	// Submit cancel with 20ms latency
 	lb.latencyFunc = func() time.Duration { return 20 * time.Millisecond }
 	cancelErrCh, err := lb.SubmitCancel(context.Background(), "ord-fill-1")
 	require.NoError(t, err)
@@ -213,11 +204,9 @@ func TestCancelOrder_HelperAndNotFound(t *testing.T) {
 	})
 	defer func() { _ = lb.Close() }()
 
-	// Cancel non-existent order
 	err := lb.CancelOrder(context.Background(), "non-existent")
 	assert.ErrorIs(t, err, ErrOrderNotFound)
 
-	// Context canceled while waiting for cancel
 	ctx, cancel := context.WithCancel(context.Background())
 	lb.latencyFunc = func() time.Duration { return 500 * time.Millisecond }
 
@@ -239,11 +228,9 @@ func TestFillOrder_NotFoundAndPartialFill(t *testing.T) {
 	})
 	defer func() { _ = lb.Close() }()
 
-	// Non-existent order fill
 	_, err := lb.FillOrder("missing", 1.0, 100.0)
 	assert.ErrorIs(t, err, ErrOrderNotFound)
 
-	// Partial fill
 	order := &Order{ID: "ord-part-1", Quantity: 10.0}
 	require.NoError(t, lb.SubmitOrder(context.Background(), order))
 
@@ -292,7 +279,6 @@ func TestGracefulShutdown_DrainQueue(t *testing.T) {
 	assert.Greater(t, lb.InFlightOrdersCount(), 0)
 	assert.Greater(t, lb.InFlightCancelsCount(), 0)
 
-	// Cancel parent context
 	parentCancel()
 
 	done := make(chan struct{})

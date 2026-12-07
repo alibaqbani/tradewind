@@ -103,7 +103,6 @@ func (c *Client) Close() error {
 	return nil
 }
 
-// dial opens one WebSocket connection to the configured URL.
 func (c *Client) dial(ctx context.Context) (*websocket.Conn, error) {
 	dialer := &websocket.Dialer{HandshakeTimeout: c.cfg.DialTimeout}
 	conn, _, err := dialer.DialContext(ctx, c.cfg.URL, nil)
@@ -132,7 +131,6 @@ func (c *Client) getConn() *websocket.Conn {
 	return c.conn
 }
 
-// isDone reports whether the client has shut down.
 func (c *Client) isDone() bool {
 	c.mu.Lock()
 	ctx := c.ctx
@@ -273,7 +271,6 @@ func (c *Client) sendSubscribeOnly(streams []string) error {
 	return conn.WriteJSON(wsRequest{Method: "SUBSCRIBE", Params: streams, ID: c.nextID()})
 }
 
-// nextID returns the next request id.
 func (c *Client) nextID() int64 {
 	c.pendingMu.Lock()
 	defer c.pendingMu.Unlock()
@@ -281,8 +278,6 @@ func (c *Client) nextID() int64 {
 	return c.reqID
 }
 
-// routeResponse delivers a server reply to the request waiting for
-// it, if any.
 func (c *Client) routeResponse(id int64, envelope wsEnvelope) {
 	c.pendingMu.Lock()
 	reply, ok := c.pending[id]

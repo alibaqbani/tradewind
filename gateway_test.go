@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/mock"
 )
 
-// MockExecutionGateway is a mock implementation of ExecutionAdapter.
 type MockExecutionGateway struct {
 	mock.Mock
 }

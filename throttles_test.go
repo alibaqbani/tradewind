@@ -23,7 +23,6 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		s.SmartDrawdownDefenseEnabled = true
 		s.LossStreakDecayRate = 0.65
 
-		// 1 Loss
 		p1 := &tradewind.Position{
 			ID:          "loss-1",
 			UserID:      userID,
@@ -40,7 +39,6 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		assert.InDelta(t, 0.65, multiplier, 1e-4)
 		assert.Contains(t, reason, "Size reduced 35% due to 1 consecutive losses (drawdown defense)")
 
-		// 2 Losses
 		p2 := &tradewind.Position{
 			ID:          "loss-2",
 			UserID:      userID,
@@ -120,7 +118,6 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, tradewind.RiskStatusShadowVerification, status)
 
-		// 1st paper win on shadowEngine
 		verified, err := shadowEngine.RecordShadowOutcome(ctx, 100.0)
 		assert.NoError(t, err)
 		assert.False(t, verified)
@@ -319,7 +316,6 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 			require.NoError(t, store.Save(ctx, userID, p))
 		}
 
-		// BTCUSDT should be quarantined
 		quarantinedBTC, reasonBTC, err := throttler.IsSymbolQuarantined(ctx, userID, "BTCUSDT", s)
 		assert.NoError(t, err)
 		assert.True(t, quarantinedBTC)

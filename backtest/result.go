@@ -6,12 +6,10 @@ import (
 	"time"
 )
 
-// Trade is one completed round trip. PnL is net of fees. PnLPct is the
-// net P&L as a percentage of the entry notional. EntryTime and ExitTime
-// come from the candles, not the wall clock. Reason is the library's
-// close reason: STOP_LOSS, TAKE_PROFIT, STRATEGY_EXIT or END_OF_DATA.
-// A take-profit exit pays the maker fee; every other exit pays the
-// taker fee.
+// Trade is one completed round trip. PnL is net of fees; PnLPct is net
+// P&L as a percentage of the entry notional. EntryTime and ExitTime come
+// from the candles, not the wall clock. Reason is the library's close
+// reason: STOP_LOSS, TAKE_PROFIT, STRATEGY_EXIT or END_OF_DATA.
 type Trade struct {
 	Symbol          string
 	Side            string

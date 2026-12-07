@@ -168,6 +168,11 @@ the `PositionStore` interface.
   `alpha_total`), that still overrides the conviction; the host
   contract is now documented on `DefaultSizer` and `SetupContext`.
   Breaking before v0.1.0, as expected; the API is still unstable.
+- Comments follow one standard now: doc comments start with the
+  documented name, state the contract in one or two sentences, and
+  never restate the identifier or the signature; inline comments
+  state the why, not the what. 232 redundant comments are gone and
+  176 rewritten shorter. No API change.
 
 ### Removed
 
@@ -197,6 +202,8 @@ the `PositionStore` interface.
   exchange latency profile (see above);
   the `ExecutionService` interface is deleted outright — it had
   no production callers, only a test assertion.
+- The dead `LatencyConfig.Jitter` field: declared, never read, never
+  assigned.
 
 ### Fixed
 
