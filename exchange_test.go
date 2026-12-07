@@ -59,7 +59,8 @@ func TestExchangePlaceOrder(t *testing.T) {
 		TimeInForce: tradewind.TimeInForceGTC,
 	})
 	require.NoError(t, err)
-	require.Equal(t, tradewind.OrderStatusFilled, order.Status)
+	// Market orders fill asynchronously through the latency buffer.
+	order = waitForOrderStatus(t, adapter, order.ID, tradewind.OrderStatusFilled)
 	require.InDelta(t, 0.01, order.FilledQty, 1e-12)
 
 	// The same order through the concrete adapter fills the same way.
@@ -74,6 +75,7 @@ func TestExchangePlaceOrder(t *testing.T) {
 		TimeInForce: tradewind.TimeInForceGTC,
 	})
 	require.NoError(t, err)
+	same = waitForOrderStatus(t, adapter, same.ID, tradewind.OrderStatusFilled)
 	assert.Equal(t, order.Status, same.Status)
 	assert.InDelta(t, order.FilledQty, same.FilledQty, 1e-12)
 	assert.InDelta(t, order.AvgFillPrice, same.AvgFillPrice, 1e-12)
@@ -123,11 +125,11 @@ func TestExchangeGetOrderStatus(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	status, err := venue.GetOrderStatus(ctx, order.ID)
-	require.NoError(t, err)
+	// Market orders fill asynchronously through the latency buffer.
+	status := waitForOrderStatus(t, adapter, order.ID, tradewind.OrderStatusFilled)
 	assert.Equal(t, order.ID, status.ID)
 	assert.Equal(t, tradewind.OrderStatusFilled, status.Status)
-	assert.InDelta(t, order.AvgFillPrice, status.AvgFillPrice, 1e-12)
+	assert.InDelta(t, 50100.0, status.AvgFillPrice, 0.01)
 }
 
 func TestExchangeBalances(t *testing.T) {
@@ -195,11 +197,82 @@ func TestExchangeBalances(t *testing.T) {
 	_, err = positions.ClosePosition(ctx, userID, pos.ID, 50000, "test")
 	require.NoError(t, err)
 
+	// Closing realises a small loss: the exit slips to 49950 and both
+	// legs pay the taker fee, so the wallet total drops by 0.99975.
 	balances, err = venue.Balances(ctx, userID)
 	require.NoError(t, err)
-	assert.InDelta(t, 10000, balances[0].Available, 1e-9)
+	assert.InDelta(t, 9999.00025, balances[0].Available, 1e-9)
 	assert.InDelta(t, 0, balances[0].Frozen, 1e-9)
-	assert.InDelta(t, 10000, balances[0].Total, 1e-9)
+	assert.InDelta(t, 9999.00025, balances[0].Total, 1e-9)
+}
+
+func TestExchangeBalancesRealisedPnL(t *testing.T) {
+	ctx := context.Background()
+	userID := "user-1"
+	adapter, positions := newExchangeTestAdapter(t, ctx)
+
+	var venue tradewind.Exchange = adapter
+
+	// A winning close raises the wallet total by the net realised P&L:
+	// entry fee 0.25 (taker), exit fee 0.101898 (maker, take-profit),
+	// gross 9.49, net realised 9.138102.
+	pos, err := positions.OpenPosition(ctx, tradewind.OpenPositionParams{
+		UserID:     userID,
+		Exchange:   "binance",
+		Symbol:     "BTCUSDT",
+		Side:       tradewind.PositionSideLong,
+		EntryPrice: 50000,
+		Quantity:   0.01,
+	})
+	require.NoError(t, err)
+
+	_, err = positions.ClosePosition(ctx, userID, pos.ID, 51000, "take-profit")
+	require.NoError(t, err)
+
+	balances, err := venue.Balances(ctx, userID)
+	require.NoError(t, err)
+	require.Len(t, balances, 1)
+	assert.InDelta(t, 10009.138102, balances[0].Total, 1e-6)
+	assert.InDelta(t, 10009.138102, balances[0].Available, 1e-6)
+	assert.InDelta(t, 0, balances[0].Frozen, 1e-9)
+}
+
+func TestExchangeBalancesAvailableFlooredAtZeroOverCommitted(t *testing.T) {
+	ctx := context.Background()
+	userID := "user-1"
+
+	posStore := tradewind.NewMemPositionStore()
+	settingsStore := tradewind.NewMemSettingsStore()
+	settings := tradewind.NewDefaultSettings(userID)
+	settings.InitialFunds = 100
+	require.NoError(t, settingsStore.SaveSettings(ctx, settings))
+
+	positions := tradewind.NewPositions(posStore, nil, nil)
+	risk := tradewind.NewRisk(posStore, settingsStore, nil)
+
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = adapter.Close() })
+
+	// Opened directly: OpenPosition runs no funds check, so 1 BTC at
+	// 50000 commits 50000 against 100 funds.
+	_, err = positions.OpenPosition(ctx, tradewind.OpenPositionParams{
+		UserID:     userID,
+		Exchange:   "binance",
+		Symbol:     "BTCUSDT",
+		Side:       tradewind.PositionSideLong,
+		EntryPrice: 50000,
+		Quantity:   1,
+	})
+	require.NoError(t, err)
+
+	var venue tradewind.Exchange = adapter
+	balances, err := venue.Balances(ctx, userID)
+	require.NoError(t, err)
+	require.Len(t, balances, 1)
+	assert.InDelta(t, 0, balances[0].Available, 1e-9)
+	assert.InDelta(t, 50000, balances[0].Frozen, 1e-9)
+	assert.InDelta(t, 100, balances[0].Total, 1e-9)
 }
 
 func TestExchangeBalancesAvailableFlooredAtZero(t *testing.T) {

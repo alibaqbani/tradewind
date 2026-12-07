@@ -89,6 +89,172 @@ func TestPaperMatchingEngine_MarketOrderExecution(t *testing.T) {
 	assert.InDelta(t, expectedFee, fillEvent.Fee, 1e-6)
 }
 
+func TestPaperMatchingEngine_FeeRatesFromSettings(t *testing.T) {
+	placeMarketBuy := func(t *testing.T, engine *tradewind.PaperMatchingEngine, ctx context.Context) tradewind.EngineFillEvent {
+		t.Helper()
+
+		fillChan := make(chan tradewind.EngineFillEvent, 1)
+		engine.OnFill(func(event *tradewind.EngineFillEvent) {
+			if event != nil {
+				fillChan <- *event
+			}
+		})
+
+		order := &tradewind.Order{
+			ID:        "mkt-fee",
+			UserID:    "user-1",
+			Symbol:    "BTCUSDT",
+			Side:      tradewind.SideBuy,
+			Type:      tradewind.OrderTypeMarket,
+			Quantity:  2.0,
+			Status:    tradewind.OrderStatusNew,
+			CreatedAt: time.Now(),
+		}
+		executed, err := engine.ExecuteOrderDirect(ctx, order)
+		require.NoError(t, err)
+		require.Equal(t, tradewind.OrderStatusFilled, executed.Status)
+
+		select {
+		case fillEvent := <-fillChan:
+			return fillEvent
+		case <-time.After(2 * time.Second):
+			t.Fatal("expected fill event timed out")
+			return tradewind.EngineFillEvent{}
+		}
+	}
+
+	newEngine := func(t *testing.T, store tradewind.SettingsStore) *tradewind.PaperMatchingEngine {
+		t.Helper()
+
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		engine := tradewind.NewPaperMatchingEngine(ctx, &tradewind.PaperEngineConfig{
+			MakerFeeRate: 0.0002,
+			TakerFeeRate: 0.0005,
+			LatencyConfig: tradewind.LatencyConfig{
+				LatencyFunc: func() time.Duration { return 0 },
+			},
+			SettingsStore: store,
+		})
+		t.Cleanup(func() { _ = engine.Close() })
+		require.NoError(t, engine.ApplyDepth(createTestDepth("BTCUSDT", 50000.0, 50100.0)))
+		return engine
+	}
+
+	t.Run("Custom settings rates apply to fills", func(t *testing.T) {
+		ctx := context.Background()
+		store := tradewind.NewMemSettingsStore()
+		settings := tradewind.NewDefaultSettings("user-1")
+		settings.MakerFeeRate = 0.001
+		settings.TakerFeeRate = 0.002
+		require.NoError(t, store.SaveSettings(ctx, settings))
+
+		fillEvent := placeMarketBuy(t, newEngine(t, store), ctx)
+		assert.Equal(t, tradewind.FeeTypeTaker, fillEvent.FeeType)
+		assert.Equal(t, 0.002, fillEvent.FeeRate)
+		assert.InDelta(t, 2.0*fillEvent.Price*0.002, fillEvent.Fee, 1e-6)
+	})
+
+	t.Run("Zero settings rates are authoritative", func(t *testing.T) {
+		ctx := context.Background()
+		store := tradewind.NewMemSettingsStore()
+		settings := tradewind.NewDefaultSettings("user-1")
+		settings.MakerFeeRate = 0
+		settings.TakerFeeRate = 0
+		require.NoError(t, store.SaveSettings(ctx, settings))
+
+		fillEvent := placeMarketBuy(t, newEngine(t, store), ctx)
+		assert.Equal(t, 0.0, fillEvent.FeeRate)
+		assert.Equal(t, 0.0, fillEvent.Fee)
+	})
+
+	t.Run("No settings for the user falls back to configured rates", func(t *testing.T) {
+		ctx := context.Background()
+		store := tradewind.NewMemSettingsStore()
+		settings := tradewind.NewDefaultSettings("someone-else")
+		require.NoError(t, store.SaveSettings(ctx, settings))
+
+		fillEvent := placeMarketBuy(t, newEngine(t, store), ctx)
+		assert.Equal(t, tradewind.FeeTypeTaker, fillEvent.FeeType)
+		assert.Equal(t, 0.0005, fillEvent.FeeRate)
+		assert.InDelta(t, 2.0*fillEvent.Price*0.0005, fillEvent.Fee, 1e-6)
+	})
+
+	t.Run("Maker fills resolve the maker rate", func(t *testing.T) {
+		ctx := context.Background()
+		store := tradewind.NewMemSettingsStore()
+		settings := tradewind.NewDefaultSettings("user-2")
+		settings.MakerFeeRate = 0.001
+		settings.TakerFeeRate = 0.002
+		require.NoError(t, store.SaveSettings(ctx, settings))
+
+		engine := newEngine(t, store)
+		fillChan := make(chan tradewind.EngineFillEvent, 1)
+		engine.OnFill(func(event *tradewind.EngineFillEvent) {
+			if event != nil {
+				fillChan <- *event
+			}
+		})
+
+		order := &tradewind.Order{
+			ID:        "limit-fee",
+			UserID:    "user-2",
+			Symbol:    "BTCUSDT",
+			Side:      tradewind.SideBuy,
+			Type:      tradewind.OrderTypeLimit,
+			Price:     49800.0,
+			Quantity:  1.5,
+			Status:    tradewind.OrderStatusNew,
+			CreatedAt: time.Now(),
+		}
+		executed, err := engine.ExecuteOrderDirect(ctx, order)
+		require.NoError(t, err)
+		require.Equal(t, tradewind.OrderStatusNew, executed.Status)
+
+		require.NoError(t, engine.ApplyTrade(&tradewind.Trade{
+			Symbol:    "BTCUSDT",
+			Price:     49800.0,
+			Quantity:  2.0,
+			Side:      tradewind.SideSell,
+			Timestamp: time.Now(),
+		}))
+
+		select {
+		case fillEvent := <-fillChan:
+			assert.Equal(t, tradewind.FeeTypeMaker, fillEvent.FeeType)
+			assert.Equal(t, 0.001, fillEvent.FeeRate)
+			assert.InDelta(t, 1.5*49800.0*0.001, fillEvent.Fee, 1e-6)
+		case <-time.After(2 * time.Second):
+			t.Fatal("expected fill event for trade match timed out")
+		}
+	})
+}
+
+func TestPaperMatchingEngine_MarketOrderUnknownSideRejected(t *testing.T) {
+	ctx := context.Background()
+	engine := tradewind.NewPaperMatchingEngine(ctx, &tradewind.PaperEngineConfig{
+		LatencyConfig: tradewind.LatencyConfig{
+			LatencyFunc: func() time.Duration { return 0 },
+		},
+	})
+	defer func() { _ = engine.Close() }()
+	require.NoError(t, engine.ApplyDepth(createTestDepth("BTCUSDT", 50000.0, 50100.0)))
+
+	order := &tradewind.Order{
+		ID:        "mkt-bad-side",
+		UserID:    "user-1",
+		Symbol:    "BTCUSDT",
+		Side:      tradewind.Side("BOGUS"),
+		Type:      tradewind.OrderTypeMarket,
+		Quantity:  1.0,
+		Status:    tradewind.OrderStatusNew,
+		CreatedAt: time.Now(),
+	}
+	rejected, err := engine.ExecuteOrderDirect(ctx, order)
+	require.ErrorIs(t, err, tradewind.ErrInvalidSide)
+	require.Equal(t, tradewind.OrderStatusRejected, rejected.Status)
+}
+
 func TestPaperMatchingEngine_MarketOrderPartialFillCancelsRemainder(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

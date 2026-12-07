@@ -381,7 +381,21 @@ func (r *replay) openPosition(c Candle, action Action) error {
 	if err != nil {
 		return fmt.Errorf("backtest: entry order failed: %w", err)
 	}
-	if order.Status != tradewind.OrderStatusFilled || order.FilledQty != qty {
+	// Market orders fill asynchronously through the latency buffer:
+	// wait for the fill before opening the position from it.
+	deadline := time.Now().Add(5 * time.Second)
+	for order.Status != tradewind.OrderStatusFilled {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("backtest: entry order did not fill in time: %s", order.Status)
+		}
+		time.Sleep(10 * time.Millisecond)
+		stored, err := r.adapter.GetOrderStatus(r.ctx, order.ID)
+		if err != nil {
+			return fmt.Errorf("backtest: entry order status failed: %w", err)
+		}
+		order = stored
+	}
+	if order.FilledQty != qty {
 		return fmt.Errorf("backtest: entry order did not fill fully: %s, filled %.4f of %.4f",
 			order.Status, order.FilledQty, qty)
 	}
@@ -491,13 +505,15 @@ func (r *replay) result(candles []Candle) *Result {
 		if t.PnL > 0 {
 			res.Wins++
 			grossProfit += t.PnL
-		} else {
+		} else if t.PnL < 0 {
 			res.Losses++
 			grossLoss += -t.PnL
 		}
+		// A breakeven trade (PnL exactly 0) is neither a win nor a
+		// loss: a scratch trade is not a losing trade.
 	}
-	if res.TotalTrades > 0 {
-		res.WinRate = float64(res.Wins) / float64(res.TotalTrades)
+	if decided := res.Wins + res.Losses; decided > 0 {
+		res.WinRate = float64(res.Wins) / float64(decided)
 	}
 	res.ProfitFactor = profitFactor(grossProfit, grossLoss)
 	res.MaxDrawdown = maxDrawdown(r.equity, r.initial)

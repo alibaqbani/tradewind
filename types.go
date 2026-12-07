@@ -37,7 +37,8 @@ const (
 	OrderTypePostOnly OrderType = "POST_ONLY"
 
 	// OrderTypeLimitPassive marks a limit order expected to rest in the
-	// book (maker). Used for fee resolution.
+	// book (maker). Used for fee resolution: only this type earns the
+	// maker rate; every other order type pays the taker rate.
 	OrderTypeLimitPassive = "LIMIT_PASSIVE"
 	// OrderTypeMarketableLimit marks a limit order expected to cross the
 	// spread (taker). Used for fee resolution.

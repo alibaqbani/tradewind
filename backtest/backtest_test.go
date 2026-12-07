@@ -405,6 +405,49 @@ func TestReplayInvalidCandle(t *testing.T) {
 	}
 }
 
+func TestResultWinRateBreakeven(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	cs := candles(t0, 100, 101)
+	equity := []EquityPoint{
+		{Time: t0, Equity: 10000},
+		{Time: t0.Add(24 * time.Hour), Equity: 10005},
+	}
+
+	// One win, one loss, one breakeven: the breakeven counts in
+	// TotalTrades but in neither Wins nor Losses, so the win rate is
+	// 1 / (1 + 1), not 1 / 3.
+	r := &replay{
+		req:       Request{Exchange: "binance", Symbol: "BTCUSDT"},
+		initial:   10000,
+		realised:  5,
+		totalFees: 1,
+		trades:    []Trade{{PnL: 10}, {PnL: 0}, {PnL: -5}},
+		equity:    equity,
+	}
+	res := r.result(cs)
+	require.Equal(t, 3, res.TotalTrades)
+	require.Equal(t, 1, res.Wins)
+	require.Equal(t, 1, res.Losses)
+	require.InDelta(t, 0.5, res.WinRate, 1e-9)
+	require.InDelta(t, 5.0, res.NetProfit, 1e-9)
+
+	// All breakeven: no decided trades, so the win rate is 0 rather
+	// than a division by zero.
+	r = &replay{
+		req:       Request{Exchange: "binance", Symbol: "BTCUSDT"},
+		initial:   10000,
+		realised:  0,
+		totalFees: 0,
+		trades:    []Trade{{PnL: 0}},
+		equity:    equity,
+	}
+	res = r.result(cs)
+	require.Equal(t, 1, res.TotalTrades)
+	require.Equal(t, 0, res.Wins)
+	require.Equal(t, 0, res.Losses)
+	require.InDelta(t, 0.0, res.WinRate, 1e-9)
+}
+
 func TestProfitFactor(t *testing.T) {
 	require.InDelta(t, 2.0, profitFactor(100, 50), 1e-9)
 	require.InDelta(t, 99.99, profitFactor(100, 0), 1e-9)
