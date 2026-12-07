@@ -34,7 +34,7 @@ func NewMemPositionStore() *MemPositionStore {
 	}
 }
 
-// Save stores a copy of p keyed by p.ID, overwriting any position with the same ID; a nil position returns ErrPositionNil, an empty ID returns ErrPositionIDEmpty, and the userID argument is ignored.
+// Save stores a copy of p keyed by p.ID, overwriting any position with the same ID; a nil position returns ErrPositionNil, an empty ID returns ErrPositionIDEmpty, and saving under a userID other than p.UserID returns ErrUserIDMismatch; an empty userID matches any position.
 func (s *MemPositionStore) Save(_ context.Context, userID string, p *Position) error {
 	if p == nil {
 		return ErrPositionNil
@@ -42,6 +42,10 @@ func (s *MemPositionStore) Save(_ context.Context, userID string, p *Position) e
 
 	if p.ID == "" {
 		return ErrPositionIDEmpty
+	}
+
+	if userID != "" && p.UserID != userID {
+		return ErrUserIDMismatch
 	}
 
 	s.mu.Lock()
@@ -52,13 +56,13 @@ func (s *MemPositionStore) Save(_ context.Context, userID string, p *Position) e
 	return nil
 }
 
-// Get returns a copy of the position with the given ID, or ErrPositionNotFound when it is absent; the userID argument is ignored, so it does not restrict which stored position a caller can fetch.
+// Get returns a copy of the position with the given ID, or ErrPositionNotFound when it is absent or belongs to another user; an empty userID matches a position of any user, so a mismatch is indistinguishable from absence.
 func (s *MemPositionStore) Get(_ context.Context, userID, id string) (*Position, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	p, ok := s.positions[id]
-	if !ok {
+	if !ok || (userID != "" && p.UserID != userID) {
 		return nil, fmt.Errorf("%w: %s", ErrPositionNotFound, id)
 	}
 
@@ -136,16 +140,14 @@ func (s *MemPositionStore) ListOpenBySymbol(_ context.Context, userID, symbol st
 	return list, nil
 }
 
-// Delete removes a position from memory.
-// If userID is empty, it deletes the position regardless of user.
+// Delete removes a position from memory, returning ErrPositionNotFound when the ID is unknown or belongs to another user; an empty userID deletes the position regardless of user.
 func (s *MemPositionStore) Delete(_ context.Context, userID, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if userID != "" {
-		if p, ok := s.positions[id]; ok && p.UserID != userID {
-			return nil // When the position belongs to another user, Delete leaves it in place and returns nil.
-		}
+	p, ok := s.positions[id]
+	if !ok || (userID != "" && p.UserID != userID) {
+		return fmt.Errorf("%w: %s", ErrPositionNotFound, id)
 	}
 
 	delete(s.positions, id)

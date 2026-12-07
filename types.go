@@ -160,6 +160,9 @@ var (
 
 // Errors returned when opening, closing or updating positions.
 var (
+	// ErrUserIDMismatch is returned when a position or order is saved under a userID that does not match the userID recorded on the record itself.
+	ErrUserIDMismatch = errors.New("userID does not match the userID on the record")
+
 	ErrPositionNil          = errors.New("position cannot be nil")
 	ErrPositionClosed       = errors.New("position is already closed")
 	ErrUserIDRequired       = errors.New("userID is required for reset")
