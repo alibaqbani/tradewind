@@ -89,6 +89,11 @@ func (v *ValidationError) Error() string {
 // is supplied. Without a market list, symbols cannot be validated: setting
 // symbols without one is rejected (fail-closed), so a caller that cannot
 // fetch the market list fails the save instead of saving unvalidated symbols.
+// Callers validating settings that carry symbols must therefore supply
+// supportedSymbols; passing nil or an empty list with symbols set is an error.
+// The 0–5% bands on maker/taker fee rates and slippage (and the 0.0001–0.05
+// bands on breakeven/trailing-stop trigger percentages) are the library's
+// validation bands: values outside them are rejected, not clamped.
 func (s *Settings) Validate(limits Limits, supportedSymbols []string) error {
 	var details []string
 
