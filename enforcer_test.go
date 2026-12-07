@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 type enforcerMockSettingsStore struct {
@@ -243,7 +244,7 @@ func TestRiskEnforcer_Lifecycle(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 		pm.AssertExpectations(t)
 
-		price, ok := enforcer.getPrice("BTCUSDT")
+		price, ok := enforcer.getPrice("", "BTCUSDT")
 		assert.True(t, ok)
 		assert.Equal(t, 49000.0, price)
 	})
@@ -277,7 +278,7 @@ func TestRiskEnforcer_Lifecycle(t *testing.T) {
 			StopLoss:   3000.0,
 		}
 		enforcer.cache.Store("u2:short-1", pShort)
-		enforcer.updatePrice("ETHUSDT", 3100.0)
+		enforcer.updatePrice("", "ETHUSDT", 3100.0)
 
 		pm.On("ClosePosition", mock.Anything, "u2", "short-1", 3100.0, "STOP_LOSS").Return(nil, nil).Once()
 
@@ -298,6 +299,29 @@ func TestRiskEnforcer_Options(t *testing.T) {
 	defaults := NewRiskEnforcer(nil, nil, WithTickInterval(0), WithLiquidationTimeout(-1))
 	assert.Equal(t, 1*time.Second, defaults.tickInterval)
 	assert.Equal(t, 10*time.Second, defaults.liquidationTimeout)
+}
+
+func TestRiskEnforcer_StateIsPerUserAndPerExchange(t *testing.T) {
+	enforcer := NewRiskEnforcer(nil, nil)
+
+	// Two users with the same position ID: a trailing stop for one
+	// must not leak to the other.
+	enforcer.markTrailingStopActive("u1:pos-1")
+	assert.True(t, enforcer.isTrailingStopActive("u1:pos-1"))
+	assert.False(t, enforcer.isTrailingStopActive("u2:pos-1"))
+
+	// The same symbol on two exchanges keeps separate prices, and
+	// spellings normalise to the same key.
+	enforcer.updatePrice("binance", "BTC/USDT", 50000.0)
+	enforcer.updatePrice("kraken", "BTCUSDT", 51000.0)
+	price, ok := enforcer.getPrice("binance", "BTCUSDT")
+	require.True(t, ok)
+	assert.Equal(t, 50000.0, price)
+	price, ok = enforcer.getPrice("kraken", "BTC/USDT")
+	require.True(t, ok)
+	assert.Equal(t, 51000.0, price)
+	_, ok = enforcer.getPrice("coinbase", "BTCUSDT")
+	assert.False(t, ok)
 }
 
 func TestRiskEnforcer_Errors(t *testing.T) {
@@ -368,8 +392,8 @@ func TestRiskEnforcer_EvaluateLiquidation(t *testing.T) {
 	}
 
 	t.Run("Trailing Stop Loss Reason", func(t *testing.T) {
-		pTrailing := &Position{ID: "pos-trail", Side: PositionSideLong, EntryPrice: 150.0, StopLoss: 100.0}
-		enforcer.markTrailingStopActive("pos-trail")
+		pTrailing := &Position{ID: "pos-trail", UserID: "u1", Side: PositionSideLong, EntryPrice: 150.0, StopLoss: 100.0}
+		enforcer.markTrailingStopActive("u1:pos-trail")
 		shouldLiq, reason := enforcer.evaluateLiquidation(ctx, pTrailing, 99.0)
 		assert.True(t, shouldLiq)
 		assert.Equal(t, "TRAILING_STOP_LOSS", reason)
@@ -545,7 +569,7 @@ func TestRiskEnforcer_ATRTrailingStopRatcheting(t *testing.T) {
 
 		enforcer.OnPriceUpdate(ctx, pos, 101.0)
 		assert.Equal(t, 99.50, pos.StopLoss)
-		assert.True(t, enforcer.isTrailingStopActive("trail-long-1"))
+		assert.True(t, enforcer.isTrailingStopActive("user-trail:trail-long-1"))
 
 		// Price peaks to 103.0
 		// HighestPrice = 103.0 -> trailingStop = 103.0 - 1.50 = 101.50 (> 99.50)
