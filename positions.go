@@ -336,7 +336,7 @@ func (m *Positions) resolveExitFeeRate(ctx context.Context, p *Position, reason 
 // holds the trade's total realised P&L, not just the last fraction's.
 func (m *Positions) ClosePosition(ctx context.Context, userID, id string, price float64, reason string) (*Position, error) {
 	store := m.ensureStore()
-	p, err := store.Get(ctx, userID, id)
+	p, err := m.Get(ctx, userID, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get position %s: %w", id, err)
 	}
@@ -505,27 +505,65 @@ func (m *Positions) UpdatePrice(ctx context.Context, symbol string, price float6
 
 // Get returns the position with the given ID from the configured store, or an error when it is not found; userID is passed through to the store.
 func (m *Positions) Get(ctx context.Context, userID, id string) (*Position, error) {
-	return m.ensureStore().Get(ctx, userID, id)
+	p, err := m.ensureStore().Get(ctx, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	normalizeQuantity(p)
+
+	return p, nil
 }
 
 // List returns every position the configured store holds for userID, open and closed.
 func (m *Positions) List(ctx context.Context, userID string) ([]*Position, error) {
-	return m.ensureStore().List(ctx, userID)
+	list, err := m.ensureStore().List(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range list {
+		normalizeQuantity(p)
+	}
+
+	return list, nil
 }
 
 // ListOpen returns only the user's positions that are still open, across all symbols.
 func (m *Positions) ListOpen(ctx context.Context, userID string) ([]*Position, error) {
-	return m.ensureStore().ListOpen(ctx, userID)
+	list, err := m.ensureStore().ListOpen(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range list {
+		normalizeQuantity(p)
+	}
+
+	return list, nil
 }
 
 // ListOpenBySymbol returns only the user's open positions for symbol.
 func (m *Positions) ListOpenBySymbol(ctx context.Context, userID, symbol string) ([]*Position, error) {
-	return m.ensureStore().ListOpenBySymbol(ctx, userID, symbol)
+	list, err := m.ensureStore().ListOpenBySymbol(ctx, userID, symbol)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range list {
+		normalizeQuantity(p)
+	}
+
+	return list, nil
 }
 
 // ListPositionsClosedSince returns the user's positions closed at or after since; an empty userID returns positions for all users.
 func (m *Positions) ListPositionsClosedSince(ctx context.Context, userID string, since time.Time) ([]*Position, error) {
-	return m.ensureStore().ListPositionsClosedSince(ctx, userID, since)
+	list, err := m.ensureStore().ListPositionsClosedSince(ctx, userID, since)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range list {
+		normalizeQuantity(p)
+	}
+
+	return list, nil
 }
 
 func validateStopLossMonotonicity(p *Position, newStop float64) error {
@@ -552,7 +590,7 @@ func (m *Positions) UpdateStopLoss(ctx context.Context, userID, id string, newSt
 	}
 
 	store := m.ensureStore()
-	p, err := store.Get(ctx, userID, id)
+	p, err := m.Get(ctx, userID, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get position %s: %w", id, err)
 	}
@@ -677,8 +715,7 @@ func (m *Positions) ClosePartialPosition(ctx context.Context, userID, id string,
 		return nil, ErrInvalidQuantity
 	}
 
-	store := m.ensureStore()
-	p, err := store.Get(ctx, userID, id)
+	p, err := m.Get(ctx, userID, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get position %s: %w", id, err)
 	}

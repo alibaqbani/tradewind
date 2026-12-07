@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 const testUserID = "user1"
@@ -930,6 +931,38 @@ func TestPositions_ResetPaperWalletUnsupportedStore(t *testing.T) {
 
 	err := positions.ResetPaperWallet(ctx, testUserID)
 	assert.ErrorIs(t, err, ErrPaperWalletResetUnsupported)
+}
+
+func TestPositions_LoadNormalizesQuantity(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemPositionStore()
+	positions := NewPositions(store, nil, nil)
+
+	// Quantity wins when both are set and disagree.
+	require.NoError(t, store.Save(ctx, testUserID, &Position{
+		ID: testUserID + "-qty-wins", UserID: testUserID, Status: PositionStatusOpen, Quantity: 3, Size: 9,
+	}))
+	got, err := positions.Get(ctx, testUserID, testUserID+"-qty-wins")
+	require.NoError(t, err)
+	assert.Equal(t, 3.0, got.Quantity)
+	assert.Equal(t, 3.0, got.Size)
+
+	// A lone Size backfills Quantity.
+	require.NoError(t, store.Save(ctx, testUserID, &Position{
+		ID: testUserID + "-size-only", UserID: testUserID, Status: PositionStatusOpen, Size: 5,
+	}))
+	got, err = positions.Get(ctx, testUserID, testUserID+"-size-only")
+	require.NoError(t, err)
+	assert.Equal(t, 5.0, got.Quantity)
+	assert.Equal(t, 5.0, got.Size)
+
+	// Lists normalize too.
+	list, err := positions.List(ctx, testUserID)
+	require.NoError(t, err)
+	require.Len(t, list, 2)
+	for _, p := range list {
+		assert.Equal(t, p.Quantity, p.Size)
+	}
 }
 
 func TestPositions_UpdateStopLoss(t *testing.T) {

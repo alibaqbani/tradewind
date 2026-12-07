@@ -234,6 +234,12 @@ the `PositionStore` interface.
   `ErrPaperWalletResetUnsupported` when the configured store does
   not implement it. Breaking before v0.1.0, as expected; the API is
   still unstable.
+- `Position.Quantity` is now documented as the authoritative size:
+  `Size` mirrors it, positions loaded through `Positions` take
+  Quantity when the two disagree (a lone `Size` backfills
+  Quantity), and `Size` is marked Deprecated, removable in v1.0.0.
+  Readers that fell back to `Size` when `Quantity` was 0 keep doing
+  so for host-constructed positions that never pass through a load.
 
 ### Fixed
 
