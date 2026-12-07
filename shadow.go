@@ -81,6 +81,11 @@ func (e *ShadowRecoveryEngine) UpdateLossStreak(ctx context.Context, lossStreakC
 }
 
 // RecordShadowOutcome tracks shadow setup paper outcomes during recovery.
+// The throttler reports outcomes automatically from the closed positions
+// in the position store, so a host whose paper trades flow through the
+// store does not need to call this. Call it only for paper outcomes
+// that do not flow through the store. An outcome counts once: calling
+// this for an outcome the throttler already reported counts it twice.
 func (e *ShadowRecoveryEngine) RecordShadowOutcome(ctx context.Context, pnl float64) (bool, error) {
 	if ctx == nil {
 		return false, ErrNilContext
