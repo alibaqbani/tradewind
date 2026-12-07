@@ -309,3 +309,7 @@ the `PositionStore` interface.
   state. The fill event still reports the partial fill
   (`IsFull=false`). Limit orders are unchanged: a partial fill still
   rests as `PARTIALLY_FILLED`.
+- An unknown order type no longer silently matches as a limit order:
+  `PlaceOrder` and the matching engine reject it with the new
+  `ErrUnsupportedOrderType`. v1 supports market, limit and post-only
+  orders only.

@@ -344,6 +344,41 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		mockBus.AssertExpectations(t)
 	})
 
+	t.Run("Unknown order type fails", func(t *testing.T) {
+		mockPos := new(mockPosService)
+		mockBus := new(mockBus)
+		mockStore := new(mockOrderStore)
+
+		adapter := newTestAdapter(t, ctx, mockPos, mockBus, nil)
+		adapter.SetOrderStore(mockStore)
+		defer func() {
+			_ = adapter.Close()
+		}()
+
+		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil).Once()
+		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*tradewind.Order{}, nil).Once()
+		mockStore.On("SaveOrder", mock.Anything, "user-1", mock.Anything).Return(nil).Twice()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeRejected).Return(nil).Once()
+
+		order := &tradewind.Order{
+			UserID:   "user-1",
+			Symbol:   "BTCUSDT",
+			Side:     tradewind.SideBuy,
+			Type:     "STOP",
+			Quantity: 0.1,
+			Price:    50000.0,
+		}
+
+		filled, err := adapter.PlaceOrder(ctx, order)
+		assert.ErrorIs(t, err, tradewind.ErrUnsupportedOrderType)
+		assert.Nil(t, filled)
+
+		mockPos.AssertExpectations(t)
+		mockStore.AssertExpectations(t)
+		mockBus.AssertExpectations(t)
+	})
+
 	t.Run("Rejected when halted", func(t *testing.T) {
 		mockPos := new(mockPosService)
 		mockBus := new(mockBus)
