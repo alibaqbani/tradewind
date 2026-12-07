@@ -39,7 +39,7 @@ the `PositionStore` interface.
   key, GO-2026-6278, and no v1.5.4 release exists yet), plus
   `golang.org/x/net` v0.62.0, which gorilla needs for proxy support.
 - Positions: open/close/partial close, stop-loss and take-profit,
-  breakeven stops, trailing stops, PnL and drawdown tracking.
+  breakeven and trailing stops via `RiskEnforcer`, PnL and drawdown tracking.
 - Risk: circuit breaker, kill switch, loss-streak throttling,
   shadow-recovery mode, volatility-scaled sizing via
   the `Sizer` interface (`DefaultSizer` ships with the library).
@@ -49,12 +49,15 @@ the `PositionStore` interface.
 - Settings: per-user risk limits, fees, slippage and protection
   parameters, validated against `Limits`.
 - Simulated adapter: the `ExecutionAdapter` implementation that wires
-  the engine, positions and risk together, plus the `RiskEnforcer`.
+  the engine, positions and risk together. The `RiskEnforcer` is
+  wired in by the host: construct it with `NewRiskEnforcer`, feed it
+  prices with `OnPriceUpdate`, and run `Start`.
 - Exchange interface (`exchange.go`): the live-trading port a host
   implements to run real orders against a venue — `Name`, `PlaceOrder`,
   `CancelOrder`, `GetOrderStatus`, `Balances` — plus the `Balance` type
   (one asset: `Asset`, `Available`, `Frozen`, `Total`). The library
-  ships no live adapter and never calls a network. The simulated adapter
+  ships no live adapter; the root package never calls a network (the
+  `feed` subpackage dials the public Binance streams). The simulated adapter
   implements `Exchange` against the paper engine, so one code path
   serves paper and live; its `Balances` reports the paper wallet as a
   single USDT balance (available = initial funds minus the notional
@@ -93,18 +96,15 @@ the `PositionStore` interface.
 - Flat single package: the `types`, `engine`, `positions`, `risk` and
   `execution` subpackages and the root facade are gone. The 215
   exported names are now real declarations in the root package, one
-  import path. `CorrelationTracker` and `CachedSettingsStore` are now
-  unexported: the tracker was never wired into `Risk` and the store
-  had no callers, so neither is frozen as public API. The
+  import path. `CachedSettingsStore` is now unexported: it had no
+  callers, so it is not frozen as public API. The correlation tracker
+  was deleted outright (see Removed). The
   `LogError`/`LogWarn`/`LogInfo`/`LogActivity` helpers are now
   reachable from the root package.
 - One fee table everywhere: maker 0.02%, taker 0.05% (engine,
   enforcer and default settings). The source platform had two
   different taker rates (0.05% engine vs 0.06% enforcer); v1
   reconciles them to the engine's 0.05%.
-- Flat single package split into `types`, `engine`, `positions`,
-  `risk` and `execution` subpackages behind a root facade; all 215
-  exported names unchanged.
 - Market orders no longer fall back to filling at their own price:
   with no depth in the book a market order fails with
   `ErrInsufficientLiquidity` instead of filling at `Price` plus
@@ -143,6 +143,31 @@ the `PositionStore` interface.
   `PaperMatchingEngine`). Store lookups keep `Get` (`GetOrder`,
   `GetSettings`, `GetOrderStatus`, `GetAdapter`). Breaking before
   v0.1.0, as expected; the API is still unstable.
+- Shadow recovery now unlocks on its own: the throttler reports the
+  trailing paper wins from the closed positions in the position store
+  to the shadow engine, so two consecutive paper wins after a loss
+  streak resume trading without the host calling
+  `RecordShadowOutcome` by hand. The manual call still works, for
+  paper outcomes that do not flow through the store. Previously the
+  pause at 0.0 had no in-library exit: `RecordShadowOutcome` was never
+  called by the library, so trading stayed paused until the host
+  drove it, which nothing documented.
+- `Settings` validation accepts any venue name: the
+  `exchange_name must be 'binance'` gate is gone, and the Binance
+  latency profile is now the documented default
+  (`DefaultLatencyProfile`) for venues without a pre-defined profile
+  instead of a silent fallback. `NewDefaultSettings` still defaults
+  to Binance. Symbol validation stays fail-closed: setting symbols
+  without a market list is still rejected with "cannot validate
+  symbols" (Nonstop's settings handler depends on that rejection).
+- `Risk.SizeFor` now sizes from its conviction argument: it overrides
+  the setup's `Confidence` for the call (the caller's setup is not
+  modified). Previously the argument was validated and then ignored,
+  so sizing always used `Confidence`. When the setup carries an alpha
+  composite in `Analytics` (`alpha_composite`, fallback
+  `alpha_total`), that still overrides the conviction; the host
+  contract is now documented on `DefaultSizer` and `SetupContext`.
+  Breaking before v0.1.0, as expected; the API is still unstable.
 
 ### Removed
 
@@ -167,8 +192,9 @@ the `PositionStore` interface.
   (`correlationGroup`, `defaultCorrelationGroups`);
   `ExecutionRegistry` and `NewExecutionRegistry` are now
   unexported (`executionRegistry`, `newExecutionRegistry`);
-  `DefaultImpactConfig` and `ProfileBinance` are now unexported
-  package-level vars (`defaultImpactConfig`, `profileBinance`);
+  `DefaultImpactConfig` is now the unexported package-level var
+  `defaultImpactConfig`; `ProfileBinance` was deleted with the second
+  exchange latency profile (see above);
   the `ExecutionService` interface is deleted outright — it had
   no production callers, only a test assertion.
 
@@ -187,3 +213,76 @@ the `PositionStore` interface.
 - `ErrInvalidConviction` stated the wrong bound ("must be between 0
   and 1"); the code allows conviction up to 1.1, and the message now
   says so.
+- `SimulatedAdapter.GetOrderStatus` no longer reports an unknown order
+  as `FILLED`: it returns `ErrOrderNotFound`. The README
+  Troubleshooting entry said the opposite; it now states the new
+  behavior.
+- The funds check no longer prices other symbols' priceless open
+  orders at the new order's price: committed funds resolve each open
+  order at its own symbol's book price (`bookPrice`, the same resolver
+  `Balances` uses). An ETH order with no price used to count at BTC's
+  reference price.
+- Market impact and queue depth no longer fall back to another
+  symbol's depth: `getDepth` returns nil when the symbol has no depth,
+  and the now-unused `currentDepth` field is gone. `ApplyImpact` and
+  the queue tracker already treat nil depth as no market data.
+- The risk enforcer's breakeven fallback is 0.30%, matching
+  `NewDefaultSettings`, instead of 1.20%: a host without a settings
+  store used to need four times the move a host with one needed.
+- The enforcer's fee fallbacks use `DefaultMakerFeeRate` /
+  `DefaultTakerFeeRate` instead of hardcoded literals, so the one fee
+  table is one table in code as well as in the docs.
+- `ValidationError.Error()` now includes the violation details
+  instead of only "validation failed".
+- `OrderTypePostOnly` is now a named constant instead of the
+  `"POST_ONLY"` string literal in the engine.
+- `DefaultInitialFunds` is documented as USDT, not USD: the paper
+  wallet is USDT.
+- Positions no longer silently charge zero fees when no settings store
+  or fee provider is wired in: the fee resolution falls back to the
+  default maker/taker rates (`DefaultMakerFeeRate` /
+  `DefaultTakerFeeRate`). Settings saved for a user stay authoritative,
+  including zero rates for a deliberately fee-free setup. Tutorial 2's
+  printed outputs change accordingly (unrealised 4.50, realised 8.99).
+- Backtest replay now rejects requests with an empty `Exchange` and
+  candles with Open or Close outside [Low, High] or a negative Volume;
+  previously only Close <= 0 and High < Low were checked. The `Request`
+  doc now says Start must not be after End (equal start and end replays
+  a single candle) instead of claiming Start must be before End. The
+  demo and test fixtures now build coherent candles (Open within
+  [Low, High]).
+- `feed.Client.UnsubscribeDepth` now returns `ErrClosed` /
+  `ErrNotConnected` on a closed or unconnected client, like the trade
+  unsubscribe path; it previously returned nil when nothing was
+  subscribed.
+- `LatencyProfile` no longer carries a dead switch with identical
+  branches; it returns `DefaultLatencyProfile` for every name, as
+  documented.
+- The "never calls a network" claim is now scoped to the root package
+  in the README, CHANGELOG and SECURITY.md: the `feed` subpackage dials
+  the public Binance streams.
+- `Risk.SizeFor`'s docs now say it reads MaxExposure (the exposure
+  cap) from the user's settings, not "equity".
+- The README's backtest net explanation now attributes the $11.55 gap
+  to spread, exit slippage and fees, not market impact.
+- Stale CHANGELOG entries corrected: the flat-package entry no longer
+  claims the correlation tracker was merely unexported (it was
+  deleted), the pre-flatten split entry is gone, and `ProfileBinance`
+  is recorded as deleted rather than unexported.
+- CONTRIBUTING now lists the real CI steps (gofmt, vet, tidy check,
+  race tests, both example programs, govulncheck, lint) instead of a
+  five-command list that matched neither CI nor the README; its
+  doc-comment and error-discard rules now match what the code does.
+- The `feed` package doc no longer claims dropped events are logged
+  (they are counted, not logged) and now states events always carry
+  Exchange "binance".
+- The backtest `Result` doc now states the Sharpe assumptions (zero
+  risk-free rate, population standard deviation, 365-day year) and the
+  ProfitFactor 99.99/0 cases; the stop docs now state a position opened
+  on a candle is first stop-checked on the next candle;
+  `Position.UpdatePnL` documents that the exit-fee estimate uses the
+  entry rate.
+- Nonstop-adjacent residue language ("the origin", "N+1 DB writes")
+  reworded; `doc.go`'s layout list now names `sizer.go` and `types.go`;
+  SECURITY.md notes no tag exists yet; the backtest demo points at the
+  StopLoss/TakeProfit brackets.

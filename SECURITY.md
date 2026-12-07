@@ -3,7 +3,8 @@
 ## Supported versions
 
 Only the latest tagged release is supported with security fixes. While
-the project is pre-1.0, that means the latest `v0.x` tag.
+the project is pre-1.0, that means the latest `v0.x` tag. No tag exists
+yet, so until `v0.1.0` ships there is no supported version.
 
 | Version   | Supported          |
 | --------- | ------------------ |
@@ -34,8 +35,9 @@ once a fixed release exists.
 
 ## Scope
 
-This library is paper-trading only: it holds no credentials, places no
-real orders, and makes no network calls. The most relevant risk classes
+This library is paper-trading only: it holds no credentials and places
+no real orders. The root package makes no network calls (the `feed`
+subpackage dials the public Binance streams). The most relevant risk classes
 are incorrect simulation (fills, fees, PnL) and unsafe concurrent use.
 Reports about live-trading behavior are out of scope — there is no live
 trading code in this repository by design.
