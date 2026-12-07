@@ -91,6 +91,7 @@ func TestQueueTracker_OnTrade_VolumeAheadDecrement(t *testing.T) {
 		Symbol:    "BTC/USDT",
 		Price:     50000.0,
 		Quantity:  4.0,
+		Side:      tradewind.SideSell,
 		Timestamp: time.Now(),
 	})
 	assert.Empty(t, trades)
@@ -112,6 +113,7 @@ func TestQueueTracker_OnTrade_PartialAndFullFill(t *testing.T) {
 		Symbol:    "BTC/USDT",
 		Price:     50000.0,
 		Quantity:  11.0,
+		Side:      tradewind.SideSell,
 		Timestamp: now,
 	})
 
@@ -133,6 +135,7 @@ func TestQueueTracker_OnTrade_PartialAndFullFill(t *testing.T) {
 		Symbol:    "BTC/USDT",
 		Price:     50000.0,
 		Quantity:  2.0,
+		Side:      tradewind.SideSell,
 		Timestamp: now,
 	})
 
@@ -153,10 +156,47 @@ func TestQueueTracker_OnTrade_EdgeCases(t *testing.T) {
 	assert.Nil(t, qt.OnTrade(nil))
 	assert.Nil(t, qt.OnTrade(&tradewind.Trade{Symbol: "BTC/USDT", Price: 50000.0, Quantity: 0}))
 
-	assert.Nil(t, qt.OnTrade(&tradewind.Trade{Symbol: "ETH/USDT", Price: 3000.0, Quantity: 1.0}))
+	assert.Nil(t, qt.OnTrade(&tradewind.Trade{Symbol: "ETH/USDT", Price: 3000.0, Quantity: 1.0, Side: tradewind.SideSell}))
 
 	qt.RegisterOrder("ord-1", "BTC/USDT", tradewind.SideBuy, 50000.0, 1.0, 5.0)
-	assert.Nil(t, qt.OnTrade(&tradewind.Trade{Symbol: "BTC/USDT", Price: 50001.0, Quantity: 10.0}))
+	assert.Nil(t, qt.OnTrade(&tradewind.Trade{Symbol: "BTC/USDT", Price: 50001.0, Quantity: 10.0, Side: tradewind.SideSell}))
+}
+
+func TestQueueTracker_OnTrade_RespectsSide(t *testing.T) {
+	qt := tradewind.NewQueueTracker()
+
+	qt.RegisterOrder("ord-1", "BTC/USDT", tradewind.SideBuy, 50000.0, 1.0, 0.0)
+
+	// A buy trade never fills a resting buy, even with no volume ahead.
+	assert.Nil(t, qt.OnTrade(&tradewind.Trade{
+		Symbol:    "BTC/USDT",
+		Price:     50000.0,
+		Quantity:  10.0,
+		Side:      tradewind.SideBuy,
+		Timestamp: time.Now(),
+	}))
+	ord, exists := qt.GetOrder("ord-1")
+	require.True(t, exists)
+	assert.Equal(t, 0.0, ord.FilledQty)
+
+	// A trade with no side fills nothing either.
+	assert.Nil(t, qt.OnTrade(&tradewind.Trade{
+		Symbol:    "BTC/USDT",
+		Price:     50000.0,
+		Quantity:  10.0,
+		Timestamp: time.Now(),
+	}))
+
+	// A sell trade fills the resting buy.
+	events := qt.OnTrade(&tradewind.Trade{
+		Symbol:    "BTC/USDT",
+		Price:     50000.0,
+		Quantity:  10.0,
+		Side:      tradewind.SideSell,
+		Timestamp: time.Now(),
+	})
+	require.Len(t, events, 1)
+	assert.True(t, events[0].IsFull)
 }
 
 func TestQueueTracker_OnDepthDelta_QuotePulling(t *testing.T) {
@@ -211,6 +251,7 @@ func TestQueueTracker_ConcurrencySafety(t *testing.T) {
 				Symbol:   "BTC/USDT",
 				Price:    50000.0,
 				Quantity: 2.0,
+				Side:     tradewind.SideSell,
 			})
 		}()
 	}

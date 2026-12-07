@@ -138,9 +138,13 @@ func (qt *QueueTracker) ActiveOrderCount() int {
 }
 
 // OnTrade applies a trade to the orders waiting at its exact rounded price, consuming each order's volume ahead first and returning the fill events produced;
-// fully filled orders leave tracking, and a nil trade or non-positive quantity returns nil.
+// only orders on the opposite side of the trade can fill (a sell trade hits resting buys, a buy trade hits resting sells);
+// fully filled orders leave tracking, and a nil trade, a non-positive quantity, or a trade with no side returns nil.
 func (qt *QueueTracker) OnTrade(trade *Trade) []FillEvent {
 	if trade == nil || trade.Quantity <= 0 {
+		return nil
+	}
+	if trade.Side != SideBuy && trade.Side != SideSell {
 		return nil
 	}
 
@@ -164,6 +168,15 @@ func (qt *QueueTracker) OnTrade(trade *Trade) []FillEvent {
 	for _, orderID := range orderIDs {
 		order, exists := qt.orders[orderID]
 		if !exists {
+			continue
+		}
+
+		// A trade only fills the opposite side: a buy trade never
+		// fills a resting buy, and a sell trade never fills a resting
+		// sell. Same-side orders stay tracked.
+		if order.Side == trade.Side {
+			remainingOrderIDs = append(remainingOrderIDs, orderID)
+
 			continue
 		}
 

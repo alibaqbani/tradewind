@@ -564,6 +564,68 @@ func TestPaperMatchingEngine_ApplyFunding_SymbolNormalisation(t *testing.T) {
 	assert.InDelta(t, 9990.0, updatedPos.Collateral, 1e-6)
 }
 
+func TestPaperMatchingEngine_ApplyDepth_WiresDepthDeltaToQueue(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	engine := tradewind.NewPaperMatchingEngine(ctx, nil)
+	defer func() {
+		_ = engine.Close()
+	}()
+
+	fillEvents := make(chan *tradewind.EngineFillEvent, 1)
+	engine.OnFill(func(event *tradewind.EngineFillEvent) {
+		fillEvents <- event
+	})
+
+	// Rest a buy limit at 50000 with 10.0 of volume ahead of it.
+	require.NoError(t, engine.ApplyDepth(&tradewind.Depth{
+		Symbol:    "BTCUSDT",
+		Bids:      []tradewind.Level{{Price: 50000.0, Quantity: 10.0}},
+		Asks:      []tradewind.Level{{Price: 50100.0, Quantity: 10.0}},
+		Timestamp: time.Now(),
+	}))
+	placed, err := engine.ExecuteOrderDirect(ctx, &tradewind.Order{
+		ID:       "queue-delta-1",
+		UserID:   "user-1",
+		Symbol:   "BTCUSDT",
+		Side:     tradewind.SideBuy,
+		Type:     tradewind.OrderTypeLimit,
+		Price:    50000.0,
+		Quantity: 2.0,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, tradewind.OrderStatusNew, placed.Status)
+
+	// The book thins at 50000 from 10.0 to 4.0: ApplyDepth reports the
+	// drop to the queue tracker, which pulls the whole volume ahead.
+	require.NoError(t, engine.ApplyDepth(&tradewind.Depth{
+		Symbol:    "BTCUSDT",
+		Bids:      []tradewind.Level{{Price: 50000.0, Quantity: 4.0}},
+		Asks:      []tradewind.Level{{Price: 50100.0, Quantity: 10.0}},
+		Timestamp: time.Now(),
+	}))
+
+	// A 1.0 sell trade now fills: without the depth-delta wiring the
+	// 10.0 volume ahead would have absorbed it.
+	require.NoError(t, engine.ApplyTrade(&tradewind.Trade{
+		Symbol:    "BTCUSDT",
+		Price:     50000.0,
+		Quantity:  1.0,
+		Side:      tradewind.SideSell,
+		Timestamp: time.Now(),
+	}))
+
+	select {
+	case event := <-fillEvents:
+		assert.Equal(t, "queue-delta-1", event.OrderID)
+		assert.Equal(t, 1.0, event.FillQty)
+		assert.False(t, event.IsFull)
+	case <-time.After(1 * time.Second):
+		t.Fatal("expected a fill once the depth drop pulled the volume ahead")
+	}
+}
+
 func TestPaperMatchingEngine_ApplyFunding_InvalidMarkPrice(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

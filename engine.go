@@ -275,6 +275,7 @@ func (pme *PaperMatchingEngine) ApplyDepth(depth *Depth) error {
 	symKey := normalizeSymbol(depth.Symbol)
 
 	pme.mu.Lock()
+	prev := pme.currentDepths[symKey]
 	if pme.currentDepths == nil {
 		pme.currentDepths = make(map[string]*Depth)
 	}
@@ -284,7 +285,35 @@ func (pme *PaperMatchingEngine) ApplyDepth(depth *Depth) error {
 	pme.orderBook = ob
 	pme.mu.Unlock()
 
+	pme.applyQueueDepthDeltas(symKey, prev, depth)
+
 	return nil
+}
+
+// applyQueueDepthDeltas reports depth drops between two snapshots to
+// the queue tracker, so resting orders lose volume ahead to quote
+// pulling. A snapshot carries no trade volume, so tradeVolumeAtLevel
+// is 0 and the whole drop counts as cancelled volume.
+func (pme *PaperMatchingEngine) applyQueueDepthDeltas(symKey string, prev, next *Depth) {
+	if prev == nil || next == nil || symKey == "" {
+		return
+	}
+	nextByPrice := make(map[float64]float64, len(next.Bids)+len(next.Asks))
+	for _, lvl := range next.Bids {
+		nextByPrice[lvl.Price] = lvl.Quantity
+	}
+	for _, lvl := range next.Asks {
+		nextByPrice[lvl.Price] = lvl.Quantity
+	}
+	for _, lvl := range append(append([]Level{}, prev.Bids...), prev.Asks...) {
+		now, ok := nextByPrice[lvl.Price]
+		if !ok {
+			now = 0
+		}
+		if delta := now - lvl.Quantity; delta < 0 {
+			pme.queueTracker.OnDepthDelta(next.Symbol, lvl.Price, delta, now, 0)
+		}
+	}
 }
 
 // ApplyTrade ingests incoming public trades and matches against passive limit orders.
