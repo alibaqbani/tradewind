@@ -434,7 +434,7 @@ func TestPrecisionValidator_ProcessOrderAndRulesStore(t *testing.T) {
 		StepSize:    0.1,
 		MinNotional: 5.0,
 	}
-	pv.SetRule(rule2)
+	require.NoError(t, pv.SetRule(rule2))
 
 	r2, ok := pv.Rule("ETH_USDT")
 	assert.True(t, ok)
@@ -443,6 +443,26 @@ func TestPrecisionValidator_ProcessOrderAndRulesStore(t *testing.T) {
 	r2Can, ok := pv.Rule("ETHUSDT")
 	assert.True(t, ok)
 	assert.Equal(t, rule2, r2Can)
+
+	// A different spelling of a held symbol collides instead of overwriting.
+	colliding := MarketRules{
+		Symbol:      "ETHUSDT",
+		TickSize:    0.02,
+		StepSize:    0.2,
+		MinNotional: 5.0,
+	}
+	assert.ErrorIs(t, pv.SetRule(colliding), ErrRuleCollision)
+	unchanged, ok := pv.Rule("ETHUSDT")
+	assert.True(t, ok)
+	assert.Equal(t, rule2, unchanged)
+
+	// Re-registering the same spelling replaces the rule.
+	updated := rule2
+	updated.TickSize = 0.02
+	require.NoError(t, pv.SetRule(updated))
+	rUpdated, ok := pv.Rule("ETHUSDT")
+	assert.True(t, ok)
+	assert.Equal(t, 0.02, rUpdated.TickSize)
 
 	order := &Order{
 		Symbol:   "BTCUSDT",

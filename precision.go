@@ -24,6 +24,11 @@ var (
 	// ErrQuantityMisaligned is returned when a quantity is not a whole
 	// number of steps from zero: the step size itself is valid, the quantity is not on it.
 	ErrQuantityMisaligned = errors.New("quantity is not aligned with step size")
+
+	// ErrRuleCollision is returned by PrecisionValidator.SetRule when
+	// the rule's symbol normalises to a symbol already held under a
+	// different spelling.
+	ErrRuleCollision = errors.New("precision rule collision: two spellings normalize to the same symbol")
 )
 
 func getDecimalPlaces(v float64) int {
@@ -175,6 +180,7 @@ type PrecisionValidator struct {
 }
 
 // NewPrecisionValidator creates a PrecisionValidator with optional initial symbol rules, keyed by their normalised symbol.
+// When two initial rules normalise to the same symbol the last one wins; use SetRule to detect the collision.
 func NewPrecisionValidator(rules ...MarketRules) *PrecisionValidator {
 	pv := &PrecisionValidator{
 		rules: make(map[string]MarketRules),
@@ -186,11 +192,19 @@ func NewPrecisionValidator(rules ...MarketRules) *PrecisionValidator {
 	return pv
 }
 
-// SetRule stores rule under its normalised symbol, replacing any rule already held for that symbol; positions opened afterwards are formatted and validated against it.
-func (pv *PrecisionValidator) SetRule(rule MarketRules) {
+// SetRule stores rule under its normalised symbol, replacing any rule already held under the same spelling.
+// Registering a different spelling of a symbol already held (for example "BTCUSDT" after "BTC/USDT") returns
+// ErrRuleCollision and changes nothing, instead of silently overwriting the first rule.
+func (pv *PrecisionValidator) SetRule(rule MarketRules) error {
 	pv.mu.Lock()
 	defer pv.mu.Unlock()
-	pv.rules[normalizeSymbol(rule.Symbol)] = rule
+	canonical := normalizeSymbol(rule.Symbol)
+	if existing, ok := pv.rules[canonical]; ok && existing.Symbol != rule.Symbol {
+		return fmt.Errorf("%w: %q and %q both normalize to %q", ErrRuleCollision, existing.Symbol, rule.Symbol, canonical)
+	}
+	pv.rules[canonical] = rule
+
+	return nil
 }
 
 // Rule returns the rules for symbol, looked up by its normalised form, with false when none are stored.

@@ -192,9 +192,10 @@ func (pme *PaperMatchingEngine) getDepth(symbol string) *Depth {
 	return nil
 }
 
-// SetPrecisionRules installs rule in the engine's precision validator, replacing any rule already held for the same symbol.
-func (pme *PaperMatchingEngine) SetPrecisionRules(rule MarketRules) {
-	pme.validator.SetRule(rule)
+// SetPrecisionRules installs rule in the engine's precision validator, replacing any rule already held for the same symbol;
+// a different spelling of a symbol already held returns ErrRuleCollision and changes nothing.
+func (pme *PaperMatchingEngine) SetPrecisionRules(rule MarketRules) error {
+	return pme.validator.SetRule(rule)
 }
 
 // BestBidAsk returns the best bid and ask for the first symbol given, or for the default book when none is given; a nil receiver or an unknown symbol yields 0, 0.

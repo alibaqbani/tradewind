@@ -563,7 +563,7 @@ func TestPaperMatchingEngine_PrecisionRulesAndOrderValidation(t *testing.T) {
 		StepSize:    0.01,
 		MinNotional: 10.0,
 	}
-	engine.SetPrecisionRules(rule)
+	require.NoError(t, engine.SetPrecisionRules(rule))
 
 	// Order with invalid min notional requirement (price 5.0 * quantity 1.0 = 5.0 < minNotional 10.0)
 	order := &tradewind.Order{
