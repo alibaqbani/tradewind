@@ -67,7 +67,7 @@ const (
 	TimeInForcePostOnly TimeInForce = "POST_ONLY"
 )
 
-// Order is a single paper-trading order.
+// Order is one paper-trading order, carrying its user, exchange, symbol, side, type, lifecycle status, price, quantity, filled quantity and average fill price, fee, time in force, and the reduce-only flag.
 type Order struct {
 	ID            string
 	ClientOrderID string
@@ -105,7 +105,7 @@ const (
 	OrderEventTypeRejected  = "REJECTED"
 )
 
-// PositionEvent describes a lifecycle transition of a position.
+// PositionEvent pairs a position with the lifecycle transition it just underwent, OPENED, CLOSED, or UPDATED, for subscribers of position events.
 type PositionEvent struct {
 	Pos  *Position
 	Type string
@@ -133,7 +133,7 @@ const (
 	DefaultTakerFeeRate = 0.0005
 )
 
-// FeeRates carries maker/taker fee rates for a user on an exchange/symbol.
+// FeeRates carries the maker and taker fee rates for one user on one exchange and symbol, as returned by FeeProvider.GetFeeRates.
 type FeeRates struct {
 	Maker float64
 	Taker float64
@@ -147,10 +147,7 @@ var (
 	// or Execute.
 	ErrOrderNil = errors.New("order cannot be nil")
 
-	// ErrInsufficientFunds is returned by PlaceOrder when the order's
-	// notional, added to the notional already committed to open positions
-	// and open orders, would exceed the user's initial paper-trading funds. It is
-	// a check only: no ledger is kept and no funds are reserved.
+	// ErrInsufficientFunds is returned by PlaceOrder when the order would exceed the user's initial paper-trading funds.
 	ErrInsufficientFunds = errors.New("insufficient paper funds: order notional exceeds available funds; reduce the order quantity or raise Settings.InitialFunds")
 )
 

@@ -11,11 +11,8 @@ type ActionKind string
 
 // The four actions a strategy can return.
 const (
-	// ActionNone holds: do nothing on this candle.
-	ActionNone ActionKind = "NONE"
-	// ActionOpenLong opens a long position.
-	ActionOpenLong ActionKind = "OPEN_LONG"
-	// ActionOpenShort opens a short position.
+	ActionNone      ActionKind = "NONE"
+	ActionOpenLong  ActionKind = "OPEN_LONG"
 	ActionOpenShort ActionKind = "OPEN_SHORT"
 	// ActionClose closes the open position, if any.
 	ActionClose ActionKind = "CLOSE"

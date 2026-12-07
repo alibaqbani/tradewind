@@ -135,7 +135,6 @@ func TestPaperMatchingEngine_LimitOrderQueuePlacementAndTradeMatching(t *testing
 	assert.Equal(t, tradewind.OrderStatusNew, executed.Status)
 	assert.Equal(t, 0.0, executed.FilledQty)
 
-	// Simulate incoming market trade at 49800 for 2.0 quantity
 	trade := &tradewind.Trade{
 		Symbol:    "BTCUSDT",
 		Price:     49800.0,
@@ -232,7 +231,6 @@ func TestPaperMatchingEngine_ReduceOnlyFlagEnforcement(t *testing.T) {
 	_, err := engine.PlaceOrder(ctx, reduceOnlyOrder)
 	assert.ErrorIs(t, err, tradewind.ErrPositionNotFound)
 
-	// Set open long position of 1.5 BTC
 	pos := &tradewind.MarginPosition{
 		ID:         "pos-1",
 		UserID:     "user-1",

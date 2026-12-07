@@ -10,7 +10,6 @@ import (
 	"github.com/alibaqbani/tradewind"
 )
 
-// Errors returned by Replay.
 var (
 	// ErrStoreNil is returned when the engine was built with a nil store.
 	ErrStoreNil = errors.New("backtest: history store is nil; pass a non-nil HistoryStore to backtest.NewEngine")
@@ -63,7 +62,7 @@ type Engine struct {
 	store HistoryStore
 }
 
-// NewEngine creates a replay engine over a history store.
+// NewEngine returns a replay engine over store; the store is not validated here, so a nil store fails only when Replay runs, with ErrStoreNil.
 func NewEngine(store HistoryStore) *Engine {
 	return &Engine{store: store}
 }
@@ -77,7 +76,6 @@ type openPosition struct {
 	entryTime time.Time
 }
 
-// replay holds the running state of one Replay call.
 type replay struct {
 	ctx       context.Context
 	req       Request
@@ -92,11 +90,10 @@ type replay struct {
 	initial   float64
 }
 
-// Replay runs the request and returns the result. It fails on bad
-// input, on a store error, on a strategy error, and on an execution
-// error (for example insufficient funds); a replay that cannot execute
-// its strategy is broken, and failing loudly beats silently skipping
-// trades.
+// Replay fails on bad input, on a store error, on a strategy error,
+// and on an execution error (for example insufficient funds): a replay
+// that cannot execute its strategy is broken, and failing loudly beats
+// silently skipping trades.
 func (e *Engine) Replay(ctx context.Context, req Request) (*Result, error) {
 	if e == nil || e.store == nil {
 		return nil, ErrStoreNil
@@ -307,7 +304,6 @@ func (r *replay) mark(c Candle) {
 	}
 }
 
-// state builds what the strategy sees on a candle.
 func (r *replay) state(candles []Candle, i int) State {
 	s := State{
 		Exchange:     r.req.Exchange,
@@ -333,7 +329,6 @@ func (r *replay) currentEquity() float64 {
 	return equity
 }
 
-// execute carries out one strategy action.
 func (r *replay) execute(c Candle, action Action) error {
 	switch action.Kind {
 	case ActionNone:
@@ -477,7 +472,6 @@ func pnlPct(pnl, entryPrice, qty float64) float64 {
 	return pnl / notional * 100
 }
 
-// result assembles the replay outcome and its metrics.
 func (r *replay) result(candles []Candle) *Result {
 	res := &Result{
 		Exchange:     r.req.Exchange,

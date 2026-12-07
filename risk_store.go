@@ -15,7 +15,6 @@ type cachedSettingsStore struct {
 
 var _ SettingsStore = (*cachedSettingsStore)(nil)
 
-// newCachedSettingsStore creates a new cachedSettingsStore.
 func newCachedSettingsStore(underlying SettingsStore) *cachedSettingsStore {
 	return &cachedSettingsStore{
 		cache:      make(map[string]*Settings),
@@ -80,7 +79,7 @@ func (s *cachedSettingsStore) Update(set *Settings) {
 	s.cache[set.UserID] = set
 }
 
-// ListAll retrieves all user settings from the underlying store.
+// ListAll returns every user's settings from the underlying store, bypassing the cache; a nil underlying store yields nil, nil.
 func (s *cachedSettingsStore) ListAll(ctx context.Context) ([]*Settings, error) {
 	if s.underlying == nil {
 		return nil, nil

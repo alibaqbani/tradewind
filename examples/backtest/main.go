@@ -1,10 +1,6 @@
-// Command backtest is the runnable backtest example: a moving-average
-// crossover demo strategy over hard-coded candles.
+// Command backtest is the runnable backtest example: a moving-average crossover demo over hard-coded candles.
 //
-// DEMO ONLY: the strategy is a trivial teaching example, not a trading
-// strategy. It buys when the 3-candle average crosses above the
-// 5-candle average and sells when it crosses back below. Do not trade
-// with it.
+// DEMO ONLY: a trivial teaching example, not a trading strategy. Do not trade with it.
 //
 // Run it with: go run ./examples/backtest
 package main
@@ -18,8 +14,6 @@ import (
 	"github.com/alibaqbani/tradewind/backtest"
 )
 
-// smaCrossover buys when the fast average crosses above the slow
-// average and sells when it crosses back below.
 type smaCrossover struct {
 	fast int
 	slow int

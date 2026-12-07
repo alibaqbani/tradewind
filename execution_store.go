@@ -19,14 +19,14 @@ type MemOrderStore struct {
 	orders map[string]Order
 }
 
-// NewMemOrderStore creates a new MemOrderStore.
+// NewMemOrderStore returns an empty in-memory order store that keeps copies of orders so callers cannot mutate stored state through a returned pointer; the zero value is not usable.
 func NewMemOrderStore() *MemOrderStore {
 	return &MemOrderStore{
 		orders: make(map[string]Order),
 	}
 }
 
-// SaveOrder stores a copy of the order in memory.
+// SaveOrder stores a copy of order keyed by its ID, overwriting any order with the same ID; a nil order returns ErrOrderNil, an empty ID is an error, and the userID argument is ignored.
 func (s *MemOrderStore) SaveOrder(_ context.Context, _ string, order *Order) error {
 	if order == nil {
 		return ErrOrderNil
@@ -42,7 +42,7 @@ func (s *MemOrderStore) SaveOrder(_ context.Context, _ string, order *Order) err
 	return nil
 }
 
-// GetOrder retrieves a copy of an order by ID.
+// GetOrder returns a copy of the order with the given ID, or ErrOrderNotFound when it is absent or belongs to another user; an empty userID matches an order of any user.
 func (s *MemOrderStore) GetOrder(_ context.Context, userID, id string) (*Order, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -57,7 +57,7 @@ func (s *MemOrderStore) GetOrder(_ context.Context, userID, id string) (*Order, 
 	return &ord, nil
 }
 
-// ListOrders returns copies of all orders for a user.
+// ListOrders returns copies of the orders whose UserID equals userID, with no ordering guarantee.
 func (s *MemOrderStore) ListOrders(_ context.Context, userID string) ([]*Order, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -95,7 +95,7 @@ func (s *MemOrderStore) ListOpenOrders(_ context.Context, userID string) ([]*Ord
 	return orders, nil
 }
 
-// CancelOrder marks an order cancelled.
+// CancelOrder marks the stored order cancelled and returns ErrOrderNotFound when the ID is unknown or belongs to another user; it does not check the order's current status first.
 func (s *MemOrderStore) CancelOrder(_ context.Context, userID, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -111,7 +111,7 @@ func (s *MemOrderStore) CancelOrder(_ context.Context, userID, id string) error 
 	return nil
 }
 
-// DeleteOrder removes an order from the store.
+// DeleteOrder removes the order from the store, returning ErrOrderNotFound when the ID is unknown or belongs to another user; deleting an already-cancelled order succeeds.
 func (s *MemOrderStore) DeleteOrder(_ context.Context, userID, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

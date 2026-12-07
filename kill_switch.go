@@ -12,11 +12,9 @@ import (
 type KillSwitch struct {
 	mu sync.RWMutex
 
-	// Config
 	latencyThreshold time.Duration
 	errorThreshold   int
 
-	// State
 	halted            bool
 	haltReason        string
 	haltType          string
@@ -26,7 +24,7 @@ type KillSwitch struct {
 	publisher EventPublisher
 }
 
-// NewKillSwitch creates a new technical KillSwitch.
+// NewKillSwitch returns a switch that halts on a single latency over 500ms or 3 consecutive errors, keeping only the last 10 latency samples; a nil publisher simply means halt status is never broadcast.
 func NewKillSwitch(publisher EventPublisher) *KillSwitch {
 	return &KillSwitch{
 		latencyThreshold: 500 * time.Millisecond,
@@ -36,7 +34,7 @@ func NewKillSwitch(publisher EventPublisher) *KillSwitch {
 	}
 }
 
-// RecordLatency records a single order latency measurement.
+// RecordLatency appends d to the last-10 latency window and halts with type TECHNICAL when d exceeds the 500ms threshold; its first argument is ignored.
 func (ks *KillSwitch) RecordLatency(_ string, d time.Duration) {
 	ks.mu.Lock()
 	defer ks.mu.Unlock()
@@ -55,7 +53,7 @@ func (ks *KillSwitch) RecordLatency(_ string, d time.Duration) {
 	}
 }
 
-// RecordError records a connection or execution error.
+// RecordError increments the consecutive-error count and halts with type TECHNICAL once it reaches 3; both arguments are ignored, and only RecordSuccess resets the count.
 func (ks *KillSwitch) RecordError(_ string, _ error) {
 	ks.mu.Lock()
 	defer ks.mu.Unlock()
@@ -77,7 +75,7 @@ func (ks *KillSwitch) RecordSuccess(_ string) {
 	ks.consecutiveErrors = 0
 }
 
-// IsHalted returns the current halt status and reason.
+// IsHalted reports whether the switch is currently halted and, when it is, the reason recorded at halt time; the reason is empty while trading is allowed.
 func (ks *KillSwitch) IsHalted() (halted bool, reason string) {
 	ks.mu.RLock()
 	defer ks.mu.RUnlock()
@@ -85,7 +83,7 @@ func (ks *KillSwitch) IsHalted() (halted bool, reason string) {
 	return ks.halted, ks.haltReason
 }
 
-// HaltType returns the current halt type.
+// HaltType returns the type recorded at the last halt, such as TECHNICAL, or an empty string when the switch has never halted or has since resumed.
 func (ks *KillSwitch) HaltType() string {
 	ks.mu.RLock()
 	defer ks.mu.RUnlock()
@@ -93,14 +91,14 @@ func (ks *KillSwitch) HaltType() string {
 	return ks.haltType
 }
 
-// Halt manually halts the system.
+// Halt halts immediately with the given reason and haltType, logging the halt and broadcasting it; calling it while already halted leaves the first halt's reason and type in place.
 func (ks *KillSwitch) Halt(ctx context.Context, reason, haltType string) {
 	ks.mu.Lock()
 	defer ks.mu.Unlock()
 	ks.halt(ctx, reason, haltType)
 }
 
-// Resume manually resumes trading.
+// Resume clears the halt, its reason and type, and the consecutive-error count, then logs and broadcasts the resumption; it does nothing when the switch is not halted.
 func (ks *KillSwitch) Resume(ctx context.Context) {
 	ks.mu.Lock()
 	defer ks.mu.Unlock()

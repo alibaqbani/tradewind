@@ -30,7 +30,7 @@ func TestKillSwitch_Unit(t *testing.T) {
 	t.Run("RecordError", func(t *testing.T) {
 		ks.RecordError("binance", nil)
 		ks.RecordError("binance", nil)
-		ks.RecordError("binance", nil) // 3rd error
+		ks.RecordError("binance", nil)
 
 		halted, _ := ks.IsHalted()
 		assert.True(t, halted)

@@ -648,8 +648,6 @@ func TestSimulatedAdapter_OtherMethods(t *testing.T) {
 		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
 		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeRejected).Return(nil).Once()
 
-		// No depth in the book: a market order cannot fill and fails
-		// instead of filling at its own price.
 		order := &tradewind.Order{UserID: "u1", Symbol: "BTCUSDT", Quantity: 0.1, Price: 50000.0, Side: tradewind.SideBuy, Type: tradewind.OrderTypeMarket}
 		res, err := adapter.Execute(ctx, order)
 		assert.ErrorIs(t, err, tradewind.ErrInsufficientLiquidity)

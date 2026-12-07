@@ -29,7 +29,7 @@ type ShadowRecoveryEngine struct {
 	shadowWinStreakCount       int
 }
 
-// NewShadowRecoveryEngine creates a new ShadowRecoveryEngine instance.
+// NewShadowRecoveryEngine returns an engine starting in normal risk status with a throttling ratio of 1.0, meaning no size reduction.
 func NewShadowRecoveryEngine() *ShadowRecoveryEngine {
 	return &ShadowRecoveryEngine{
 		riskThrottlingScaleRatio: 1.0,
@@ -37,7 +37,7 @@ func NewShadowRecoveryEngine() *ShadowRecoveryEngine {
 	}
 }
 
-// CalculateStreakRiskMultiplier returns the risk scale ratio for consecutive losses.
+// CalculateStreakRiskMultiplier halves the allowed size per consecutive loss: 1.0 at zero losses, 0.5 after one, 0.25 after two, and 0.125 for three or more.
 func CalculateStreakRiskMultiplier(consecutiveLosses int) float64 {
 	if consecutiveLosses <= 0 {
 		return 1.0
@@ -53,7 +53,8 @@ func CalculateStreakRiskMultiplier(consecutiveLosses int) float64 {
 	}
 }
 
-// UpdateLossStreak updates loss count and evaluates state transitions.
+// UpdateLossStreak records the new consecutive-loss count, recomputes the throttling ratio, and moves the engine into shadow verification at 3 or more losses, resetting verification;
+// a streak below 3 leaves an in-progress verification alone, a nil ctx returns ErrNilContext, and a negative count returns ErrInvalidLossCount.
 func (e *ShadowRecoveryEngine) UpdateLossStreak(ctx context.Context, lossStreakConsecutiveCount int) (string, error) {
 	if ctx == nil {
 		return "", ErrNilContext
@@ -116,7 +117,7 @@ func (e *ShadowRecoveryEngine) RecordShadowOutcome(ctx context.Context, pnl floa
 	return e.shadowRecoveryVerifiedFlag, nil
 }
 
-// RiskStatus returns the current risk state.
+// RiskStatus returns the engine's current risk state as set by UpdateLossStreak and RecordShadowOutcome; a nil ctx returns ErrNilContext.
 func (e *ShadowRecoveryEngine) RiskStatus(ctx context.Context) (string, error) {
 	if ctx == nil {
 		return "", ErrNilContext
@@ -128,7 +129,8 @@ func (e *ShadowRecoveryEngine) RiskStatus(ctx context.Context) (string, error) {
 	return e.riskStatus, nil
 }
 
-// IsShadowRecoveryVerified returns the shadow recovery status flag.
+// IsShadowRecoveryVerified reports whether shadow recovery has been verified by 2 consecutive paper wins;
+// the flag is cleared whenever a new loss streak of 3 or more begins, and a nil ctx returns ErrNilContext.
 func (e *ShadowRecoveryEngine) IsShadowRecoveryVerified(ctx context.Context) (bool, error) {
 	if ctx == nil {
 		return false, ErrNilContext
@@ -140,7 +142,7 @@ func (e *ShadowRecoveryEngine) IsShadowRecoveryVerified(ctx context.Context) (bo
 	return e.shadowRecoveryVerifiedFlag, nil
 }
 
-// RiskThrottlingScaleRatio returns the current geometric multiplier.
+// RiskThrottlingScaleRatio returns the size multiplier currently in effect, from 1.0 down to 0.125 as the loss streak grows; a nil ctx returns 0 and ErrNilContext.
 func (e *ShadowRecoveryEngine) RiskThrottlingScaleRatio(ctx context.Context) (float64, error) {
 	if ctx == nil {
 		return 0, ErrNilContext
@@ -152,7 +154,7 @@ func (e *ShadowRecoveryEngine) RiskThrottlingScaleRatio(ctx context.Context) (fl
 	return e.riskThrottlingScaleRatio, nil
 }
 
-// LossStreakConsecutiveCount returns the consecutive loss count.
+// LossStreakConsecutiveCount returns the consecutive-loss count last recorded by UpdateLossStreak; a nil ctx returns 0 and ErrNilContext.
 func (e *ShadowRecoveryEngine) LossStreakConsecutiveCount(ctx context.Context) (int, error) {
 	if ctx == nil {
 		return 0, ErrNilContext

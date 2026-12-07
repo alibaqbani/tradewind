@@ -46,7 +46,7 @@ func LatencyProfile(exchange string) ExchangeProfile {
 	return DefaultLatencyProfile
 }
 
-// LatencyConfig configures a LatencyBuffer instance.
+// LatencyConfig tunes a LatencyBuffer: the exchange latency profile or a custom sampling function, the outbound channel size, and optional minimum and maximum latency bounds.
 type LatencyConfig struct {
 	Profile     ExchangeProfile
 	Rand        *rand.Rand
@@ -54,7 +54,6 @@ type LatencyConfig struct {
 	ChanSize    int
 	MinLatency  time.Duration
 	MaxLatency  time.Duration
-	Jitter      time.Duration
 }
 
 type inFlightOrder struct {
@@ -103,7 +102,8 @@ type LatencyBuffer struct {
 	closed   bool
 }
 
-// NewLatencyBuffer creates and starts a new LatencyBuffer.
+// NewLatencyBuffer returns a buffer that delays submitted orders by sampled network latency before releasing them on OutboundOrders;
+// a nil cfg takes zero values, and a non-positive ChanSize defaults the outbound channel to 100.
 func NewLatencyBuffer(ctx context.Context, cfg *LatencyConfig) *LatencyBuffer {
 	if cfg == nil {
 		cfg = &LatencyConfig{}
@@ -370,7 +370,7 @@ func (lb *LatencyBuffer) FillOrder(orderID string, filledQty, avgPrice float64) 
 	return &ordCopy, nil
 }
 
-// GetOrder returns a copy of the order if found.
+// GetOrder returns a copy of the order still in flight under orderID, or nil and false once it has been released or was never submitted.
 func (lb *LatencyBuffer) GetOrder(orderID string) (*Order, bool) {
 	lb.mu.RLock()
 	defer lb.mu.RUnlock()
@@ -385,17 +385,17 @@ func (lb *LatencyBuffer) GetOrder(orderID string) (*Order, bool) {
 	return &ordCopy, true
 }
 
-// OutboundOrders returns the read-only channel for released orders.
+// OutboundOrders returns the read-only channel on which orders appear after their simulated latency elapses; the channel is closed by Close.
 func (lb *LatencyBuffer) OutboundOrders() <-chan *Order {
 	return lb.outbound
 }
 
-// InFlightOrdersCount returns the number of active in-flight orders.
+// InFlightOrdersCount returns the number of orders currently waiting out their simulated latency.
 func (lb *LatencyBuffer) InFlightOrdersCount() int {
 	return int(atomic.LoadInt64(&lb.inFlightOrders))
 }
 
-// InFlightCancelsCount returns the number of active in-flight cancel requests.
+// InFlightCancelsCount returns the number of cancel requests currently waiting out their simulated latency.
 func (lb *LatencyBuffer) InFlightCancelsCount() int {
 	return int(atomic.LoadInt64(&lb.inFlightCancels))
 }

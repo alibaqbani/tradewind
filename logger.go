@@ -34,28 +34,28 @@ func getLogger() Logger {
 	return logger
 }
 
-// LogError writes an error entry to the logger installed with SetLogger. It is a no-op when no logger is set.
+// LogError forwards msg and args to the Error method of the logger installed with SetLogger, and drops the entry when no logger is set.
 func LogError(ctx context.Context, msg string, args ...any) {
 	if l := getLogger(); l != nil {
 		l.Error(ctx, msg, args...)
 	}
 }
 
-// LogWarn writes a warning entry to the logger installed with SetLogger. It is a no-op when no logger is set.
+// LogWarn forwards msg and args to the Warn method of the logger installed with SetLogger, and drops the entry when no logger is set.
 func LogWarn(ctx context.Context, msg string, args ...any) {
 	if l := getLogger(); l != nil {
 		l.Warn(ctx, msg, args...)
 	}
 }
 
-// LogInfo writes an informational entry to the logger installed with SetLogger. It is a no-op when no logger is set.
+// LogInfo forwards msg and args to the Info method of the logger installed with SetLogger, and drops the entry when no logger is set.
 func LogInfo(ctx context.Context, msg string, args ...any) {
 	if l := getLogger(); l != nil {
 		l.Info(ctx, msg, args...)
 	}
 }
 
-// LogActivity writes a structured audit-style entry to the logger installed with SetLogger. It is a no-op when no logger is set.
+// LogActivity forwards a structured audit entry, category, severity, message, symbol, and details, to the Activity method of the logger installed with SetLogger, and drops the entry when no logger is set.
 func LogActivity(ctx context.Context, category, severity, message, symbol string, details map[string]any) {
 	if l := getLogger(); l != nil {
 		l.Activity(ctx, category, severity, message, symbol, details)
