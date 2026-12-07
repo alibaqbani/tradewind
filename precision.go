@@ -171,53 +171,37 @@ func ValidateNotional(price, qty, minNotional float64) error {
 	return nil
 }
 
-// canonicalizeSymbol strips special characters from a symbol string to form a canonical key.
-func canonicalizeSymbol(symbol string) string {
-	s := strings.ReplaceAll(symbol, "/", "")
-	s = strings.ReplaceAll(s, "-", "")
-	s = strings.ReplaceAll(s, "_", "")
-
-	return s
-}
-
 // PrecisionValidator validates and formats orders against per-symbol rules; the zero value is not usable, use NewPrecisionValidator.
 type PrecisionValidator struct {
 	mu    sync.RWMutex
 	rules map[string]MarketRules
 }
 
-// NewPrecisionValidator creates a PrecisionValidator with optional initial symbol rules.
+// NewPrecisionValidator creates a PrecisionValidator with optional initial symbol rules, keyed by their normalised symbol.
 func NewPrecisionValidator(rules ...MarketRules) *PrecisionValidator {
 	pv := &PrecisionValidator{
 		rules: make(map[string]MarketRules),
 	}
 	for _, r := range rules {
-		pv.rules[r.Symbol] = r
-		pv.rules[canonicalizeSymbol(r.Symbol)] = r
+		pv.rules[normalizeSymbol(r.Symbol)] = r
 	}
 
 	return pv
 }
 
-// SetRule stores rule under both its raw symbol and its separator-stripped canonical form, so later lookups match either spelling.
+// SetRule stores rule under its normalised symbol, replacing any rule already held for that symbol; positions opened afterwards are formatted and validated against it.
 func (pv *PrecisionValidator) SetRule(rule MarketRules) {
 	pv.mu.Lock()
 	defer pv.mu.Unlock()
-	pv.rules[rule.Symbol] = rule
-	pv.rules[canonicalizeSymbol(rule.Symbol)] = rule
+	pv.rules[normalizeSymbol(rule.Symbol)] = rule
 }
 
-// Rule returns the rules for symbol, trying an exact match first and then the separator-stripped canonical form, with false when neither is stored.
+// Rule returns the rules for symbol, looked up by its normalised form, with false when none are stored.
 func (pv *PrecisionValidator) Rule(symbol string) (MarketRules, bool) {
 	pv.mu.RLock()
 	defer pv.mu.RUnlock()
 
-	r, ok := pv.rules[symbol]
-	if ok {
-		return r, true
-	}
-
-	r, ok = pv.rules[canonicalizeSymbol(symbol)]
+	r, ok := pv.rules[normalizeSymbol(symbol)]
 
 	return r, ok
 }

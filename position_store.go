@@ -119,7 +119,7 @@ func (s *MemPositionStore) ListOpen(_ context.Context, userID string) ([]*Positi
 	return list, nil
 }
 
-// ListOpenBySymbol returns copies of all open positions for a specific symbol and user.
+// ListOpenBySymbol returns copies of all open positions for a specific symbol and user, matching either spelling of the symbol.
 // If userID is empty, it returns all open positions for the symbol across all users.
 func (s *MemPositionStore) ListOpenBySymbol(_ context.Context, userID, symbol string) ([]*Position, error) {
 	s.mu.RLock()
@@ -127,7 +127,7 @@ func (s *MemPositionStore) ListOpenBySymbol(_ context.Context, userID, symbol st
 
 	var list []*Position
 	for id := range s.positions {
-		if (userID == "" || s.positions[id].UserID == userID) && s.positions[id].Symbol == symbol && s.positions[id].Status == PositionStatusOpen {
+		if (userID == "" || s.positions[id].UserID == userID) && normalizeSymbol(s.positions[id].Symbol) == normalizeSymbol(symbol) && s.positions[id].Status == PositionStatusOpen {
 			pos := s.positions[id]
 			list = append(list, &pos)
 		}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strings"
 	"sync"
 	"time"
 )
@@ -147,18 +146,11 @@ func NewPaperMatchingEngine(ctx context.Context, cfg *PaperEngineConfig) *PaperM
 	return engine
 }
 
-func normalizeSymbolKey(symbol string) string {
-	s := strings.ToUpper(symbol)
-	s = strings.ReplaceAll(s, "/", "")
-
-	return strings.TrimSpace(s)
-}
-
 func (pme *PaperMatchingEngine) getOrderBook(symbol string) *OrderBook {
 	pme.mu.Lock()
 	defer pme.mu.Unlock()
 
-	symKey := normalizeSymbolKey(symbol)
+	symKey := normalizeSymbol(symbol)
 	if symKey == "" {
 		if pme.orderBook == nil {
 			pme.orderBook = NewOrderBook()
@@ -188,7 +180,7 @@ func (pme *PaperMatchingEngine) getDepth(symbol string) *Depth {
 	pme.mu.RLock()
 	defer pme.mu.RUnlock()
 
-	symKey := normalizeSymbolKey(symbol)
+	symKey := normalizeSymbol(symbol)
 	if symKey != "" && pme.currentDepths != nil {
 		if d, exists := pme.currentDepths[symKey]; exists {
 			return d
@@ -241,7 +233,7 @@ func (pme *PaperMatchingEngine) SetPosition(pos *MarginPosition) {
 	pme.mu.Lock()
 	defer pme.mu.Unlock()
 
-	key := pos.UserID + ":" + pos.Symbol
+	key := pos.UserID + ":" + normalizeSymbol(pos.Symbol)
 	pme.positions[key] = pos
 }
 
@@ -250,7 +242,7 @@ func (pme *PaperMatchingEngine) Position(userID, symbol string) (*MarginPosition
 	pme.mu.RLock()
 	defer pme.mu.RUnlock()
 
-	key := userID + ":" + symbol
+	key := userID + ":" + normalizeSymbol(symbol)
 	pos, ok := pme.positions[key]
 	if !ok {
 		return nil, false
@@ -275,7 +267,7 @@ func (pme *PaperMatchingEngine) ApplyDepth(depth *Depth) error {
 		return err
 	}
 
-	symKey := normalizeSymbolKey(depth.Symbol)
+	symKey := normalizeSymbol(depth.Symbol)
 
 	pme.mu.Lock()
 	if pme.currentDepths == nil {
@@ -357,7 +349,7 @@ func (pme *PaperMatchingEngine) ApplyFunding(symbol string, markPrice, fundingRa
 	defer pme.mu.Unlock()
 
 	for _, pos := range pme.positions {
-		if pos.Symbol == symbol {
+		if normalizeSymbol(pos.Symbol) == normalizeSymbol(symbol) {
 			if _, _, err := ProcessFunding(pos, markPrice, fundingRate, now); err != nil {
 				return err
 			}
@@ -759,7 +751,7 @@ func (pme *PaperMatchingEngine) enforceReduceOnly(ord *Order) error {
 	pme.mu.Lock()
 	defer pme.mu.Unlock()
 
-	key := ord.UserID + ":" + ord.Symbol
+	key := ord.UserID + ":" + normalizeSymbol(ord.Symbol)
 	pos, exists := pme.positions[key]
 	if !exists || pos.Quantity <= 0 {
 		return ErrPositionNotFound

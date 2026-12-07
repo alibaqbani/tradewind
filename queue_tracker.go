@@ -47,11 +47,12 @@ func NewQueueTracker() *QueueTracker {
 	}
 }
 
-// RegisterOrder registers a passive limit order with its initial depth ahead at that price level.
+// RegisterOrder registers a passive limit order with its initial depth ahead at that price level; the symbol is stored in its normalised form, so "BTC/USDT" and "BTCUSDT" are one level.
 func (qt *QueueTracker) RegisterOrder(orderID, symbol string, side Side, price, quantity, depthAhead float64) TrackedOrder {
 	qt.mu.Lock()
 	defer qt.mu.Unlock()
 
+	symbol = normalizeSymbol(symbol)
 	pKey := roundPrice(price)
 	if oldOrder, exists := qt.orders[orderID]; exists {
 		qt.removeFromLevel(oldOrder.Symbol, roundPrice(oldOrder.Price), orderID)
@@ -106,13 +107,13 @@ func (qt *QueueTracker) GetOrder(orderID string) (TrackedOrder, bool) {
 	return *order, true
 }
 
-// OrdersByLevel returns copies of the active orders at the rounded price level for symbol, or nil when the symbol has no tracked orders; the price is rounded to 8 decimal places.
+// OrdersByLevel returns copies of the active orders at the rounded price level for symbol, or nil when the symbol has no tracked orders; the price is rounded to 8 decimal places, and the symbol is matched in its normalised form.
 func (qt *QueueTracker) OrdersByLevel(symbol string, price float64) []TrackedOrder {
 	qt.mu.RLock()
 	defer qt.mu.RUnlock()
 
 	var result []TrackedOrder
-	symbolMap, ok := qt.byLevel[symbol]
+	symbolMap, ok := qt.byLevel[normalizeSymbol(symbol)]
 	if !ok {
 		return result
 	}
@@ -146,7 +147,7 @@ func (qt *QueueTracker) OnTrade(trade *Trade) []FillEvent {
 	qt.mu.Lock()
 	defer qt.mu.Unlock()
 
-	symbolMap, ok := qt.byLevel[trade.Symbol]
+	symbolMap, ok := qt.byLevel[normalizeSymbol(trade.Symbol)]
 	if !ok {
 		return nil
 	}
@@ -235,7 +236,7 @@ func (qt *QueueTracker) OnDepthDelta(symbol string, price, deltaDepth, totalLeve
 	qt.mu.Lock()
 	defer qt.mu.Unlock()
 
-	symbolMap, ok := qt.byLevel[symbol]
+	symbolMap, ok := qt.byLevel[normalizeSymbol(symbol)]
 	if !ok {
 		return
 	}

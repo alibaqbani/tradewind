@@ -75,21 +75,21 @@ func NewPositions(store PositionStore, bus Bus, journaler Journaler) *Positions 
 	}
 }
 
-// SetPrecisionRules stores rule under its Symbol, replacing any rule already held for that symbol; positions opened afterwards are clamped and validated against it.
+// SetPrecisionRules stores rule under its normalised symbol, replacing any rule already held for that symbol; positions opened afterwards are clamped and validated against it.
 func (m *Positions) SetPrecisionRules(rule MarketRules) {
 	m.rulesMu.Lock()
 	defer m.rulesMu.Unlock()
 	if m.rules == nil {
 		m.rules = make(map[string]MarketRules)
 	}
-	m.rules[rule.Symbol] = rule
+	m.rules[normalizeSymbol(rule.Symbol)] = rule
 }
 
-// PrecisionRule returns the rules stored for symbol and whether any were stored; without a rule the caller gets a zero MarketRules and false.
+// PrecisionRule returns the rules stored for symbol, looked up by its normalised form, and whether any were stored; without a rule the caller gets a zero MarketRules and false.
 func (m *Positions) PrecisionRule(symbol string) (MarketRules, bool) {
 	m.rulesMu.RLock()
 	defer m.rulesMu.RUnlock()
-	rule, exists := m.rules[symbol]
+	rule, exists := m.rules[normalizeSymbol(symbol)]
 
 	return rule, exists
 }
@@ -374,7 +374,7 @@ func (m *Positions) resolveClosePrice(ctx context.Context, p *Position, price fl
 	resolvedPrice := price
 	if resolvedPrice == 0 {
 		m.priceMu.RLock()
-		lp, ok := m.latestPrices[p.Symbol]
+		lp, ok := m.latestPrices[normalizeSymbol(p.Symbol)]
 		m.priceMu.RUnlock()
 
 		if ok {
@@ -465,7 +465,7 @@ func (m *Positions) UpdatePrice(ctx context.Context, symbol string, price float6
 	if m.latestPrices == nil {
 		m.latestPrices = make(map[string]float64)
 	}
-	m.latestPrices[symbol] = price
+	m.latestPrices[normalizeSymbol(symbol)] = price
 	m.priceMu.Unlock()
 
 	// Multi-Tenancy: Use empty string as userID to list open positions across all users for global price update.
@@ -540,9 +540,9 @@ func (m *Positions) ListOpen(ctx context.Context, userID string) ([]*Position, e
 	return list, nil
 }
 
-// ListOpenBySymbol returns only the user's open positions for symbol.
+// ListOpenBySymbol returns only the user's open positions for symbol, matching either spelling of the symbol.
 func (m *Positions) ListOpenBySymbol(ctx context.Context, userID, symbol string) ([]*Position, error) {
-	list, err := m.ensureStore().ListOpenBySymbol(ctx, userID, symbol)
+	list, err := m.ensureStore().ListOpenBySymbol(ctx, userID, normalizeSymbol(symbol))
 	if err != nil {
 		return nil, err
 	}

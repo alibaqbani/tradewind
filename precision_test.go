@@ -399,6 +399,11 @@ func TestPrecisionValidator_ProcessOrderAndRulesStore(t *testing.T) {
 	assert.True(t, okCan)
 	assert.Equal(t, rule1, rCan)
 
+	// Every spelling normalises to the same rule.
+	rDash, okDash := pv.Rule("btc-usdt")
+	assert.True(t, okDash)
+	assert.Equal(t, rule1, rDash)
+
 	_, ok = pv.Rule("ETHUSDT")
 	assert.False(t, ok)
 

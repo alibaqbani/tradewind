@@ -15,7 +15,7 @@ func TestQueueTracker_RegisterAndGetOrder(t *testing.T) {
 
 	order := qt.RegisterOrder("ord-1", "BTC/USDT", tradewind.SideBuy, 50000.0, 1.5, 10.0)
 	assert.Equal(t, "ord-1", order.OrderID)
-	assert.Equal(t, "BTC/USDT", order.Symbol)
+	assert.Equal(t, "BTCUSDT", order.Symbol)
 	assert.Equal(t, tradewind.SideBuy, order.Side)
 	assert.Equal(t, 50000.0, order.Price)
 	assert.Equal(t, 1.5, order.Quantity)
@@ -31,6 +31,19 @@ func TestQueueTracker_RegisterAndGetOrder(t *testing.T) {
 	assert.Equal(t, "ord-1", ordersAtLevel[0].OrderID)
 
 	assert.Equal(t, 1, qt.ActiveOrderCount())
+}
+
+func TestQueueTracker_SymbolNormalisation(t *testing.T) {
+	qt := tradewind.NewQueueTracker()
+
+	qt.RegisterOrder("ord-1", "BTC/USDT", tradewind.SideBuy, 50000.0, 1.0, 10.0)
+
+	// Every spelling of the symbol finds the same level.
+	for _, spelling := range []string{"BTCUSDT", "btc-usdt", "btc_usdt", "BTC USDT"} {
+		orders := qt.OrdersByLevel(spelling, 50000.0)
+		require.Len(t, orders, 1, "spelling %q", spelling)
+		assert.Equal(t, "ord-1", orders[0].OrderID)
+	}
 }
 
 func TestQueueTracker_RegisterNegativeDepthAhead(t *testing.T) {
