@@ -41,7 +41,6 @@ import (
 // when Config.URL is empty.
 const DefaultURL = "wss://stream.binance.com:9443/stream"
 
-// Errors returned by the feed client.
 var (
 	// ErrNotConnected is returned when a subscription is attempted
 	// before Connect, or after the client has shut down.
@@ -60,18 +59,17 @@ var (
 	ErrInvalidDepthLevels = errors.New("feed: depth levels must be 5, 10 or 20")
 )
 
-// Kind is the kind of a market-data event.
+// Kind tags a feed Event as a trade or a top-of-book depth snapshot, matching which of the Event's Trade or Depth fields is set.
 type Kind int
 
 // Event kinds.
 const (
-	// KindTrade is a single executed trade.
 	KindTrade Kind = iota + 1
 	// KindDepth is a top-of-book snapshot (partial book depth).
 	KindDepth
 )
 
-// String returns "trade" or "depth".
+// String renders KindTrade as "trade" and KindDepth as "depth", and any other Kind value as "unknown kind N".
 func (k Kind) String() string {
 	switch k {
 	case KindTrade:
@@ -83,15 +81,14 @@ func (k Kind) String() string {
 	}
 }
 
-// Event is one market-data event delivered to the host. Exactly one of
-// Trade and Depth is set, matching Kind.
+// Event is one market-data event delivered to the host; exactly one of Trade and Depth is set, matching Kind.
 type Event struct {
 	Kind  Kind
 	Trade tradewind.Trade
 	Depth tradewind.Depth
 }
 
-// Config tunes a client. Zero values take the documented defaults.
+// Config tunes a client, with zero values taking the documented defaults.
 type Config struct {
 	// URL is the WebSocket endpoint to dial. Default DefaultURL.
 	URL string
@@ -111,7 +108,6 @@ type Config struct {
 	PongWait time.Duration
 }
 
-// withDefaults returns c with every zero field replaced by its default.
 func (c Config) withDefaults() Config {
 	if c.URL == "" {
 		c.URL = DefaultURL
@@ -167,8 +163,6 @@ type Client struct {
 	started         bool
 }
 
-// subscribeResult is the outcome of one SUBSCRIBE or UNSUBSCRIBE
-// request.
 type subscribeResult struct {
 	err error
 }
@@ -257,7 +251,6 @@ func (c *Client) UnsubscribeDepth(ctx context.Context, symbol string) error {
 	return c.unsubscribeDepth(ctx, symbol)
 }
 
-// tradeStream builds the Binance trade stream name for a symbol.
 func tradeStream(symbol string) (string, error) {
 	symbol = strings.TrimSpace(symbol)
 	if symbol == "" {
@@ -266,8 +259,6 @@ func tradeStream(symbol string) (string, error) {
 	return strings.ToLower(symbol) + "@trade", nil
 }
 
-// depthStream builds the Binance partial-book depth stream name for a
-// symbol and a level count.
 func depthStream(symbol string, levels int) (string, error) {
 	symbol = strings.TrimSpace(symbol)
 	if symbol == "" {
@@ -276,7 +267,6 @@ func depthStream(symbol string, levels int) (string, error) {
 	return fmt.Sprintf("%s@depth%d", strings.ToLower(symbol), levels), nil
 }
 
-// depthStreams returns every depth stream name held for a symbol.
 func (c *Client) depthStreams(symbol string) []string {
 	prefix := strings.ToLower(strings.TrimSpace(symbol)) + "@depth"
 	c.mu.Lock()
@@ -290,7 +280,6 @@ func (c *Client) depthStreams(symbol string) []string {
 	return out
 }
 
-// subscribe records a stream and sends the SUBSCRIBE request.
 func (c *Client) subscribe(ctx context.Context, stream string) error {
 	c.mu.Lock()
 	if c.closed {
@@ -343,7 +332,6 @@ func (c *Client) unsubscribe(ctx context.Context, stream string) error {
 	return nil
 }
 
-// unsubscribeDepth removes every depth stream held for a symbol.
 func (c *Client) unsubscribeDepth(ctx context.Context, symbol string) error {
 	c.mu.Lock()
 	if c.closed {
@@ -381,13 +369,12 @@ func (c *Client) deliver(ev Event) {
 	}
 }
 
-// serverError is an error reply from the server to a request.
 type serverError struct {
 	code int
 	msg  string
 }
 
-// Error implements the error interface.
+// Error formats a server rejection as "feed: server rejected the request (code N): message", carrying the code and message the server returned.
 func (e *serverError) Error() string {
 	return fmt.Sprintf("feed: server rejected the request (code %d): %s", e.code, e.msg)
 }
@@ -411,9 +398,7 @@ type tradePayload struct {
 	Ignore    bool   `json:"M"`
 }
 
-// toTrade converts a trade payload into a tradewind.Trade. The side
-// follows the maker flag: when the buyer is the market maker, the
-// taker sold.
+// toTrade converts a trade payload into a tradewind.Trade; the side follows the maker flag: when the buyer is the market maker, the taker sold.
 func (p tradePayload) toTrade() (tradewind.Trade, bool) {
 	price, err := strconv.ParseFloat(p.Price, 64)
 	if err != nil {

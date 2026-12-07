@@ -134,12 +134,10 @@ func newTestServer(t *testing.T) *testServer {
 	return s
 }
 
-// url returns the server's WebSocket URL.
 func (s *testServer) url() string {
 	return "ws://" + strings.TrimPrefix(s.srv.URL, "http://")
 }
 
-// toStringSlice converts a JSON array value into a string slice.
 func toStringSlice(v any) []string {
 	arr, _ := v.([]any)
 	out := make([]string, 0, len(arr))
@@ -299,8 +297,7 @@ func TestReconnectAfterDrop(t *testing.T) {
 	s.mu.Unlock()
 }
 
-// TestPingPong verifies the client answers ping frames. The server
-// sends one ping after the first subscribe and records the pong.
+// TestPingPong verifies the client answers the ping the server sends after the first subscribe, recording the pong.
 func TestPingPong(t *testing.T) {
 	ponged := make(chan struct{}, 1)
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
@@ -321,7 +318,6 @@ func TestPingPong(t *testing.T) {
 			}
 			if req["method"] == "SUBSCRIBE" {
 				_ = conn.WriteJSON(map[string]any{"result": nil, "id": req["id"]})
-				// Ping the client; it must answer with pong.
 				_ = conn.WriteControl(websocket.PingMessage, []byte("hello"), time.Now().Add(time.Second))
 			}
 		}
@@ -463,11 +459,7 @@ func TestReconnectBackoff(t *testing.T) {
 	require.NoError(t, c.Connect(ctx(t)))
 	require.NoError(t, c.SubscribeTrade(ctx(t), "BTCUSDT"))
 
-	// Kill the server: Close stops the listener so the client's
-	// reconnect dials are refused, and closing the live connection
-	// (the server no longer tracks it once hijacked, so
-	// CloseClientConnections would not reach it) makes the client
-	// notice the drop.
+	// Kill the server: Close stops the listener so the client's reconnect dials are refused, and closing the live connection (the server no longer tracks it once hijacked, so CloseClientConnections would not reach it) makes the client notice the drop.
 	srv.Close()
 	connMu.Lock()
 	if serverConn != nil {
