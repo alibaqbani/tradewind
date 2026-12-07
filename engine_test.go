@@ -365,6 +365,30 @@ func TestPaperMatchingEngine_ReduceOnlyFlagEnforcement(t *testing.T) {
 	assert.Equal(t, 1.5, executed.FilledQty)
 }
 
+func TestPaperMatchingEngine_ExecuteOrderDirect_RejectsNonPositiveQuantity(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	engine := tradewind.NewPaperMatchingEngine(ctx, nil)
+	defer func() {
+		_ = engine.Close()
+	}()
+
+	for _, qty := range []float64{0, -1.0} {
+		order := &tradewind.Order{
+			ID:       "direct-qty",
+			UserID:   "user-1",
+			Symbol:   "BTCUSDT",
+			Side:     tradewind.SideBuy,
+			Type:     tradewind.OrderTypeLimit,
+			Price:    50000.0,
+			Quantity: qty,
+		}
+		_, err := engine.ExecuteOrderDirect(ctx, order)
+		assert.ErrorIs(t, err, tradewind.ErrInvalidQuantity, "quantity %v", qty)
+	}
+}
+
 func TestPaperMatchingEngine_IOC_And_FOK_OrderFlags(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -474,6 +474,10 @@ func (pme *PaperMatchingEngine) ExecuteOrderDirect(ctx context.Context, order *O
 		formattedOrder = order
 	}
 
+	if formattedOrder.Quantity <= 0 {
+		return nil, ErrInvalidQuantity
+	}
+
 	if formattedOrder.ReduceOnly {
 		if err := pme.enforceReduceOnly(formattedOrder); err != nil {
 			return nil, err
