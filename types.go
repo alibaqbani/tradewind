@@ -32,6 +32,10 @@ const (
 	OrderTypeMarket OrderType = "MARKET"
 	OrderTypeLimit  OrderType = "LIMIT"
 
+	// OrderTypePostOnly marks a limit order that must not cross the
+	// book; it is rejected instead of filling as a taker.
+	OrderTypePostOnly OrderType = "POST_ONLY"
+
 	// OrderTypeLimitPassive marks a limit order expected to rest in the
 	// book (maker). Used for fee resolution.
 	OrderTypeLimitPassive = "LIMIT_PASSIVE"
@@ -117,7 +121,7 @@ const (
 // TradingModePaper is the only trading mode this library supports.
 const TradingModePaper = "paper"
 
-// DefaultInitialFunds is the starting paper balance (USD) when no
+// DefaultInitialFunds is the starting paper balance (USDT) when no
 // settings are available.
 const DefaultInitialFunds = 10000.0
 
