@@ -440,6 +440,66 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		mockBus.AssertExpectations(t)
 	})
 
+	t.Run("Priceless open orders are valued at their own symbol's book price", func(t *testing.T) {
+		mockPos := new(mockPosService)
+		mockBus := new(mockBus)
+		mockStore := new(mockOrderStore)
+
+		adapter := newTestAdapter(t, ctx, mockPos, mockBus, nil)
+		adapter.SetOrderStore(mockStore)
+		defer func() {
+			_ = adapter.Close()
+		}()
+
+		// No open positions. One open ETH order with no price: 0.5 ETH
+		// at the ETH ask of 3000 commits 1500, not 0.5 x the new BTC
+		// order's 50000 reference price (25000).
+		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil).Once()
+		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*tradewind.Order{
+			{ID: "ord-eth", Symbol: "ETHUSDT", Side: tradewind.SideBuy, Quantity: 0.5, Status: tradewind.OrderStatusNew},
+		}, nil).Once()
+		mockStore.On("SaveOrder", mock.Anything, "user-1", mock.Anything).Return(nil).Twice()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once()
+		// The book fill emits a fill event; the adapter looks the order
+		// up first. Returning not-found keeps the fill's own order.
+		mockStore.On("GetOrder", mock.Anything, "user-1", mock.Anything).Return(nil, tradewind.ErrOrderNotFound).Once()
+
+		// Depth for both books: ETH ask 3000 for the funds check, BTC
+		// ask 50100 for the fill.
+		require.NoError(t, adapter.ApplyDepth(&tradewind.Depth{
+			Symbol:    "ETHUSDT",
+			Bids:      []tradewind.Level{{Price: 2990, Quantity: 10}},
+			Asks:      []tradewind.Level{{Price: 3000, Quantity: 10}},
+			Timestamp: time.Now(),
+		}))
+		require.NoError(t, adapter.ApplyDepth(&tradewind.Depth{
+			Symbol:    "BTCUSDT",
+			Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
+			Asks:      []tradewind.Level{{Price: 50100, Quantity: 10}},
+			Timestamp: time.Now(),
+		}))
+
+		// New order notional 5000; 1500 + 5000 = 6500 <= 10000, so the
+		// funds check passes and the order fills.
+		order := &tradewind.Order{
+			UserID:   "user-1",
+			Symbol:   "BTCUSDT",
+			Side:     tradewind.SideBuy,
+			Type:     tradewind.OrderTypeMarket,
+			Quantity: 0.1,
+			Price:    50000.0,
+		}
+
+		filled, err := adapter.PlaceOrder(ctx, order)
+		assert.NoError(t, err)
+		assert.Equal(t, tradewind.OrderStatusFilled, filled.Status)
+
+		mockPos.AssertExpectations(t)
+		mockStore.AssertExpectations(t)
+		mockBus.AssertExpectations(t)
+	})
+
 	t.Run("ReduceOnly skips the funds check", func(t *testing.T) {
 		mockPos := new(mockPosService)
 		mockBus := new(mockBus)
@@ -573,13 +633,12 @@ func TestSimulatedAdapter_OtherMethods(t *testing.T) {
 		assert.Equal(t, tradewind.OrderStatusNew, order.Status)
 	})
 
-	t.Run("GetOrderStatus fallback", func(t *testing.T) {
+	t.Run("GetOrderStatus unknown order returns ErrOrderNotFound", func(t *testing.T) {
 		mockStore.On("GetOrder", ctx, "", "oid-3").Return(nil, tradewind.ErrOrderNotFound).Once()
 
 		order, err := adapter.GetOrderStatus(ctx, "oid-3")
-		assert.NoError(t, err)
-		assert.Equal(t, "oid-3", order.ID)
-		assert.Equal(t, tradewind.OrderStatusFilled, order.Status)
+		assert.ErrorIs(t, err, tradewind.ErrOrderNotFound)
+		assert.Nil(t, order)
 	})
 
 	t.Run("Execute wrapper", func(t *testing.T) {
