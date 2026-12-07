@@ -28,8 +28,10 @@
 // strategy sees the candle: a long stop triggers when the low reaches
 // the stop, a long take-profit when the high reaches it (and the mirror
 // for shorts), and the exit happens at the stop or take-profit price.
-// When both trigger in the same candle the stop wins. This uses only
-// that candle's data, so there is no lookahead: the strategy never sees
+// When both trigger in the same candle the stop wins. A stop on the
+// entry candle itself is not checked until the next candle: a position
+// opened on a candle is first stop-checked on the following candle's
+// range. This uses only that candle's data, so there is no lookahead: the strategy never sees
 // a candle the harness has not processed, and never sees future
 // candles.
 //

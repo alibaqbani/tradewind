@@ -12,8 +12,10 @@ const (
 
 // SetupContext carries the market context recorded with a setup: the
 // price and volatility figures the caller observed when the setup was
-// formed. It contains no strategy logic and no signal; it is data the
-// caller passes in.
+// formed. It contains no strategy logic; it is data the caller passes
+// in. The host may also pass an alpha composite in Analytics, under the
+// key "alpha_composite" (fallback "alpha_total"), which the sizer reads
+// as the conviction instead of Confidence; see DefaultSizer.
 type SetupContext struct {
 	Price         float64
 	OFI           float64

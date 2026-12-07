@@ -17,21 +17,19 @@ func (f funcStrategy) OnCandle(ctx context.Context, state State) (Action, error)
 	return f(ctx, state)
 }
 
-// candles builds a candle series from closes: each candle opens at the
-// previous close, ranges 0.5 each side, volume 1000, one day apart.
+// candles builds a candle series from closes: each candle opens at its
+// close, ranges 0.5 each side, volume 1000, one day apart.
 func candles(t0 time.Time, closes ...float64) []Candle {
 	out := make([]Candle, 0, len(closes))
-	prev := closes[0]
 	for i, close := range closes {
 		out = append(out, Candle{
 			Time:   t0.Add(time.Duration(i) * 24 * time.Hour),
-			Open:   prev,
+			Open:   close,
 			High:   close + 0.5,
 			Low:    close - 0.5,
 			Close:  close,
 			Volume: 1000,
 		})
-		prev = close
 	}
 	return out
 }
@@ -400,16 +398,27 @@ func TestReplayErrors(t *testing.T) {
 
 func TestReplayInvalidCandle(t *testing.T) {
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	bad := []Candle{
-		{Time: t0, Open: 100, High: 99, Low: 100, Close: 100, Volume: 1000},
-		{Time: t0.Add(24 * time.Hour), Open: 100, High: 101, Low: 99, Close: 101, Volume: 1000},
+	good := Candle{Time: t0, Open: 100, High: 101, Low: 99, Close: 100, Volume: 1000}
+	cases := map[string]Candle{
+		"high below low":   {Time: t0, Open: 100, High: 99, Low: 100, Close: 100, Volume: 1000},
+		"open above high":  {Time: t0, Open: 102, High: 101, Low: 99, Close: 100, Volume: 1000},
+		"open below low":   {Time: t0, Open: 98, High: 101, Low: 99, Close: 100, Volume: 1000},
+		"close above high": {Time: t0, Open: 100, High: 101, Low: 99, Close: 102, Volume: 1000},
+		"close below low":  {Time: t0, Open: 100, High: 101, Low: 99, Close: 98, Volume: 1000},
+		"negative volume":  {Time: t0, Open: 100, High: 101, Low: 99, Close: 100, Volume: -1},
+		"zero close":       {Time: t0, Open: 100, High: 101, Low: 99, Close: 0, Volume: 1000},
 	}
-	engine := NewEngine(storeWith(t, "binance", "BTCUSDT", bad))
 	never := funcStrategy(func(_ context.Context, state State) (Action, error) {
 		return Action{Kind: ActionNone}, nil
 	})
-	_, err := engine.Replay(context.Background(), replayReq(never))
-	require.Error(t, err)
+	for name, bad := range cases {
+		t.Run(name, func(t *testing.T) {
+			store := storeWith(t, "binance", "BTCUSDT", []Candle{bad, good})
+			engine := NewEngine(store)
+			_, err := engine.Replay(context.Background(), replayReq(never))
+			require.Error(t, err)
+		})
+	}
 }
 
 func TestProfitFactor(t *testing.T) {

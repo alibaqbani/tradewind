@@ -80,10 +80,17 @@ type ValidationError struct {
 
 // Error returns the validation violations as a single message.
 func (v *ValidationError) Error() string {
-	return "validation failed"
+	if len(v.Details) == 0 {
+		return "validation failed"
+	}
+	return "validation failed: " + strings.Join(v.Details, "; ")
 }
 
 // Validate enforces financial best-practice guardrails and platform quotas.
+// Symbol existence is checked against supportedSymbols when a market list
+// is supplied. Without a market list, symbols cannot be validated: setting
+// symbols without one is rejected (fail-closed), so a caller that cannot
+// fetch the market list fails the save instead of saving unvalidated symbols.
 func (s *Settings) Validate(limits Limits, supportedSymbols []string) error {
 	var details []string
 
@@ -227,8 +234,6 @@ func (s *Settings) validateExchangeSettings() []string {
 	exchangeName := strings.ToLower(strings.TrimSpace(s.ExchangeName))
 	if exchangeName == "" {
 		details = append(details, "exchange_name is required")
-	} else if exchangeName != "binance" {
-		details = append(details, "exchange_name must be 'binance'")
 	}
 
 	return details
@@ -280,7 +285,9 @@ func (s *Settings) validateSymbolSupport(limits Limits, supportedSymbols []strin
 		details = append(details, fmt.Sprintf("too many symbols: maximum is %d", limits.MaxActiveSymbols))
 	}
 
-	// Check if symbols exist on exchange
+	// Check if symbols exist on exchange, when a market list is
+	// supplied. Without one, symbols cannot be validated, so setting
+	// symbols is rejected: the caller must supply a market list.
 	if len(supportedSymbols) > 0 {
 		supportedMap := make(map[string]bool)
 		for _, sym := range supportedSymbols {
@@ -299,7 +306,7 @@ func (s *Settings) validateSymbolSupport(limits Limits, supportedSymbols []strin
 }
 
 // NewDefaultSettings returns a Settings struct with reasonable default values.
-// The user ID is optional: the origin took it as a required argument, but
+// The user ID is optional: the previous implementation took it as a required argument, but
 // the shared sizer calls NewDefaultSettings() with no arguments, so the
 // parameter is variadic and both call forms compile.
 func NewDefaultSettings(userID ...string) *Settings {

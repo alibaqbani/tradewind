@@ -37,6 +37,8 @@ func (s smaCrossover) OnCandle(_ context.Context, state backtest.State) (backtes
 	prevFast, prevSlow := average(closes[:len(closes)-1], s.fast), average(closes[:len(closes)-1], s.slow)
 
 	if prevFast <= prevSlow && fast > slow && state.Position == nil {
+		// A bracketed trade would add StopLoss/TakeProfit here; stops
+		// are checked against each candle's high and low.
 		return backtest.Action{Kind: backtest.ActionOpenLong, Quantity: 1}, nil
 	}
 	if prevFast >= prevSlow && fast < slow && state.Position != nil {
@@ -63,17 +65,15 @@ func main() {
 
 	store := backtest.NewMemHistoryStore()
 	candles := make([]backtest.Candle, 0, len(closes))
-	prev := closes[0]
 	for i, close := range closes {
 		candles = append(candles, backtest.Candle{
 			Time:   t0.Add(time.Duration(i) * 24 * time.Hour),
-			Open:   prev,
+			Open:   close,
 			High:   close + 0.5,
 			Low:    close - 0.5,
 			Close:  close,
 			Volume: 1000,
 		})
-		prev = close
 	}
 	store.Add("binance", "BTCUSDT", candles...)
 

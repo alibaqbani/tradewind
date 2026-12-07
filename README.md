@@ -45,7 +45,7 @@ only. **No real money moves, ever.**
   position tracking, latency simulation, market impact, tiered margin,
   funding payments, precision rules (tick size, step size, min notional).
 - **Positions** — open/close/partial close, stop-loss and take-profit,
-  breakeven stops, trailing stops, PnL and drawdown tracking.
+  breakeven and trailing stops via `RiskEnforcer`, PnL and drawdown tracking.
 - **Risk** — circuit breaker, kill switch, loss-streak throttling,
   shadow-recovery mode, and volatility-scaled sizing
   through the `Sizer` interface. `DefaultSizer` ships with the library.
@@ -54,12 +54,15 @@ only. **No real money moves, ever.**
 - **Settings** — per-user risk limits, fees, slippage, and protection
   parameters, validated against `Limits`.
 - **Simulated adapter** — the `ExecutionAdapter` implementation that
-  wires the engine, positions, and risk together, plus the `RiskEnforcer`.
+  wires the engine, positions, and risk together. The `RiskEnforcer`
+  is wired in by the host: construct it with `NewRiskEnforcer`, feed
+  it prices with `OnPriceUpdate`, and run `Start`.
 - **Live-trading port (`Exchange`)** — the interface a host implements
   to run real orders against a venue: place and cancel orders, order
   status, balances. The simulated adapter implements it against the
   paper engine, so one code path serves paper and live. The library
-  ships no live adapter and never calls a network.
+  ships no live adapter; the root package never calls a network (the
+  `feed` subpackage dials the public Binance streams).
 - **Backtesting** — replay historical candles through your strategy
   with the `backtest` subpackage: one open position at a time, market
   orders through the simulated adapter, stop-loss and take-profit
@@ -304,9 +307,9 @@ Output:
 
 ```
 opened: OPEN
-unrealized PnL at 50500: 5.00
+unrealized PnL at 50500: 4.50
 can trade 1000: allowed=false reason="Position size 1000.00 exceeds maximum allowed (100.00, 1% of portfolio)"
-closed: CLOSED, realized PnL 9.49
+closed: CLOSED, realized PnL 8.99
 ```
 
 Two details matter here. First, the position object you hold is yours
@@ -402,9 +405,9 @@ that formula. For the sizing the risk manager applies, see
 
 Watch the third call: it passes 0.8, a conviction, where the first
 two pass 10000, account equity. `Risk.SizeFor` takes conviction
-and reads equity from the user's settings; `Sizer.CalculateSize` takes
-equity directly. Passing equity to the risk manager sizes the trade
-wrong.
+and reads MaxExposure (the exposure cap) from the user's settings;
+`Sizer.CalculateSize` takes equity directly. Passing equity to the risk
+manager sizes the trade wrong.
 
 ### 4. Bringing your own stores
 
@@ -733,8 +736,8 @@ Output:
 trades 1 net 188.45 win 100%
 ```
 
-The net is below the naive $200 (0.1 BTC from 50000 to 52000): fees
-and market impact take the rest. `res` also carries `WinRate`,
+The net is below the naive $200 (0.1 BTC from 50000 to 52000):
+spread, exit slippage and fees take the rest. `res` also carries `WinRate`,
 `MaxDrawdown`, `Trades`, and `EquityCurve`.
 
 The harness is single-position and deterministic: same candles, same
@@ -828,8 +831,9 @@ type Exchange interface {
 ```
 
 Implement it with your own venue client and your own API keys; the
-library never calls a network and never sees a key. The simulated
-adapter implements `Exchange` against the paper engine, so logic
+root package never calls a network and never sees a key (the `feed`
+subpackage is the only part that dials a network, and it needs no key).
+The simulated adapter implements `Exchange` against the paper engine, so logic
 written against the interface runs unchanged on paper and live — the
 same `PlaceOrder`, the same `Balances`. `Balance` is one asset on the
 account: `Asset`, `Available`, `Frozen`, `Total`.
@@ -843,9 +847,11 @@ symbol rules (precision and limits come from `Settings` and
 `PrecisionValidator`). `CancelOrder` and `GetOrderStatus` take only the
 order ID: a live adapter resolves the symbol from its own order
 records, because venues key cancels and status lookups by symbol and
-order ID. The paper engine's built-in presets (latency profile, default
-settings) are still Binance-only; `Exchange` itself is venue-agnostic —
-a host names its venue in `Name()`.
+order ID. The paper engine's built-in defaults use Binance values
+(latency profile, default settings); `Exchange` itself is
+venue-agnostic — a host names its venue in `Name()`, sets
+`Settings.ExchangeName` to it, and supplies its own latency profile
+with `LatencyConfig.Profile` when the default does not fit.
 
 ## Layout
 
@@ -861,8 +867,9 @@ One flat package, files named by concern:
   `shadow.go`, `throttles.go`, `default_sizer.go` —
   circuit breaker, kill switch, throttling, shadow recovery,
   DefaultSizer.
-- Execution: `adapter.go`, `enforcer.go` — the simulated adapter and
-  the risk enforcer that wire the engine, positions and risk together.
+- Execution: `adapter.go` — the simulated adapter wires the engine,
+  positions and risk together. `enforcer.go` — the risk enforcer,
+  wired in by the host (construct it, feed it prices, run `Start`).
 - Shared types and interfaces: `market.go`, `position.go`,
   `settings.go`, `setup.go`, `limits.go`, `interfaces.go`, `exchange.go`,
   `types.go`, `logger.go`, `sizer.go`.
@@ -935,9 +942,9 @@ publishes fill events; you open positions from fills with
 `OpenPosition` (see the quick start). If you never call it, `ListOpen`
 stays empty even though the order is `FILLED`.
 
-**`GetOrderStatus` reports `FILLED` for an order you never placed.**
-Without an order store it falls back to reporting `FILLED` for any ID.
-Pass the store with `WithOrderStore` so statuses come from real
+**`GetOrderStatus` returns `ErrOrderNotFound` for an unknown order.**
+Without an order store the adapter keeps no orders, so every lookup
+fails. Pass the store with `WithOrderStore` so statuses come from real
 orders.
 
 **`UpdatePrice` does not change the position you hold.** It records
@@ -958,8 +965,8 @@ the book is rejected immediately with `ErrPostOnlyWouldCross`.
 
 **`Risk.SizeFor` sizes the trade wrong.** It takes conviction
 (0 to 1.1), not account equity: `Sizer.CalculateSize` takes equity,
-`Risk.SizeFor` reads equity from the user's settings and takes
-conviction instead. Passing equity here sizes the trade wrong.
+`Risk.SizeFor` reads MaxExposure (the exposure cap) from the user's
+settings and takes conviction instead. Passing equity here sizes the trade wrong.
 
 **Backtest fails with `ErrNoCandles`.** No candles are in the store
 for the requested range. Add candles with `MemHistoryStore.Add` or
@@ -981,8 +988,8 @@ client reconnects with backoff and resubscribes automatically.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports and feature requests
 use the issue templates; pull requests go against `main` and must keep
-`go test ./...`, `go vet ./...`, `gofmt -l .` and `golangci-lint run ./...`
-clean.
+`gofmt -l .`, `go vet ./...`, `go mod tidy`, `go test -race -count=1 ./...`,
+the example programs, `govulncheck` and `golangci-lint run ./...` clean.
 
 ## License
 

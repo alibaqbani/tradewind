@@ -477,14 +477,16 @@ func TestPositions_ClosePosition(t *testing.T) {
 	exitPrice := 51000.0
 	// Resolved exit price = 51000 * (1 - 0.001) = 50949
 	// GrossPnL = (50949 - 50000) * 1 = 949
-	// ExitFee = 50949 * 1 * 0.001 = 50.949
-	// TotalFees = 50 + 50.949 = 100.949
-	// RealizedPnL = 949 - 100.949 = 848.051
+	// ExitFee = 50949 * 1 * 0.0005 = 25.4745 (default taker rate: the
+	// position's manually set FeeRate does not override the resolved
+	// exit rate; the exit is a taker fill)
+	// TotalFees = 50 + 25.4745 = 75.4745
+	// RealizedPnL = 949 - 75.4745 = 873.5255
 	expectedClosePrice := 50949.0
 	expectedGrossPnL := 949.0
-	expectedExitFee := 50.949
-	expectedTotalFees := 100.949
-	expectedRealizedPnL := 848.051
+	expectedExitFee := 25.4745
+	expectedTotalFees := 75.4745
+	expectedRealizedPnL := 873.5255
 
 	// Expect PublishPositionEvent to be called
 	publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
@@ -589,13 +591,14 @@ func TestPositions_ClosePosition_Short(t *testing.T) {
 	exitPrice := 1900.0
 	// Resolved exit price = 1900 * (1 + 0.001) = 1901.9
 	// GrossPnL = (2000 - 1901.9) * 10 = 981
-	// ExitFee = 1901.9 * 10 * 0.001 = 19.019
-	// TotalFees = 20 + 19.019 = 39.019
-	// RealizedPnL = 981 - 39.019 = 941.981
+	// ExitFee = 1901.9 * 10 * 0.0005 = 9.5095 (default taker rate; see
+	// TestPositions_ClosePosition)
+	// TotalFees = 20 + 9.5095 = 29.5095
+	// RealizedPnL = 981 - 29.5095 = 951.4905
 	expectedGrossPnL := 981.0
-	expectedExitFee := 19.019
-	expectedTotalFees := 39.019
-	expectedRealizedPnL := 941.981
+	expectedExitFee := 9.5095
+	expectedTotalFees := 29.5095
+	expectedRealizedPnL := 951.4905
 
 	publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
 
@@ -1087,16 +1090,17 @@ func TestPositions_ClosePartialPosition(t *testing.T) {
 		// 52000 * (1 - 0.001) = 51948.
 		// Fraction = 1.0 / 2.0 = 0.5
 		// Partial EntryFee = 100 * 0.5 = 50.0
-		// Partial ExitFee = 51948 * 1.0 * 0.001 = 51.948
+		// Partial ExitFee = 51948 * 1.0 * 0.0005 = 25.974 (default taker
+		// rate; see TestPositions_ClosePosition)
 		// Partial GrossPnL = (51948 - 50000) * 1.0 = 1948.0
-		// Partial RealizedPnL = 1948.0 - (50 + 51.948) = 1846.052
+		// Partial RealizedPnL = 1948.0 - (50 + 25.974) = 1872.026
 		// Active Quantity remaining = 1.0
 		// Active EntryFee remaining = 50.0
 		// Active Notional = 1.0 * 50000 = 50000.0
 		// Active Margin = 10000 * (1 - 0.5) = 5000.0
 
 		publisher.On("PublishPositionEvent", ctx, mock.MatchedBy(func(p *Position) bool {
-			return p.ID == "pos-partial-1" && p.Quantity == 1.0 && p.Status == PositionStatusOpen && p.RealizedPnL == 1846.052
+			return p.ID == "pos-partial-1" && p.Quantity == 1.0 && p.Status == PositionStatusOpen && p.RealizedPnL == 1872.026
 		}), EventTypeUpdated).Return(nil)
 
 		res, err := positions.ClosePartialPosition(ctx, userID, pos.ID, exitPrice, closeQty, "TP1")
@@ -1108,7 +1112,7 @@ func TestPositions_ClosePartialPosition(t *testing.T) {
 		assert.Equal(t, 50000.0, res.Notional)
 		assert.Equal(t, 5000.0, res.Margin)
 		assert.Equal(t, 50.0, res.EntryFee)
-		assert.InDelta(t, 1846.052, res.RealizedPnL, 0.0001)
+		assert.InDelta(t, 1872.026, res.RealizedPnL, 0.0001)
 
 		stored, err := store.Get(ctx, userID, pos.ID)
 		assert.NoError(t, err)
@@ -1203,22 +1207,23 @@ func TestPositions_ClosePosition_AccumulatesRealizedPnL(t *testing.T) {
 	// (0.001 default, no settings store) resolves the price to
 	// 52000 * (1 - 0.001) = 51948.
 	// Fraction = 0.5; partial entry fee = 50.0; partial exit fee =
-	// 51948 * 1.0 * 0.001 = 51.948; partial gross = 1948.0;
-	// partial realised = 1948.0 - (50 + 51.948) = 1846.052.
+	// 51948 * 1.0 * 0.0005 = 25.974 (default taker rate; see
+	// TestPositions_ClosePosition); partial gross = 1948.0;
+	// partial realised = 1948.0 - (50 + 25.974) = 1872.026.
 	remaining, err := positions.ClosePartialPosition(ctx, userID, pos.ID, 52000.0, 1.0, "TP1")
 	assert.NoError(t, err)
 	assert.Equal(t, PositionStatusOpen, remaining.Status)
-	assert.InDelta(t, 1846.052, remaining.RealizedPnL, 1e-6)
+	assert.InDelta(t, 1872.026, remaining.RealizedPnL, 1e-6)
 
 	// Full close of the remaining 1.0 BTC at 52000: the final
-	// fraction's realised P&L is again 1846.052, so the closed
-	// position must hold the total, 3692.104.
+	// fraction's realised P&L is again 1872.026, so the closed
+	// position must hold the total, 3744.052.
 	closed, err := positions.ClosePosition(ctx, userID, pos.ID, 52000.0, "TP2")
 	assert.NoError(t, err)
 	assert.Equal(t, PositionStatusClosed, closed.Status)
 	// GrossPnL describes the final fraction only.
 	assert.InDelta(t, 1948.0, closed.GrossPnL, 1e-6)
-	assert.InDelta(t, 3692.104, closed.RealizedPnL, 1e-6)
+	assert.InDelta(t, 3744.052, closed.RealizedPnL, 1e-6)
 	assert.InDelta(t, 0.0, closed.UnrealizedPnL, 1e-12)
 }
 

@@ -406,18 +406,18 @@ func TestRiskEnforcer_AutoBreakevenRatcheting_Long(t *testing.T) {
 	enforcer.OnPriceUpdate(ctx, pos, 100.0)
 	assert.False(t, pos.IsBreakevenProtected)
 
-	// Price rises to 100.8 (+0.80% < 1.20% default trigger) -> should NOT trigger breakeven
-	enforcer.OnPriceUpdate(ctx, pos, 100.8)
+	// Price rises to 100.2 (+0.20% < 0.30% default trigger) -> should NOT trigger breakeven
+	enforcer.OnPriceUpdate(ctx, pos, 100.2)
 	assert.False(t, pos.IsBreakevenProtected)
 	assert.Equal(t, 95.0, pos.StopLoss)
 	pm.AssertNotCalled(t, "UpdateStopLoss", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 
-	// Price rises to 101.3 (+1.30% >= 1.20% default trigger) -> SHOULD trigger breakeven
+	// Price rises to 100.4 (+0.40% >= 0.30% default trigger) -> SHOULD trigger breakeven
 	// Friction = maker(0.0002) + taker(0.0005) + slippage(0.001) = 0.0017
 	// beStop = 100.0 * (1.0 + 0.0017) = 100.17
 	pm.On("UpdateStopLoss", mock.Anything, "user-be", "be-long-1", 100.17, "BREAKEVEN").Return(nil, nil).Once()
 
-	enforcer.OnPriceUpdate(ctx, pos, 101.3)
+	enforcer.OnPriceUpdate(ctx, pos, 100.4)
 
 	pm.AssertExpectations(t)
 	assert.True(t, pos.IsBreakevenProtected)
@@ -445,17 +445,17 @@ func TestRiskEnforcer_AutoBreakevenRatcheting_Short(t *testing.T) {
 		IsBreakevenProtected: false,
 	}
 
-	// Price drops to 99.1 (+0.90% profit < 1.20% default trigger) -> should NOT trigger breakeven
-	enforcer.OnPriceUpdate(ctx, pos, 99.1)
+	// Price drops to 99.8 (+0.20% profit < 0.30% default trigger) -> should NOT trigger breakeven
+	enforcer.OnPriceUpdate(ctx, pos, 99.8)
 	assert.False(t, pos.IsBreakevenProtected)
 	assert.Equal(t, 105.0, pos.StopLoss)
 	pm.AssertNotCalled(t, "UpdateStopLoss", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 
-	// Price drops to 98.6 (+1.40% profit >= 1.20% default trigger) -> SHOULD trigger breakeven
+	// Price drops to 99.5 (+0.50% profit >= 0.30% default trigger) -> SHOULD trigger breakeven
 	// Friction = 0.0017 -> beStop = 100.0 * (1.0 - 0.0017) = 99.83
 	pm.On("UpdateStopLoss", mock.Anything, "user-be", "be-short-1", 99.83, "BREAKEVEN").Return(nil, nil).Once()
 
-	enforcer.OnPriceUpdate(ctx, pos, 98.6)
+	enforcer.OnPriceUpdate(ctx, pos, 99.5)
 
 	pm.AssertExpectations(t)
 	assert.True(t, pos.IsBreakevenProtected)

@@ -90,6 +90,9 @@ func (p *Position) UpdateExtremes(currentPrice float64) {
 }
 
 // UpdatePnL updates the position's current price and recalculates unrealized P&L.
+// The estimated exit fee uses the entry fee rate; the actual exit fee
+// depends on how the position closes (maker for a take-profit exit,
+// taker otherwise).
 func (p *Position) UpdatePnL(currentPrice float64) {
 	p.UpdateExtremes(currentPrice)
 	p.CurrentPrice = currentPrice

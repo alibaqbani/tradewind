@@ -192,7 +192,7 @@ func (g *SimulatedAdapter) checkSufficientFunds(ctx context.Context, order *Orde
 	notional := order.Quantity * refPrice
 
 	initialFunds := g.initialFunds(ctx, order.UserID)
-	committed := g.committedFunds(ctx, order.UserID, func(*Order) float64 { return refPrice })
+	committed := g.committedFunds(ctx, order.UserID, g.bookPrice)
 
 	if committed+notional > initialFunds {
 		return ErrInsufficientFunds
@@ -369,7 +369,8 @@ func (g *SimulatedAdapter) CancelOrder(ctx context.Context, orderID string) (*Or
 }
 
 // GetOrderStatus retrieves order status. When the order is not in the
-// store it falls back to reporting it FILLED, as before.
+// store it returns ErrOrderNotFound: an unknown ID is never reported
+// as FILLED.
 func (g *SimulatedAdapter) GetOrderStatus(ctx context.Context, orderID string) (*Order, error) {
 	g.mu.RLock()
 	store := g.orderStore
@@ -382,10 +383,7 @@ func (g *SimulatedAdapter) GetOrderStatus(ctx context.Context, orderID string) (
 		}
 	}
 
-	return &Order{
-		ID:     orderID,
-		Status: OrderStatusFilled,
-	}, nil
+	return nil, ErrOrderNotFound
 }
 
 // Execute is a convenience wrapper for PlaceOrder.
