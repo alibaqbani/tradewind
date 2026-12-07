@@ -1190,3 +1190,55 @@ func TestRisk_SizeFor_VolatilityScaled(t *testing.T) {
 		assert.Equal(t, 25000.0, size)
 	})
 }
+
+// TestRisk_SizeFor_ConvictionOverridesConfidence proves the conviction
+// argument is the conviction used for the call: the same setup sizes
+// differently for different convictions, the caller's setup is not
+// modified, and an alpha composite in Analytics overrides the argument.
+func TestRisk_SizeFor_ConvictionOverridesConfidence(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemPositionStore()
+	settingsStore := &riskMockSettingsStore{settings: make(map[string]*Settings)}
+	publisher := &mockPublisher{}
+	risk := NewRisk(store, settingsStore, publisher)
+	userID := "user-conv"
+
+	sVol := NewDefaultSettings(userID)
+	sVol.SizingRiskMultiplier = 0.35
+	sVol.MaxExposure = 20000.0
+	sVol.MaxSymbolExposurePct = 25.0
+	sVol.DailyLossLimitPct = 10.0
+	require.NoError(t, settingsStore.SaveSettings(ctx, sVol))
+
+	setup := &Setup{
+		UserID:     userID,
+		Confidence: 0.05,
+		Context:    SetupContext{Sigma: 1.0},
+	}
+
+	// Conviction 0.05 sizes from 0.05: 20000 * (0.05 / (0.35 * 1.0)) = 2857.14.
+	size, err := risk.SizeFor(ctx, setup, 0.05)
+	assert.NoError(t, err)
+	assert.Equal(t, 2857.14, size)
+
+	// Same setup, conviction 0.9: 20000 * min(0.9 / 0.35, 0.25) = 5000.0.
+	size, err = risk.SizeFor(ctx, setup, 0.9)
+	assert.NoError(t, err)
+	assert.Equal(t, 5000.0, size)
+
+	// The caller's setup is not modified.
+	assert.Equal(t, 0.05, setup.Confidence)
+
+	// An alpha composite in Analytics overrides the conviction argument.
+	alphaSetup := &Setup{
+		UserID:     userID,
+		Confidence: 0.05,
+		Context: SetupContext{
+			Sigma:     1.0,
+			Analytics: map[string]any{"alpha_composite": 0.05},
+		},
+	}
+	size, err = risk.SizeFor(ctx, alphaSetup, 0.9)
+	assert.NoError(t, err)
+	assert.Equal(t, 2857.14, size)
+}

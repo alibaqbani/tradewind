@@ -129,6 +129,10 @@ func (m *Risk) RequiredConfidence(ctx context.Context, userID string, s *Setting
 }
 
 // ShadowRecoveryEngine returns the shadow recovery engine instance.
+// The throttler reports paper outcomes to it automatically from the
+// closed positions in the position store. Use the accessor to inspect
+// recovery state, or to report outcomes that do not flow through the
+// store via RecordShadowOutcome.
 func (m *Risk) ShadowRecoveryEngine() *ShadowRecoveryEngine {
 	if m == nil {
 		return nil
@@ -836,13 +840,17 @@ func calculateVolatilityScaledSize(ctx context.Context, setup *Setup, accountEqu
 }
 
 // SizeFor determines the recommended position size based on continuous volatility-scaled position sizing.
-// The conviction argument is validated (it must be between 0 and 1.1)
-// and the sizing itself reads the setup's Confidence via the sizer.
+// The conviction argument is the conviction used for this call: it
+// overrides the setup's Confidence, and the caller's setup is not
+// modified. When the setup carries an alpha composite in its analytics,
+// that overrides the conviction argument instead; see DefaultSizer.
+// The conviction argument is validated (it must be between 0 and 1.1).
 //
 // Note the third argument is conviction, not account equity: unlike
 // Sizer.CalculateSize, which takes account equity, this method reads
-// equity from the user's settings and takes the trade's conviction
-// instead. Passing account equity here sizes the trade wrong.
+// MaxExposure (the exposure cap) from the user's settings and takes the
+// trade's conviction instead. Passing account equity here sizes the
+// trade wrong.
 func (m *Risk) SizeFor(ctx context.Context, setup *Setup, conviction float64) (float64, error) {
 	if setup == nil {
 		return 0, ErrNilSetup
@@ -865,21 +873,27 @@ func (m *Risk) SizeFor(ctx context.Context, setup *Setup, conviction float64) (f
 		accountEquity = 10000.0
 	}
 
-	// The origin applied the behavioral size multiplier inside the
+	// The previous implementation applied the behavioral size multiplier inside the
 	// volatility-scaled calculation. That calculation is now a
 	// package-level function with no access to per-user state, so the
 	// multiplier is folded into the equity passed to the sizer: sizing
-	// is linear in equity, so this reproduces the origin's result
+	// is linear in equity, so this reproduces the previous implementation's result
 	// exactly for the default sizer (multiplier applied before the
 	// fixed-fractional cap and exposure boundaries).
 	accountEquity *= m.SizeMultiplier(setup.UserID)
+
+	// The conviction argument is the conviction for this call: size
+	// from a copy with Confidence set to it, so the caller's setup is
+	// not modified.
+	sizedSetup := *setup
+	sizedSetup.Confidence = conviction
 
 	sizer := m.sizer
 	if sizer == nil {
 		sizer = NewDefaultSizer(m.settingsStore)
 	}
 
-	targetSize, err := sizer.CalculateSize(ctx, setup, accountEquity)
+	targetSize, err := sizer.CalculateSize(ctx, &sizedSetup, accountEquity)
 	if err != nil {
 		return 0, err
 	}
