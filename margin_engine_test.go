@@ -126,7 +126,7 @@ func TestMarginTierLookupAndRequirement(t *testing.T) {
 		},
 	}
 
-	customEngine := tradewind.NewMarginEngine(tradewind.WithMarginTiers(customTiers), tradewind.WithClearancePenaltyRate(0.02))
+	customEngine := tradewind.NewMarginEngine(tradewind.WithMarginTiers(customTiers), tradewind.WithLiquidationFeeRate(0.02))
 	assert.Equal(t, 2, customEngine.Tier(50000).Tier)
 
 	err := engine.SetTiers(customTiers)
@@ -199,7 +199,7 @@ func TestCalculateLiquidationPrice(t *testing.T) {
 }
 
 func TestEvaluatePositionLiquidationStatus(t *testing.T) {
-	engine := tradewind.NewMarginEngine(tradewind.WithClearancePenaltyRate(0.015))
+	engine := tradewind.NewMarginEngine(tradewind.WithLiquidationFeeRate(0.015))
 
 	// 1. Healthy Long Position
 	// Entry $50,000, Mark $50,500, Qty 1.0, Collateral $5,000
@@ -222,7 +222,7 @@ func TestEvaluatePositionLiquidationStatus(t *testing.T) {
 	// MM Requirement = 50,500 * 0.010 - 250 = 505 - 250 = 255.0
 	assert.InDelta(t, 255.0, status.MaintenanceMarginRequirement, 1e-6)
 	assert.True(t, status.MarginRatio > 1.0)
-	assert.Equal(t, 0.0, status.ClearancePenalty)
+	assert.Equal(t, 0.0, status.LiquidationFee)
 	assert.Equal(t, 5500.0, status.RemainingCollateral)
 
 	// 2. Liquidated Long Position
@@ -232,8 +232,8 @@ func TestEvaluatePositionLiquidationStatus(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, statusLiq.IsLiquidated)
 	assert.Equal(t, 0.0, statusLiq.Equity)
-	// Clearance penalty = 1.5% of Notional (45,000) = 675.0
-	assert.InDelta(t, 675.0, statusLiq.ClearancePenalty, 1e-6)
+	// Liquidation fee = 1.5% of Notional (45,000) = 675.0
+	assert.InDelta(t, 675.0, statusLiq.LiquidationFee, 1e-6)
 	assert.Equal(t, 0.0, statusLiq.RemainingCollateral) // max(0, 0 - 675)
 
 	// 3. Liquidated Short Position
@@ -252,7 +252,7 @@ func TestEvaluatePositionLiquidationStatus(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, statusShortLiq.IsLiquidated)
 	assert.InDelta(t, -5000.0, statusShortLiq.UnrealizedPnL, 1e-6)
-	assert.InDelta(t, 825.0, statusShortLiq.ClearancePenalty, 1e-6) // 55,000 * 0.015
+	assert.InDelta(t, 825.0, statusShortLiq.LiquidationFee, 1e-6) // 55,000 * 0.015
 }
 
 func TestEvaluatePositionValidationErrors(t *testing.T) {
