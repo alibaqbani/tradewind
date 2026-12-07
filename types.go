@@ -147,6 +147,10 @@ var (
 	// or Execute.
 	ErrOrderNil = errors.New("order cannot be nil")
 
+	// ErrInvalidSide is returned when a side is neither BUY nor SELL
+	// for an order, nor LONG nor SHORT for a position.
+	ErrInvalidSide = errors.New("invalid side")
+
 	// ErrInsufficientFunds is returned by PlaceOrder when the order would exceed the user's initial paper-trading funds.
 	ErrInsufficientFunds = errors.New("insufficient paper funds: order notional exceeds available funds; reduce the order quantity or raise Settings.InitialFunds")
 

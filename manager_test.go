@@ -402,6 +402,65 @@ func TestPositions_OpenPosition(t *testing.T) {
 	bus.AssertExpectations(t)
 }
 
+func TestPositions_OpenPosition_InvalidSideAndQuantity(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemPositionStore()
+	positions := NewPositions(store, nil, nil)
+
+	base := OpenPositionParams{
+		UserID:     testUserID,
+		Symbol:     "BTCUSDT",
+		Side:       PositionSideLong,
+		EntryPrice: 50000,
+		Quantity:   1.0,
+	}
+
+	t.Run("Empty side", func(t *testing.T) {
+		params := base
+		params.Side = ""
+		_, err := positions.OpenPosition(ctx, params)
+		assert.ErrorIs(t, err, ErrInvalidSide)
+	})
+
+	t.Run("Unknown side", func(t *testing.T) {
+		params := base
+		params.Side = "SIDEWAYS"
+		_, err := positions.OpenPosition(ctx, params)
+		assert.ErrorIs(t, err, ErrInvalidSide)
+	})
+
+	t.Run("Zero quantity with no notional", func(t *testing.T) {
+		params := base
+		params.Quantity = 0
+		_, err := positions.OpenPosition(ctx, params)
+		assert.ErrorIs(t, err, ErrQuantityPositive)
+	})
+
+	t.Run("Negative quantity", func(t *testing.T) {
+		params := base
+		params.Quantity = -1.0
+		_, err := positions.OpenPosition(ctx, params)
+		assert.ErrorIs(t, err, ErrQuantityPositive)
+	})
+
+	t.Run("Notional fallback still opens", func(t *testing.T) {
+		params := base
+		params.Quantity = 0
+		params.Notional = 50000.0
+		p, err := positions.OpenPosition(ctx, params)
+		require.NoError(t, err)
+		assert.Equal(t, 1.0, p.Quantity)
+	})
+
+	t.Run("Quantity clamped to zero by the step rule", func(t *testing.T) {
+		positions.SetPrecisionRules(MarketRules{Symbol: "BTCUSDT", TickSize: 0.1, StepSize: 0.001})
+		params := base
+		params.Quantity = 0.0001
+		_, err := positions.OpenPosition(ctx, params)
+		assert.ErrorIs(t, err, ErrQuantityPositive)
+	})
+}
+
 func TestPositions_UpdatePrice_Throttling(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()

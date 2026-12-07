@@ -236,7 +236,14 @@ func (m *Positions) saveNewPosition(ctx context.Context, params OpenPositionPara
 }
 
 // OpenPosition creates and persists a new position from order parameters.
+// The side must be LONG or SHORT, and the quantity must be positive after
+// the notional fallback (a zero or negative quantity, including one a
+// precision rule clamps to zero, is rejected with ErrQuantityPositive).
 func (m *Positions) OpenPosition(ctx context.Context, params OpenPositionParams) (*Position, error) {
+	if params.Side != PositionSideLong && params.Side != PositionSideShort {
+		return nil, fmt.Errorf("%w: %q", ErrInvalidSide, params.Side)
+	}
+
 	rawEntryPrice := params.EntryPrice
 	rawQuantity := params.Quantity
 	if rawQuantity <= 0 && rawEntryPrice > 0 {
@@ -246,6 +253,10 @@ func (m *Positions) OpenPosition(ctx context.Context, params OpenPositionParams)
 	entryPrice, quantity, err := m.clampEntryAndQuantity(params.Symbol, rawEntryPrice, rawQuantity)
 	if err != nil {
 		return nil, err
+	}
+
+	if quantity <= 0 {
+		return nil, ErrQuantityPositive
 	}
 
 	if err := validatePriceSanity(params.ContextPrice, entryPrice); err != nil {
