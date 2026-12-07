@@ -367,7 +367,8 @@ func (pme *PaperMatchingEngine) ApplyFunding(symbol string, markPrice, fundingRa
 	return nil
 }
 
-// PlaceOrder validates precision, submits order to LatencyBuffer, and matches execution.
+// PlaceOrder validates precision and the order type, enforces reduce-only and post-only rules, then submits the order to the latency buffer and returns it.
+// Matching is asynchronous: processOutboundOrders matches orders as they leave the buffer, so a nil error means the order was accepted into the buffer, not that it matched.
 // Lock hierarchy: LatencyBuffer -> OrderBook -> QueueTracker
 func (pme *PaperMatchingEngine) PlaceOrder(ctx context.Context, order *Order) (*Order, error) {
 	if order == nil {
