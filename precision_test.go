@@ -390,7 +390,6 @@ func TestPrecisionValidator_ProcessOrderAndRulesStore(t *testing.T) {
 
 	pv := NewPrecisionValidator(rule1)
 
-	// Test Rule
 	r, ok := pv.Rule("BTC/USDT")
 	assert.True(t, ok)
 	assert.Equal(t, rule1, r)
@@ -403,7 +402,6 @@ func TestPrecisionValidator_ProcessOrderAndRulesStore(t *testing.T) {
 	_, ok = pv.Rule("ETHUSDT")
 	assert.False(t, ok)
 
-	// Test SetRule
 	rule2 := MarketRules{
 		Symbol:      "ETH_USDT",
 		TickSize:    0.01,
@@ -420,7 +418,6 @@ func TestPrecisionValidator_ProcessOrderAndRulesStore(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, rule2, r2Can)
 
-	// Test ProcessOrder success
 	order := &Order{
 		Symbol:   "BTCUSDT",
 		Price:    50000.12,
@@ -431,11 +428,9 @@ func TestPrecisionValidator_ProcessOrderAndRulesStore(t *testing.T) {
 	assert.InEpsilon(t, 50000.1, processed.Price, 1e-9)
 	assert.InEpsilon(t, 0.12, processed.Quantity, 1e-9)
 
-	// Test ProcessOrder nil order
 	_, err = pv.ProcessOrder(nil)
 	assert.ErrorIs(t, err, ErrNilOrder)
 
-	// Test ProcessOrder missing symbol rules
 	orderMissing := &Order{
 		Symbol:   "XRPUSDT",
 		Price:    1.0,

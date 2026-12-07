@@ -91,7 +91,6 @@ func TestQueueTracker_OnTrade_VolumeAheadDecrement(t *testing.T) {
 func TestQueueTracker_OnTrade_PartialAndFullFill(t *testing.T) {
 	qt := tradewind.NewQueueTracker()
 
-	// Order with 10.0 VolumeAhead and 2.0 Quantity
 	qt.RegisterOrder("ord-1", "BTC/USDT", tradewind.SideBuy, 50000.0, 2.0, 10.0)
 
 	// Trade of 11.0 volume: depletes 10.0 VolumeAhead, leaving 1.0 excess volume for fill -> partial fill of 1.0
@@ -138,11 +137,9 @@ func TestQueueTracker_OnTrade_PartialAndFullFill(t *testing.T) {
 func TestQueueTracker_OnTrade_EdgeCases(t *testing.T) {
 	qt := tradewind.NewQueueTracker()
 
-	// Nil or zero quantity trade
 	assert.Nil(t, qt.OnTrade(nil))
 	assert.Nil(t, qt.OnTrade(&tradewind.Trade{Symbol: "BTC/USDT", Price: 50000.0, Quantity: 0}))
 
-	// Trade on symbol / price without orders
 	assert.Nil(t, qt.OnTrade(&tradewind.Trade{Symbol: "ETH/USDT", Price: 3000.0, Quantity: 1.0}))
 
 	qt.RegisterOrder("ord-1", "BTC/USDT", tradewind.SideBuy, 50000.0, 1.0, 5.0)
@@ -152,7 +149,6 @@ func TestQueueTracker_OnTrade_EdgeCases(t *testing.T) {
 func TestQueueTracker_OnDepthDelta_QuotePulling(t *testing.T) {
 	qt := tradewind.NewQueueTracker()
 
-	// Register order with VolumeAhead = 40.0
 	qt.RegisterOrder("ord-1", "BTC/USDT", tradewind.SideBuy, 50000.0, 1.0, 40.0)
 
 	// Total level depth = 100.0.
@@ -186,7 +182,6 @@ func TestQueueTracker_ConcurrencySafety(t *testing.T) {
 	qt := tradewind.NewQueueTracker()
 	var wg sync.WaitGroup
 
-	// Concurrent registers
 	for i := 0; i < 50; i++ {
 		wg.Add(1)
 		go func(id int) {
@@ -195,7 +190,6 @@ func TestQueueTracker_ConcurrencySafety(t *testing.T) {
 		}(i)
 	}
 
-	// Concurrent trades
 	for i := 0; i < 50; i++ {
 		wg.Add(1)
 		go func() {
@@ -208,7 +202,6 @@ func TestQueueTracker_ConcurrencySafety(t *testing.T) {
 		}()
 	}
 
-	// Concurrent depth deltas
 	for i := 0; i < 50; i++ {
 		wg.Add(1)
 		go func() {
@@ -217,7 +210,6 @@ func TestQueueTracker_ConcurrencySafety(t *testing.T) {
 		}()
 	}
 
-	// Concurrent reads
 	for i := 0; i < 50; i++ {
 		wg.Add(1)
 		go func() {
