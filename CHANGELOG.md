@@ -41,7 +41,7 @@ the `PositionStore` interface.
 - Positions: open/close/partial close, stop-loss and take-profit,
   breakeven stops, trailing stops, PnL and drawdown tracking.
 - Risk: circuit breaker, kill switch, loss-streak throttling,
-  correlation caps, shadow-recovery mode, volatility-scaled sizing via
+  shadow-recovery mode, volatility-scaled sizing via
   the `Sizer` interface (`DefaultSizer` ships with the library).
 - `WithSizer` option on `NewRisk`: a custom `Sizer` can now be plugged
   into the risk manager. Without one, the risk manager uses
@@ -146,6 +146,16 @@ the `PositionStore` interface.
 
 ### Removed
 
+- Dead code with no callers: the whole correlation tracker
+  (`correlation.go`, including its hardcoded coin lists) and the
+  adapter registry (`registry.go`, including `ErrAdapterNotFound`);
+  `PaperMatchingEngine.FillEvents`; `KillSwitch.AddHealthChecker`,
+  `KillSwitch.Start` and the health-check loop behind them;
+  `Throttler.SetShadowEngine`; `Risk.CalculatePositionSize` (an alias
+  for `SizeFor`); the `SetupContext.StrategyWinRate` and
+  `HawkesIntensity` fields; the `Position.Hurst` field and the
+  `hurst` parameter it fed. The `(TASK-307)` comments and the
+  Nonstop name in the package docs are gone too.
 - Dead error sentinels that were defined but never returned:
   `ErrInvalidOrder`, `ErrInvalidFundingRate`, `ErrConvictionTooLow`.
   `ErrInvalidConviction` stays: it is the live conviction error.

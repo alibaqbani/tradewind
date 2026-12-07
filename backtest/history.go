@@ -8,7 +8,7 @@
 //     current equity, and returns an action: open long, open short,
 //     close, or nothing. The library ships no real strategy; the example
 //     in examples/backtest is a trivial moving-average demo, not a
-//     trading strategy. Nonstop's strategies stay private behind this
+//     trading strategy. The host's strategies stay private behind this
 //     interface.
 //   - HistoryStore: the historical candles. The in-memory
 //     MemHistoryStore is provided; bring your own store by implementing

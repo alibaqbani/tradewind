@@ -15,21 +15,19 @@ const (
 // formed. It contains no strategy logic and no signal; it is data the
 // caller passes in.
 type SetupContext struct {
-	Price           float64
-	OFI             float64
-	StrategyWinRate float64
-	HawkesIntensity float64
-	Sigma           float64
-	RealizedVol     float64
-	BaselineSigma   float64
-	Analytics       map[string]any
+	Price         float64
+	OFI           float64
+	Sigma         float64
+	RealizedVol   float64
+	BaselineSigma float64
+	Analytics     map[string]any
 }
 
 // Setup is the minimal description of a trading setup that the risk
 // manager can size. It is deliberately small: identity, symbol,
 // direction, entry zone, stop, targets and the market context above.
 // The library never executes a setup and never derives a signal from
-// one; ExecuteSetup lives in the host application (Nonstop), not here.
+// one; ExecuteSetup lives in the host application, not here.
 type Setup struct {
 	ID         string
 	UserID     string

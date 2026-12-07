@@ -44,11 +44,6 @@ func NewThrottler(store PositionStore, shadowEngine ...*ShadowRecoveryEngine) *T
 	}
 }
 
-// SetShadowEngine sets or updates the shadow recovery engine.
-func (t *Throttler) SetShadowEngine(shadowEngine *ShadowRecoveryEngine) {
-	t.shadowEngine = shadowEngine
-}
-
 // CalculateThrottles evaluates win/loss streaks and returns size adjustments or halts.
 func (t *Throttler) CalculateThrottles(ctx context.Context, userID string, s *Settings) (multiplier float64, halted bool, haltUntil time.Time, reason string, err error) {
 	if userID == "" || s == nil {
