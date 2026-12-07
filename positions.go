@@ -303,7 +303,7 @@ func (m *Positions) resolveFeeFromProvider(ctx context.Context, userID, exchange
 	return rates.Taker, true
 }
 
-func (m *Positions) resolveFeeRate(ctx context.Context, userID, exchange, symbol, orderType string) float64 {
+func (m *Positions) resolveFeeRate(ctx context.Context, userID, exchange, symbol string, orderType OrderType) float64 {
 	isMaker := orderType == OrderTypeLimitPassive
 
 	if rate, ok := m.resolveFeeFromSettings(ctx, userID, isMaker); ok {

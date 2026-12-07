@@ -38,10 +38,10 @@ const (
 
 	// OrderTypeLimitPassive marks a limit order expected to rest in the
 	// book (maker). Used for fee resolution.
-	OrderTypeLimitPassive = "LIMIT_PASSIVE"
+	OrderTypeLimitPassive OrderType = "LIMIT_PASSIVE"
 	// OrderTypeMarketableLimit marks a limit order expected to cross the
 	// spread (taker). Used for fee resolution.
-	OrderTypeMarketableLimit = "MARKETABLE_LIMIT"
+	OrderTypeMarketableLimit OrderType = "MARKETABLE_LIMIT"
 )
 
 // OrderStatus is the lifecycle state of an order.

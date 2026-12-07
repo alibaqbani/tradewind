@@ -31,8 +31,8 @@ type OpenPositionParams struct {
 	Notional     float64
 	StopLoss     float64
 	TakeProfit   float64
-	OrderType    string  // OrderTypeLimitPassive or OrderTypeMarketableLimit
-	ContextPrice float64 // 0 skips the price-sanity check
+	OrderType    OrderType // OrderTypeLimitPassive or OrderTypeMarketableLimit
+	ContextPrice float64   // 0 skips the price-sanity check
 }
 
 // PositionService is the interface the simulated adapter uses to manage
