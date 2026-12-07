@@ -298,6 +298,10 @@ func (m *Positions) resolveFeeFromProvider(ctx context.Context, userID, exchange
 	return rates.Taker, true
 }
 
+// resolveFeeRate resolves the fee rate for one order: the user's
+// settings first, then the fee provider, then the documented default
+// maker/taker rates. Only a passive limit order earns the maker rate;
+// every other order type pays the taker rate.
 func (m *Positions) resolveFeeRate(ctx context.Context, userID, exchange, symbol, orderType string) float64 {
 	isMaker := orderType == OrderTypeLimitPassive
 

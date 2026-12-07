@@ -62,7 +62,9 @@ type SimulatedAdapter struct {
 
 // NewSimulatedAdapter returns an error (not a nil-wired adapter)
 // when posService or riskManager is nil; bus and settingsStore are
-// optional and may be nil.
+// optional and may be nil. When settingsStore is set it is wired into
+// the engine too, so fill fees resolve from the same settings the
+// positions manager uses.
 //
 //nolint:contextcheck // paperEngine is long-lived and initialized with background context if nil
 func NewSimulatedAdapter(
@@ -98,6 +100,14 @@ func NewSimulatedAdapter(
 		}
 		adapter.paperEngine = NewPaperMatchingEngine(ctx, adapter.paperConfig)
 		adapter.ownsEngine = true
+	}
+
+	// The engine resolves fill fees from the same settings store the
+	// positions manager uses, so a host that customises fee rates gets
+	// one fee table everywhere; without a settings store the engine
+	// keeps its configured rates.
+	if adapter.settingsStore != nil {
+		adapter.paperEngine.SetSettingsStore(adapter.settingsStore)
 	}
 
 	adapter.paperEngine.OnFill(adapter.handleFillEvent)

@@ -248,6 +248,16 @@ the `PositionStore` interface.
 
 ### Fixed
 
+- The matching engine now resolves fill fee rates per order from the
+  user's settings (via `PaperEngineConfig.SettingsStore` or
+  `PaperMatchingEngine.SetSettingsStore`; the simulated adapter wires
+  its settings store into the engine at construction), falling back to
+  the engine's configured rates when the store has no settings for the
+  user or the lookup fails. A host that customised `Settings` fee
+  rates used to get `Order.Fee != Position.EntryFee`: the engine
+  charged its own rates while positions charged the settings rates.
+  Only passive limit orders earn the maker rate; every other order
+  type pays the taker rate.
 - Realized P&L now accumulates across closes: a full close after a
   partial close used to overwrite `RealizedPnL` with only the final
   fraction's P&L, dropping what the partial close realised. The final

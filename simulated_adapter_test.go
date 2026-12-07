@@ -822,7 +822,9 @@ func TestSimulatedAdapter_MultiLevelOrderBookExecution(t *testing.T) {
 		Price:    50000.0,
 	}
 
-	mockSettings.On("GetSettings", mock.Anything, "user-1").Return(&tradewind.Settings{InitialFunds: 1000000.0}, nil).Once()
+	// The funds check and the engine's per-order fee resolution each
+	// load the settings once.
+	mockSettings.On("GetSettings", mock.Anything, "user-1").Return(&tradewind.Settings{InitialFunds: 1000000.0}, nil).Twice()
 	mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil).Once()
 	mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
 	mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once()
