@@ -49,7 +49,7 @@ type Settings struct {
 	// Risk Profile & Operational Parameters
 	RiskProfilePreset  RiskProfilePreset `json:"risk_profile_preset"`
 	MinRiskRewardRatio float64           `json:"min_risk_reward_ratio"`
-	// Behavioral Throttles (TASK-307)
+	// Behavioral Throttles
 	WinStreakSizeThreshold     int     `json:"win_streak_size_threshold"`
 	LossStreakSizeThreshold    int     `json:"loss_streak_size_threshold"`
 	LossStreakPauseThreshold   int     `json:"loss_streak_pause_threshold"`
@@ -331,7 +331,7 @@ func NewDefaultSettings(userID ...string) *Settings {
 		// Risk Profile & Operational Parameters
 		RiskProfilePreset:  RiskProfilePresetModerate,
 		MinRiskRewardRatio: 1.50,
-		// Behavioral Throttles (TASK-307)
+		// Behavioral Throttles
 		WinStreakSizeThreshold:     5,
 		LossStreakSizeThreshold:    2,
 		LossStreakPauseThreshold:   3,

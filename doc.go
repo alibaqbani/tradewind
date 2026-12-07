@@ -1,5 +1,5 @@
-// Package tradewind is a paper-trading library extracted from
-// the Nonstop trading platform.
+// Package tradewind is a paper-trading library extracted from a
+// production trading platform.
 //
 // PAPER ONLY: this library never places a real order on any exchange. It
 // simulates order matching against a local order book, applies latency,

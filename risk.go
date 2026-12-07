@@ -33,7 +33,7 @@ type Risk struct {
 	// Circuit Breaker (Multi-tenant aware)
 	circuitBreaker *CircuitBreaker
 
-	// Behavioral Throttles (TASK-307)
+	// Behavioral Throttles
 	throttler *Throttler
 
 	// Shadow Recovery Engine
@@ -758,11 +758,6 @@ func applyExposureBoundaries(targetSize float64, userSettings *Settings) float64
 	}
 
 	return targetSize
-}
-
-// CalculatePositionSize is an alias for SizeFor.
-func (m *Risk) CalculatePositionSize(ctx context.Context, setup *Setup, conviction float64) (float64, error) {
-	return m.SizeFor(ctx, setup, conviction)
 }
 
 func resolveSetupSigma(setup *Setup) float64 {

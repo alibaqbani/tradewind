@@ -47,7 +47,7 @@ only. **No real money moves, ever.**
 - **Positions** — open/close/partial close, stop-loss and take-profit,
   breakeven stops, trailing stops, PnL and drawdown tracking.
 - **Risk** — circuit breaker, kill switch, loss-streak throttling,
-  correlation caps, shadow-recovery mode, and volatility-scaled sizing
+  shadow-recovery mode, and volatility-scaled sizing
   through the `Sizer` interface. `DefaultSizer` ships with the library.
   Implement `Sizer` with your own formula and plug it into the risk
   manager with `WithSizer`, or call it directly.
@@ -607,7 +607,7 @@ allowed, reason, err := risk.CanTrade(ctx, "user-1", 1000, 50000)
 ```
 
 The risk manager also holds the circuit breaker, kill switch,
-loss-streak throttling, correlation caps and shadow recovery, and sizes
+loss-streak throttling and shadow recovery, and sizes
 positions through the `Sizer` interface (see settings, stores, sizing
 below).
 
@@ -858,14 +858,14 @@ One flat package, files named by concern:
 - Positions: `positions.go` — open/close/partial close, stop-loss
   and take-profit, PnL tracking.
 - Risk: `risk.go`, `circuit_breaker.go`, `kill_switch.go`,
-  `shadow.go`, `throttles.go`, `default_sizer.go`, `correlation.go` —
+  `shadow.go`, `throttles.go`, `default_sizer.go` —
   circuit breaker, kill switch, throttling, shadow recovery,
-  DefaultSizer, correlation caps.
+  DefaultSizer.
 - Execution: `adapter.go`, `enforcer.go` — the simulated adapter and
   the risk enforcer that wire the engine, positions and risk together.
 - Shared types and interfaces: `market.go`, `position.go`,
   `settings.go`, `setup.go`, `limits.go`, `interfaces.go`, `exchange.go`,
-  `types.go`, `logger.go`, `registry.go`, `sizer.go`.
+  `types.go`, `logger.go`, `sizer.go`.
 - In-memory stores: `position_store.go`, `settings_store.go`,
   `risk_store.go`, `execution_store.go`.
 - Backtesting: `backtest/` — replay engine, `Strategy` and

@@ -15,7 +15,6 @@ type KillSwitch struct {
 	// Config
 	latencyThreshold time.Duration
 	errorThreshold   int
-	checkInterval    time.Duration
 
 	// State
 	halted            bool
@@ -24,8 +23,7 @@ type KillSwitch struct {
 	consecutiveErrors int
 	lastLatencies     []time.Duration
 
-	publisher      EventPublisher
-	healthCheckers []func() (bool, string)
+	publisher EventPublisher
 }
 
 // NewKillSwitch creates a new technical KillSwitch.
@@ -33,7 +31,6 @@ func NewKillSwitch(publisher EventPublisher) *KillSwitch {
 	return &KillSwitch{
 		latencyThreshold: 500 * time.Millisecond,
 		errorThreshold:   3,
-		checkInterval:    5 * time.Second,
 		publisher:        publisher,
 		lastLatencies:    make([]time.Duration, 0, 10),
 	}
@@ -117,45 +114,6 @@ func (ks *KillSwitch) Resume(ctx context.Context) {
 	LogInfo(ctx, "Trading RESUMED")
 	LogActivity(ctx, "RISK", "INFO", "Trading operations resumed and clear", "", nil)
 	ks.broadcastStatus(ctx)
-}
-
-// AddHealthChecker adds a periodic health check function.
-func (ks *KillSwitch) AddHealthChecker(checker func() (bool, string)) {
-	ks.mu.Lock()
-	defer ks.mu.Unlock()
-	ks.healthCheckers = append(ks.healthCheckers, checker)
-}
-
-// Start runs the periodic health check loop.
-func (ks *KillSwitch) Start(ctx context.Context) {
-	ticker := time.NewTicker(ks.checkInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			ks.checkHealth(ctx)
-		}
-	}
-}
-
-func (ks *KillSwitch) checkHealth(ctx context.Context) {
-	ks.mu.RLock()
-	checkers := ks.healthCheckers
-	ks.mu.RUnlock()
-
-	for _, checker := range checkers {
-		healthy, reason := checker()
-		if !healthy {
-			ks.mu.Lock()
-			ks.halt(ctx, fmt.Sprintf("Health check failed: %s", reason), "TECHNICAL")
-			ks.mu.Unlock()
-
-			return
-		}
-	}
 }
 
 func (ks *KillSwitch) halt(ctx context.Context, reason, haltType string) {
