@@ -55,7 +55,6 @@ func TestPosition_UpdatePnL(t *testing.T) {
 	})
 
 	t.Run("Short position - Acceptance Criteria example", func(t *testing.T) {
-		// 100 quote-unit SHORT position (e.g. BTCUSDT) with entry price 77,426.163 and current price 77,475.000
 		notional := 100.0
 		entryPrice := 77426.163
 		currentPrice := 77475.000
@@ -202,22 +201,18 @@ func TestPosition_UpdateExtremes(t *testing.T) {
 		p := &tradewind.Position{
 			EntryPrice: 100.0,
 		}
-		// Tick 1: 105
 		p.UpdatePnL(105.0)
 		assert.Equal(t, 105.0, p.HighestPrice)
 		assert.Equal(t, 100.0, p.LowestPrice)
 
-		// Tick 2: 110 (new high)
 		p.UpdatePnL(110.0)
 		assert.Equal(t, 110.0, p.HighestPrice)
 		assert.Equal(t, 100.0, p.LowestPrice)
 
-		// Tick 3: 95 (new low)
 		p.UpdatePnL(95.0)
 		assert.Equal(t, 110.0, p.HighestPrice)
 		assert.Equal(t, 95.0, p.LowestPrice)
 
-		// Tick 4: 102 (between low and high)
 		p.UpdatePnL(102.0)
 		assert.Equal(t, 110.0, p.HighestPrice)
 		assert.Equal(t, 95.0, p.LowestPrice)

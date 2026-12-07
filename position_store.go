@@ -22,14 +22,14 @@ var (
 	ErrPositionNotFound = errors.New("position not found")
 )
 
-// NewMemPositionStore creates a new MemPositionStore instance.
+// NewMemPositionStore returns an empty, thread-safe in-memory position store; the zero value is not usable.
 func NewMemPositionStore() *MemPositionStore {
 	return &MemPositionStore{
 		positions: make(map[string]Position),
 	}
 }
 
-// Save stores a copy of the position in memory.
+// Save stores a copy of p keyed by p.ID, overwriting any position with the same ID; a nil position returns ErrPositionNil, an empty ID returns ErrPositionIDEmpty, and the userID argument is ignored.
 func (s *MemPositionStore) Save(_ context.Context, userID string, p *Position) error {
 	if p == nil {
 		return ErrPositionNil
@@ -42,13 +42,12 @@ func (s *MemPositionStore) Save(_ context.Context, userID string, p *Position) e
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Store a copy
 	s.positions[p.ID] = *p
 
 	return nil
 }
 
-// Get retrieves a copy of a position by ID.
+// Get returns a copy of the position with the given ID, or ErrPositionNotFound when it is absent; the userID argument is ignored, so it does not restrict which stored position a caller can fetch.
 func (s *MemPositionStore) Get(_ context.Context, userID, id string) (*Position, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -58,7 +57,6 @@ func (s *MemPositionStore) Get(_ context.Context, userID, id string) (*Position,
 		return nil, fmt.Errorf("%w: %s", ErrPositionNotFound, id)
 	}
 
-	// Return a copy
 	pos := p
 
 	return &pos, nil
@@ -141,7 +139,7 @@ func (s *MemPositionStore) Delete(_ context.Context, userID, id string) error {
 
 	if userID != "" {
 		if p, ok := s.positions[id]; ok && p.UserID != userID {
-			return nil // Or return error? Current implementation just deletes.
+			return nil // When the position belongs to another user, Delete leaves it in place and returns nil.
 		}
 	}
 
@@ -150,7 +148,7 @@ func (s *MemPositionStore) Delete(_ context.Context, userID, id string) error {
 	return nil
 }
 
-// ResetPaperWallet clears all positions for a user in memory.
+// ResetPaperWallet deletes every stored position whose UserID matches userID and always returns nil, even for an empty userID, which matches nothing.
 func (s *MemPositionStore) ResetPaperWallet(_ context.Context, userID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

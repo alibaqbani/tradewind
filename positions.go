@@ -11,20 +11,17 @@ import (
 	"github.com/google/uuid"
 )
 
-// Publisher defines the interface for position-related event broadcasting.
+// Publisher broadcasts position lifecycle events to the host, publishing each position with its event type; Positions tolerates a nil Publisher and then publishes nothing.
 type Publisher interface {
 	PublishPositionEvent(ctx context.Context, pos *Position, eventType string) error
 }
 
-// PositionWatcher is notified of price updates for an open position, for
-// example by the risk enforcer. It is separate from PriceWatcher
-// (interfaces.go), which subscribes to price ticks.
+// PositionWatcher is notified of price updates for an open position; it is separate from PriceWatcher (interfaces.go), which subscribes to price ticks.
 type PositionWatcher interface {
 	OnPriceUpdate(ctx context.Context, p *Position, price float64)
 }
 
-// Positions handles opening and closing of positions.
-// It is safe for concurrent use. The zero value is not usable; use NewPositions.
+// Positions is safe for concurrent use; the zero value is not usable, use NewPositions.
 type Positions struct {
 	store         PositionStore
 	publisher     Publisher
@@ -83,7 +80,7 @@ func NewPositions(store PositionStore, publisher Publisher, journaler Journaler)
 	}
 }
 
-// SetPrecisionRules stores precision rules for a symbol.
+// SetPrecisionRules stores rule under its Symbol, replacing any rule already held for that symbol; positions opened afterwards are clamped and validated against it.
 func (m *Positions) SetPrecisionRules(rule MarketRules) {
 	m.rulesMu.Lock()
 	defer m.rulesMu.Unlock()
@@ -93,7 +90,7 @@ func (m *Positions) SetPrecisionRules(rule MarketRules) {
 	m.rules[rule.Symbol] = rule
 }
 
-// PrecisionRule retrieves precision rules for a symbol.
+// PrecisionRule returns the rules stored for symbol and whether any were stored; without a rule the caller gets a zero MarketRules and false.
 func (m *Positions) PrecisionRule(symbol string) (MarketRules, bool) {
 	m.rulesMu.RLock()
 	defer m.rulesMu.RUnlock()
@@ -146,12 +143,12 @@ func (m *Positions) SetSettingsStore(s SettingsStore) {
 	m.settingsStore = s
 }
 
-// SetFeeProvider sets the fee provider for exchange fee rate retrieval.
+// SetFeeProvider installs the provider consulted for exchange fee rates after the user's settings have been checked; when neither yields a rate the fee is zero.
 func (m *Positions) SetFeeProvider(fp FeeProvider) {
 	m.feeProvider = fp
 }
 
-// AddWatcher registers a new price watcher.
+// AddWatcher appends w to the watchers notified on every price update for an open position; there is no matching remove, so a watcher stays registered for the life of the manager.
 func (m *Positions) AddWatcher(w PositionWatcher) {
 	m.watchers = append(m.watchers, w)
 }
@@ -356,7 +353,6 @@ func (m *Positions) ClosePosition(ctx context.Context, userID, id string, price 
 	price = m.resolveClosePrice(ctx, p, price)
 	m.updateClosedPositionFields(ctx, p, price, reason)
 
-	// Use Transaction for Atomicity
 	err = store.WithTx(ctx, func(txCtx context.Context) error {
 		if err := store.Save(txCtx, userID, p); err != nil {
 			return fmt.Errorf("failed to save closed position: %w", err)
@@ -448,7 +444,7 @@ func (m *Positions) updateClosedPositionFields(ctx context.Context, p *Position,
 	p.UnrealizedPnL = 0
 }
 
-// ResetPaperWallet clears all simulated trading data for a user.
+// ResetPaperWallet deletes all of the user's positions from the underlying store; an empty userID returns ErrUserIDRequired.
 func (m *Positions) ResetPaperWallet(ctx context.Context, userID string) error {
 	if userID == "" {
 		return ErrUserIDRequired
@@ -457,7 +453,8 @@ func (m *Positions) ResetPaperWallet(ctx context.Context, userID string) error {
 	return m.ensureStore().ResetPaperWallet(ctx, userID)
 }
 
-// UpdatePrice updates all open positions for a symbol with the latest price.
+// UpdatePrice records price as the latest for symbol, refreshes unrealised P&L on every open position, and notifies watchers and subscribers at most once per second per position;
+// it is a no-op on a nil receiver and never persists the per-tick P&L.
 func (m *Positions) UpdatePrice(ctx context.Context, symbol string, price float64) error {
 	if m == nil {
 		return nil
@@ -481,7 +478,6 @@ func (m *Positions) UpdatePrice(ctx context.Context, symbol string, price float6
 		p.UpdatePnL(price)
 		p.UpdatedAt = time.Now()
 
-		// Notify Watchers (e.g., Risk Enforcer)
 		for _, w := range m.watchers {
 			w.OnPriceUpdate(ctx, p, price)
 		}
@@ -507,27 +503,27 @@ func (m *Positions) UpdatePrice(ctx context.Context, symbol string, price float6
 	return nil
 }
 
-// Get retrieves a position by ID.
+// Get returns the position with the given ID from the configured store, or an error when it is not found; userID is passed through to the store.
 func (m *Positions) Get(ctx context.Context, userID, id string) (*Position, error) {
 	return m.ensureStore().Get(ctx, userID, id)
 }
 
-// List retrieves all positions for a user.
+// List returns every position the configured store holds for userID, open and closed.
 func (m *Positions) List(ctx context.Context, userID string) ([]*Position, error) {
 	return m.ensureStore().List(ctx, userID)
 }
 
-// ListOpen retrieves all open positions across all symbols.
+// ListOpen returns only the user's positions that are still open, across all symbols.
 func (m *Positions) ListOpen(ctx context.Context, userID string) ([]*Position, error) {
 	return m.ensureStore().ListOpen(ctx, userID)
 }
 
-// ListOpenBySymbol retrieves all open positions for a specific symbol.
+// ListOpenBySymbol returns only the user's open positions for symbol.
 func (m *Positions) ListOpenBySymbol(ctx context.Context, userID, symbol string) ([]*Position, error) {
 	return m.ensureStore().ListOpenBySymbol(ctx, userID, symbol)
 }
 
-// ListPositionsClosedSince retrieves all positions closed since a given timestamp.
+// ListPositionsClosedSince returns the user's positions closed at or after since; an empty userID returns positions for all users.
 func (m *Positions) ListPositionsClosedSince(ctx context.Context, userID string, since time.Time) ([]*Position, error) {
 	return m.ensureStore().ListPositionsClosedSince(ctx, userID, since)
 }

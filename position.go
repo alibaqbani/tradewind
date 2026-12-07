@@ -4,18 +4,16 @@ import (
 	"time"
 )
 
-// PositionStatus is the lifecycle state of a position.
+// PositionStatus is a position's lifecycle state: OPEN while the position is active, CLOSED once it has been closed.
 type PositionStatus string
 
 // Possible position statuses.
 const (
-	// PositionStatusOpen represents an active position.
-	PositionStatusOpen PositionStatus = "OPEN"
-	// PositionStatusClosed represents a closed position.
+	PositionStatusOpen   PositionStatus = "OPEN"
 	PositionStatusClosed PositionStatus = "CLOSED"
 )
 
-// Position represents an open or closed trading position.
+// Position is one open or closed trading position, carrying entry and current prices, unrealized and realized P&L with entry and exit fees, margin and leverage, liquidation price, stop-loss and take-profit levels, and the lifetime high and low prices.
 type Position struct {
 	ID                   string         `json:"id"`
 	UserID               string         `json:"user_id"`
