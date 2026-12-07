@@ -117,10 +117,10 @@ func (g *SimulatedAdapter) PaperEngine() *PaperMatchingEngine {
 	return g.paperEngine
 }
 
-// ApplyDepth forwards the depth snapshot to the paper engine's order book, and silently returns nil when the adapter has no engine.
+// ApplyDepth forwards the depth snapshot to the paper engine's order book, and returns ErrNoPaperEngine when the adapter has no engine instead of silently dropping the snapshot.
 func (g *SimulatedAdapter) ApplyDepth(depth *Depth) error {
 	if g.paperEngine == nil {
-		return nil
+		return ErrNoPaperEngine
 	}
 
 	return g.paperEngine.ApplyDepth(depth)

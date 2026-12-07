@@ -788,6 +788,12 @@ func TestSimulatedAdapter_ApplyDepth(t *testing.T) {
 		assert.ErrorIs(t, err, tradewind.ErrInvalidDepth)
 	})
 
+	t.Run("ApplyDepth without an engine errors", func(t *testing.T) {
+		var noEngine tradewind.SimulatedAdapter
+		err := noEngine.ApplyDepth(&tradewind.Depth{Symbol: "BTCUSDT"})
+		assert.ErrorIs(t, err, tradewind.ErrNoPaperEngine)
+	})
+
 	t.Run("ApplyDepth updates order book", func(t *testing.T) {
 		depth := &tradewind.Depth{
 			Symbol: "BTCUSDT",
