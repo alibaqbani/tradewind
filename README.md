@@ -156,8 +156,8 @@ func main() {
 	defer func() { _ = adapter.Close() }()
 
 	// Feed the book first: the fill price comes from the book. Without
-	// depth a market order with a price still fills, at its own price
-	// (a fallback); with Price 0 it fails with ErrInsufficientLiquidity.
+	// depth a market order cannot fill and fails with
+	// ErrInsufficientLiquidity.
 	_ = adapter.ApplyDepth(&tradewind.Depth{
 		Symbol:    "BTCUSDT",
 		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
@@ -383,7 +383,7 @@ func main() {
 	// Plug the custom sizer into the risk manager: it sizes through
 	// the fixed-fraction sizer instead of DefaultSizer.
 	risk := tradewind.NewRisk(nil, nil, nil, tradewind.WithSizer(mine))
-	size, err = risk.CalculateSize(ctx, setup, 0.8)
+	size, err = risk.SizeFor(ctx, setup, 0.8)
 	fmt.Printf("risk manager with custom sizer: %.2f %v\n", size, err)
 }
 ```
@@ -401,7 +401,7 @@ that formula. For the sizing the risk manager applies, see
 [`ExampleDefaultSizer`](example_test.go).
 
 Watch the third call: it passes 0.8, a conviction, where the first
-two pass 10000, account equity. `Risk.CalculateSize` takes conviction
+two pass 10000, account equity. `Risk.SizeFor` takes conviction
 and reads equity from the user's settings; `Sizer.CalculateSize` takes
 equity directly. Passing equity to the risk manager sizes the trade
 wrong.
@@ -925,11 +925,10 @@ github.com/alibaqbani/tradewind` works as documented in
 **`go` complains the module requires Go 1.27.** Install Go 1.27 or
 later. The module declares `go 1.27` and CI tests only that version.
 
-**A market order fills at your own price.** With no depth in the book,
-a market order with a `Price` still fills, at its own price plus
-market impact (a fallback); with `Price` 0 it fails with
-`ErrInsufficientLiquidity`. Feed the book with `ApplyDepth` first when
-you want fills at market prices.
+**A market order fails with `ErrInsufficientLiquidity`.** With no
+depth in the book a market order has nothing to fill against, so it
+fails instead of filling at its own price. Feed the book with
+`ApplyDepth` first.
 
 **A fill does not open a position.** The adapter fills orders and
 publishes fill events; you open positions from fills with
@@ -957,9 +956,9 @@ filled, it rests in the book until the market reaches its price:
 check the price against the book. A post-only limit that would cross
 the book is rejected immediately with `ErrPostOnlyWouldCross`.
 
-**`Risk.CalculateSize` sizes the trade wrong.** It takes conviction
+**`Risk.SizeFor` sizes the trade wrong.** It takes conviction
 (0 to 1.1), not account equity: `Sizer.CalculateSize` takes equity,
-`Risk.CalculateSize` reads equity from the user's settings and takes
+`Risk.SizeFor` reads equity from the user's settings and takes
 conviction instead. Passing equity here sizes the trade wrong.
 
 **Backtest fails with `ErrNoCandles`.** No candles are in the store

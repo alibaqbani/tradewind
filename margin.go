@@ -9,11 +9,10 @@ import (
 
 // Errors returned by margin calculations.
 var (
-	ErrNilPosition        = errors.New("position cannot be nil")
-	ErrInvalidPrice       = errors.New("price must be positive")
-	ErrInvalidMargin      = errors.New("collateral margin cannot be negative")
-	ErrInvalidFundingRate = errors.New("invalid funding rate")
-	ErrInvalidTiers       = errors.New("invalid margin tiers: tiers must not be empty")
+	ErrNilPosition   = errors.New("position cannot be nil")
+	ErrInvalidPrice  = errors.New("price must be positive")
+	ErrInvalidMargin = errors.New("collateral margin cannot be negative")
+	ErrInvalidTiers  = errors.New("invalid margin tiers: tiers must not be empty")
 )
 
 const (

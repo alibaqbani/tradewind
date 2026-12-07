@@ -242,7 +242,7 @@ func newTestAdapter(t *testing.T, ctx context.Context, posService tradewind.Posi
 func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("Success", func(t *testing.T) {
+	t.Run("Market order without depth fails", func(t *testing.T) {
 		mockPos := new(mockPosService)
 		mockBus := new(mockBus)
 		mockStore := new(mockOrderStore)
@@ -257,8 +257,10 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		mockStore.On("ListOpenOrders", mock.Anything, "user-1").Return([]*tradewind.Order{}, nil).Once()
 		mockStore.On("SaveOrder", mock.Anything, "user-1", mock.Anything).Return(nil).Twice()
 		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeRejected).Return(nil).Once()
 
+		// No depth in the book: a market order cannot fill and fails
+		// instead of filling at its own price.
 		order := &tradewind.Order{
 			UserID:   "user-1",
 			Symbol:   "BTCUSDT",
@@ -269,12 +271,8 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		}
 
 		filled, err := adapter.PlaceOrder(ctx, order)
-		assert.NoError(t, err)
-		assert.Equal(t, tradewind.OrderStatusFilled, filled.Status)
-		assert.Equal(t, 0.1, filled.FilledQty)
-		assert.InDelta(t, 50000.0, filled.AvgFillPrice, 100.0)
-		assert.NotEmpty(t, filled.ID)
-		assert.False(t, filled.UpdatedAt.IsZero())
+		assert.ErrorIs(t, err, tradewind.ErrInsufficientLiquidity)
+		assert.Nil(t, filled)
 
 		mockPos.AssertExpectations(t)
 		mockStore.AssertExpectations(t)
@@ -410,8 +408,20 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 		mockStore.On("SaveOrder", mock.Anything, "user-1", mock.Anything).Return(nil).Twice()
 		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
 		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once()
+		// The book fill emits a fill event; the adapter looks the order
+		// up first. Returning not-found keeps the fill's own order.
+		mockStore.On("GetOrder", mock.Anything, "user-1", mock.Anything).Return(nil, tradewind.ErrOrderNotFound).Once()
 
 		// New order notional 5000; 5000 + 5000 == 10000 is allowed.
+		// Depth for the fill: the funds boundary is the point here,
+		// the order still needs a book to fill against.
+		require.NoError(t, adapter.ApplyDepth(&tradewind.Depth{
+			Symbol:    "BTCUSDT",
+			Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
+			Asks:      []tradewind.Level{{Price: 50100, Quantity: 10}},
+			Timestamp: time.Now(),
+		}))
+
 		order := &tradewind.Order{
 			UserID:   "user-1",
 			Symbol:   "BTCUSDT",
@@ -577,12 +587,14 @@ func TestSimulatedAdapter_OtherMethods(t *testing.T) {
 		mockStore.On("ListOpenOrders", mock.Anything, "u1").Return([]*tradewind.Order{}, nil).Once()
 		mockStore.On("SaveOrder", mock.Anything, "u1", mock.Anything).Return(nil).Twice()
 		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypePlaced).Return(nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeFilled).Return(nil).Once()
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeRejected).Return(nil).Once()
 
+		// No depth in the book: a market order cannot fill and fails
+		// instead of filling at its own price.
 		order := &tradewind.Order{UserID: "u1", Symbol: "BTCUSDT", Quantity: 0.1, Price: 50000.0, Side: tradewind.SideBuy, Type: tradewind.OrderTypeMarket}
 		res, err := adapter.Execute(ctx, order)
-		assert.NoError(t, err)
-		assert.Equal(t, tradewind.OrderStatusFilled, res.Status)
+		assert.ErrorIs(t, err, tradewind.ErrInsufficientLiquidity)
+		assert.Nil(t, res)
 	})
 
 	t.Run("WithPaperEngineConfig Option", func(t *testing.T) {

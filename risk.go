@@ -12,7 +12,6 @@ import (
 // Errors returned by risk checks.
 var (
 	ErrInvalidConviction = errors.New("invalid conviction: must be between 0 and 1.1")
-	ErrConvictionTooLow  = errors.New("conviction too low")
 	ErrNilSetup          = errors.New("setup is nil")
 	// ErrUserIDEmpty is returned when a user ID is required but not provided.
 	ErrUserIDEmpty = errors.New("user ID cannot be empty")
@@ -761,9 +760,9 @@ func applyExposureBoundaries(targetSize float64, userSettings *Settings) float64
 	return targetSize
 }
 
-// CalculatePositionSize is an alias for CalculateSize.
+// CalculatePositionSize is an alias for SizeFor.
 func (m *Risk) CalculatePositionSize(ctx context.Context, setup *Setup, conviction float64) (float64, error) {
-	return m.CalculateSize(ctx, setup, conviction)
+	return m.SizeFor(ctx, setup, conviction)
 }
 
 func resolveSetupSigma(setup *Setup) float64 {
@@ -841,7 +840,7 @@ func calculateVolatilityScaledSize(ctx context.Context, setup *Setup, accountEqu
 	return applyExposureBoundaries(targetSize, userSettings), nil
 }
 
-// CalculateSize determines the recommended position size based on continuous volatility-scaled position sizing.
+// SizeFor determines the recommended position size based on continuous volatility-scaled position sizing.
 // The conviction argument is validated (it must be between 0 and 1.1)
 // and the sizing itself reads the setup's Confidence via the sizer.
 //
@@ -849,7 +848,7 @@ func calculateVolatilityScaledSize(ctx context.Context, setup *Setup, accountEqu
 // Sizer.CalculateSize, which takes account equity, this method reads
 // equity from the user's settings and takes the trade's conviction
 // instead. Passing account equity here sizes the trade wrong.
-func (m *Risk) CalculateSize(ctx context.Context, setup *Setup, conviction float64) (float64, error) {
+func (m *Risk) SizeFor(ctx context.Context, setup *Setup, conviction float64) (float64, error) {
 	if setup == nil {
 		return 0, ErrNilSetup
 	}
