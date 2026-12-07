@@ -65,10 +65,17 @@ func (g *SimulatedAdapter) Name() string {
 // Available is the initial funds minus the notional committed to open
 // positions and open orders; Frozen is that committed notional; Total
 // is the initial funds. The wallet is USDT because the traded pairs
-// are USDT pairs.
+// are USDT pairs. A store error is returned instead of a balance
+// computed from incomplete data.
 func (g *SimulatedAdapter) Balances(ctx context.Context, userID string) ([]Balance, error) {
-	initial := g.initialFunds(ctx, userID)
-	committed := g.committedFunds(ctx, userID, g.bookPrice)
+	initial, err := g.initialFunds(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	committed, err := g.committedFunds(ctx, userID, g.bookPrice)
+	if err != nil {
+		return nil, err
+	}
 	return []Balance{{
 		Asset:     "USDT",
 		Available: initial - committed,
