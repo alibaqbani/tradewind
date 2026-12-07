@@ -248,7 +248,7 @@ func TestRisk_CanTrade(t *testing.T) {
 	})
 }
 
-func TestRisk_CalculateSize(t *testing.T) {
+func TestRisk_SizeFor(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
 	settingsStore := &riskMockSettingsStore{settings: make(map[string]*Settings)}
@@ -273,12 +273,12 @@ func TestRisk_CalculateSize(t *testing.T) {
 		}
 
 		// Conviction = 0.90 -> TargetSize = 100000 * clamp(0.90 / (0.50 * 0.0001), 0, 0.25) = 100000 * 0.25 = 25000.0
-		size, err := risk.CalculateSize(ctx, setup, 0.90)
+		size, err := risk.SizeFor(ctx, setup, 0.90)
 		assert.NoError(t, err)
 		assert.Equal(t, 25000.0, size, "High conviction with low volatility must scale size to S_max boundary ($25,000)")
 	})
 
-	t.Run("Ambiguous / low conviction scales size down smoothly without returning ErrConvictionTooLow", func(t *testing.T) {
+	t.Run("Ambiguous / low conviction scales size down smoothly without returning an error", func(t *testing.T) {
 		setup := &Setup{
 			UserID:     userID,
 			Confidence: 0.01,
@@ -288,8 +288,8 @@ func TestRisk_CalculateSize(t *testing.T) {
 		}
 
 		// Conviction = 0.01 -> TargetSize = 100000 * clamp(0.01 / (0.50 * 1.0), 0, 0.25) = 100000 * 0.02 = 2000.0
-		size, err := risk.CalculateSize(ctx, setup, 0.01)
-		assert.NoError(t, err, "Low conviction must NOT return ErrConvictionTooLow error")
+		size, err := risk.SizeFor(ctx, setup, 0.01)
+		assert.NoError(t, err, "Low conviction must NOT return an error")
 		assert.Equal(t, 2000.0, size, "Low conviction must scale size down smoothly to micro position")
 	})
 
@@ -302,7 +302,7 @@ func TestRisk_CalculateSize(t *testing.T) {
 			},
 		}
 
-		size, err := risk.CalculateSize(ctx, setup, 0.0)
+		size, err := risk.SizeFor(ctx, setup, 0.0)
 		assert.NoError(t, err)
 		assert.Equal(t, 0.0, size)
 	})
@@ -324,7 +324,7 @@ func TestRisk_CalculateSize(t *testing.T) {
 		}
 
 		// riskSizedNotional = 100 / 0.05 = $2,000
-		size, err := risk.CalculateSize(ctx, setup, 0.8)
+		size, err := risk.SizeFor(ctx, setup, 0.8)
 		assert.NoError(t, err)
 		assert.Equal(t, 2000.0, size)
 	})
@@ -364,19 +364,19 @@ func TestRisk_WithSizer(t *testing.T) {
 	// manager calls: the fixed 777.0 comes back unchanged, not the
 	// 2500.00 DefaultSizer would return for this setup.
 	risk := NewRisk(nil, nil, nil, WithSizer(fixedSizeSizer{size: 777.0}))
-	size, err := risk.CalculateSize(ctx, setup, 0.8)
+	size, err := risk.SizeFor(ctx, setup, 0.8)
 	require.NoError(t, err)
 	assert.Equal(t, 777.0, size)
 
 	// WithSizer(nil) keeps the default: the same setup sizes through
 	// DefaultSizer, exactly as a Risk built without options.
 	plain := NewRisk(nil, nil, nil, WithSizer(nil))
-	size, err = plain.CalculateSize(ctx, setup, 0.8)
+	size, err = plain.SizeFor(ctx, setup, 0.8)
 	require.NoError(t, err)
 	assert.Equal(t, 2500.0, size)
 
 	withoutOptions := NewRisk(nil, nil, nil)
-	size, err = withoutOptions.CalculateSize(ctx, setup, 0.8)
+	size, err = withoutOptions.SizeFor(ctx, setup, 0.8)
 	require.NoError(t, err)
 	assert.Equal(t, 2500.0, size)
 }
@@ -1132,7 +1132,7 @@ func TestRisk_CanTradeSetup(t *testing.T) {
 	})
 }
 
-func TestRisk_CalculateSize_VolatilityScaled(t *testing.T) {
+func TestRisk_SizeFor_VolatilityScaled(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
 	settingsStore := &riskMockSettingsStore{settings: make(map[string]*Settings)}
@@ -1168,7 +1168,7 @@ func TestRisk_CalculateSize_VolatilityScaled(t *testing.T) {
 		}
 
 		// TargetSize = 20000 * (0.05 / (0.35 * 1.0)) = 2857.14
-		size, err := risk.CalculateSize(ctx, setup, 0.05)
+		size, err := risk.SizeFor(ctx, setup, 0.05)
 		assert.NoError(t, err)
 		assert.Equal(t, 2857.14, size)
 	})
@@ -1185,7 +1185,7 @@ func TestRisk_CalculateSize_VolatilityScaled(t *testing.T) {
 			Context:    SetupContext{Sigma: 0.01},
 		}
 
-		size, err := risk.CalculateSize(ctx, setup, 0.80)
+		size, err := risk.SizeFor(ctx, setup, 0.80)
 		assert.NoError(t, err)
 		assert.Equal(t, 25000.0, size)
 	})

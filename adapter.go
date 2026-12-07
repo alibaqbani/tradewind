@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -132,26 +131,6 @@ func (g *SimulatedAdapter) getStores() (OrderStore, Bus) {
 	defer g.mu.RUnlock()
 
 	return g.orderStore, g.bus
-}
-
-func (g *SimulatedAdapter) calculateFillPrice(ctx context.Context, userID string, basePrice float64, direction string) float64 {
-	slippage := 0.001
-	if g.settingsStore != nil {
-		set, err := g.settingsStore.GetSettings(ctx, userID)
-		if err == nil && set != nil {
-			slippage = set.Slippage
-		}
-	}
-
-	if slippage > 0 {
-		if strings.EqualFold(direction, "SHORT") {
-			return basePrice * (1 - slippage)
-		}
-
-		return basePrice * (1 + slippage)
-	}
-
-	return basePrice
 }
 
 // PlaceOrder delegates placing an order to PaperMatchingEngine.
@@ -325,44 +304,12 @@ func (g *SimulatedAdapter) saveAndPublishNewOrder(ctx context.Context, order *Or
 func (g *SimulatedAdapter) executeMarketOrder(ctx context.Context, newOrder *Order) (*Order, error) {
 	resOrder, err := g.paperEngine.ExecuteOrderDirect(ctx, newOrder)
 	if err != nil {
-		return g.handleMarketOrderError(ctx, newOrder, err)
+		g.rejectOrder(ctx, newOrder)
+
+		return nil, err
 	}
 
 	return resOrder, nil
-}
-
-func (g *SimulatedAdapter) handleMarketOrderError(ctx context.Context, newOrder *Order, err error) (*Order, error) {
-	if errors.Is(err, ErrInsufficientLiquidity) && newOrder.Price > 0 {
-		return g.executeFallbackMarketFill(ctx, newOrder)
-	}
-
-	g.rejectOrder(ctx, newOrder)
-
-	return nil, err
-}
-
-func (g *SimulatedAdapter) executeFallbackMarketFill(ctx context.Context, newOrder *Order) (*Order, error) {
-	dir := "LONG"
-	if newOrder.Side == SideSell {
-		dir = "SHORT"
-	}
-
-	fillPrice := g.calculateFillPrice(ctx, newOrder.UserID, newOrder.Price, dir)
-	filledOrder := *newOrder
-	filledOrder.Status = OrderStatusFilled
-	filledOrder.FilledQty = newOrder.Quantity
-	filledOrder.AvgFillPrice = fillPrice
-	filledOrder.UpdatedAt = time.Now().UTC()
-
-	store, b := g.getStores()
-	if store != nil {
-		_ = store.SaveOrder(ctx, filledOrder.UserID, &filledOrder)
-	}
-	if b != nil {
-		_ = b.PublishOrderEvent(ctx, &filledOrder, OrderEventTypeFilled)
-	}
-
-	return &filledOrder, nil
 }
 
 func (g *SimulatedAdapter) placeLimitOrder(ctx context.Context, newOrder *Order) (*Order, error) {

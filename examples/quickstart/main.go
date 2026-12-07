@@ -42,8 +42,8 @@ func main() {
 	defer func() { _ = adapter.Close() }()
 
 	// Feed the book first: the fill price comes from the book. Without
-	// depth a market order with a price still fills, at its own price
-	// (a fallback); with Price 0 it fails with ErrInsufficientLiquidity.
+	// depth a market order cannot fill and fails with
+	// ErrInsufficientLiquidity.
 	_ = adapter.ApplyDepth(&tradewind.Depth{
 		Symbol:    "BTCUSDT",
 		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},

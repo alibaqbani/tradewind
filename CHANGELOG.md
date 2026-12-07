@@ -105,6 +105,18 @@ the `PositionStore` interface.
 - Flat single package split into `types`, `engine`, `positions`,
   `risk` and `execution` subpackages behind a root facade; all 215
   exported names unchanged.
+- Market orders no longer fall back to filling at their own price:
+  with no depth in the book a market order fails with
+  `ErrInsufficientLiquidity` instead of filling at `Price` plus
+  impact. The quick start and the tutorials feed the book with
+  `ApplyDepth` first, and the Troubleshooting section states the new
+  behavior. Breaking before v0.1.0, as expected; the API is still
+  unstable.
+- `Risk.CalculateSize` is now `Risk.SizeFor` (same signature, same
+  behavior): the old name collided with `Sizer.CalculateSize` while
+  its third argument means conviction, not account equity.
+  `Sizer.CalculateSize` is unchanged. Breaking before v0.1.0, as
+  expected; the API is still unstable.
 - Error messages now state the remedy as well as the failure: for
   example `ErrInsufficientFunds` tells the caller to reduce the order
   quantity or raise `Settings.InitialFunds`, and the adapter's nil
@@ -134,6 +146,9 @@ the `PositionStore` interface.
 
 ### Removed
 
+- Dead error sentinels that were defined but never returned:
+  `ErrInvalidOrder`, `ErrInvalidFundingRate`, `ErrConvictionTooLow`.
+  `ErrInvalidConviction` stays: it is the live conviction error.
 - Removed the second exchange latency profile and all references
   to it. Binance is the only pre-defined exchange profile until
   the exchange decision is made.
@@ -162,8 +177,3 @@ the `PositionStore` interface.
 - `ErrInvalidConviction` stated the wrong bound ("must be between 0
   and 1"); the code allows conviction up to 1.1, and the message now
   says so.
-- The README quick start claimed a market order with no depth "has
-  nothing to fill against". Wrong: with a `Price` set it fills at its
-  own price (a fallback in the adapter); only with `Price` 0 does it
-  fail with `ErrInsufficientLiquidity`. The comment and the
-  Troubleshooting section now state the real behavior.

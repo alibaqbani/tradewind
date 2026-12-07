@@ -14,7 +14,6 @@ var (
 	ErrPostOnlyWouldCross = errors.New("post-only order would cross order book; use a limit price that does not cross the book or drop the post-only flag")
 	ErrOrderFOKFailed     = errors.New("fok order cannot be fully filled")
 	ErrEngineClosed       = errors.New("paper matching engine is closed")
-	ErrInvalidOrder       = errors.New("invalid order")
 )
 
 // FeeType represents the role in execution (Maker vs Taker).
