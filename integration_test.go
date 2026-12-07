@@ -29,15 +29,7 @@ func (r *priceUpdateRecorder) OnPriceUpdate(_ context.Context, p *tradewind.Posi
 	r.updates = append(r.updates, recordedPriceUpdate{price: price, pnl: p.UnrealizedPnL})
 }
 
-// TestPaperFlowEndToEnd drives the full paper-trading lifecycle through
-// the public API only: simulated adapter -> engine -> positions -> risk.
-// It locks in the flattened API: any break in the lifecycle fails here.
-//
-// The settings zero out slippage and fees so P&L is pure price movement
-// (the default slippage and fee behaviour is pinned by the unit tests).
-// The market fill still carries sub-cent market impact from the engine,
-// so the fill price is asserted within a cent of the ask and every P&L
-// expectation is derived from the actual fill price.
+// TestPaperFlowEndToEnd drives the full paper-trading lifecycle through the public API only: simulated adapter -> engine -> positions -> risk. Settings zero out slippage and fees so P&L is pure price movement; the market fill still carries sub-cent market impact, so the fill price is asserted within a cent of the ask and P&L expectations derive from the actual fill price.
 func TestPaperFlowEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	userID := "user-1"
@@ -98,7 +90,6 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 	require.InDelta(t, 0.01, stored.FilledQty, 1e-12)
 	require.InDelta(t, fillPrice, stored.AvgFillPrice, 1e-12)
 
-	// Open the position from the fill.
 	pos, err := positions.OpenPosition(ctx, tradewind.OpenPositionParams{
 		UserID:     userID,
 		Exchange:   "binance",
