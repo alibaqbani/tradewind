@@ -386,7 +386,7 @@ func (m *Risk) performThrottleCheck(ctx context.Context, userID string, state *u
 }
 
 // CanTrade checks whether a new trade can be placed under the risk limits for a user.
-// The price argument (if > 0) converts a base-unit size to quote notional; when size is already in quote currency, it is the trade notional directly.
+// size is the trade notional in quote currency. price is accepted but does not affect the result.
 func (m *Risk) CanTrade(ctx context.Context, userID string, size, price float64) (allowed bool, reason string, err error) {
 	if m == nil {
 		return true, "", nil
