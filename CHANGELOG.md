@@ -303,3 +303,9 @@ the `PositionStore` interface.
   skipping the check. A settings or position/order store error fails
   the check too, instead of being silently ignored (an unknown user
   still falls back to `DefaultInitialFunds`).
+- A market order that partially fills no longer stays
+  `PARTIALLY_FILLED` forever: it fills what the book has and the
+  unfilled remainder is cancelled, so the order reaches a terminal
+  state. The fill event still reports the partial fill
+  (`IsFull=false`). Limit orders are unchanged: a partial fill still
+  rests as `PARTIALLY_FILLED`.

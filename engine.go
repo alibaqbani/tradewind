@@ -534,7 +534,8 @@ func (pme *PaperMatchingEngine) matchMarketOrder(ord *Order, depth *Depth, ob *O
 	if isFull {
 		ord.Status = OrderStatusFilled
 	} else {
-		ord.Status = OrderStatusPartiallyFilled
+		// A market order does not rest on the book: the unfilled remainder is cancelled, so a partial fill is terminal.
+		ord.Status = OrderStatusCancelled
 	}
 	ord.UpdatedAt = time.Now()
 
