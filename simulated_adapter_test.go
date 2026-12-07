@@ -908,3 +908,51 @@ func TestSimulatedAdapter_MarketOrderPartialFillCancelsRemainder(t *testing.T) {
 	assert.Equal(t, tradewind.OrderStatusCancelled, stored.Status)
 	assert.Equal(t, 30.0, stored.FilledQty)
 }
+
+func TestSimulatedAdapter_FillPopulatesOrderFeeAndNotional(t *testing.T) {
+	ctx := context.Background()
+	userID := "user-1"
+
+	settings := tradewind.NewDefaultSettings(userID)
+	settings.InitialFunds = 3000000
+	settingsStore := tradewind.NewMemSettingsStore()
+	require.NoError(t, settingsStore.SaveSettings(ctx, settings))
+
+	posStore := tradewind.NewMemPositionStore()
+	orderStore := tradewind.NewMemOrderStore()
+
+	positions := tradewind.NewPositions(posStore, nil, nil)
+	positions.SetSettingsStore(settingsStore)
+	risk := tradewind.NewRisk(posStore, settingsStore, nil)
+
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+	require.NoError(t, err)
+	defer func() { _ = adapter.Close() }()
+	adapter.SetOrderStore(orderStore)
+
+	require.NoError(t, adapter.ApplyDepth(&tradewind.Depth{
+		Symbol:    "BTCUSDT",
+		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
+		Asks:      []tradewind.Level{{Price: 50100, Quantity: 10}},
+		Timestamp: time.Now(),
+	}))
+
+	order, err := adapter.PlaceOrder(ctx, &tradewind.Order{
+		UserID:   userID,
+		Symbol:   "BTCUSDT",
+		Side:     tradewind.SideBuy,
+		Type:     tradewind.OrderTypeMarket,
+		Quantity: 2.0,
+		Price:    50000,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, tradewind.OrderStatusFilled, order.Status)
+	assert.InDelta(t, 2.0*order.AvgFillPrice, order.Notional, 1e-9)
+	assert.InDelta(t, order.Notional*0.0005, order.Fee, 1e-9)
+
+	// The stored order carries the same fee and filled notional.
+	stored, err := adapter.GetOrderStatus(ctx, order.ID)
+	require.NoError(t, err)
+	assert.InDelta(t, order.Notional, stored.Notional, 1e-9)
+	assert.InDelta(t, order.Fee, stored.Fee, 1e-9)
+}

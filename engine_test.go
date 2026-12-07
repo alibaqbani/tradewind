@@ -626,6 +626,53 @@ func TestPaperMatchingEngine_ApplyDepth_WiresDepthDeltaToQueue(t *testing.T) {
 	}
 }
 
+func TestPaperMatchingEngine_FillsPopulateOrderFeeAndNotional(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	engine := tradewind.NewPaperMatchingEngine(ctx, nil)
+	defer func() {
+		_ = engine.Close()
+	}()
+
+	require.NoError(t, engine.ApplyDepth(&tradewind.Depth{
+		Symbol:    "BTCUSDT",
+		Bids:      []tradewind.Level{{Price: 50000.0, Quantity: 10.0}},
+		Asks:      []tradewind.Level{{Price: 50100.0, Quantity: 10.0}},
+		Timestamp: time.Now(),
+	}))
+
+	// Market buy: the filled order itself carries the fee and the
+	// filled notional, not just the fill event.
+	market, err := engine.ExecuteOrderDirect(ctx, &tradewind.Order{
+		ID: "fee-notional-1", UserID: "user-1", Symbol: "BTCUSDT",
+		Side: tradewind.SideBuy, Type: tradewind.OrderTypeMarket,
+		Quantity: 1.0,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, tradewind.OrderStatusFilled, market.Status)
+	assert.InDelta(t, market.FilledQty*market.AvgFillPrice, market.Notional, 1e-9)
+	assert.InDelta(t, market.Notional*0.0005, market.Fee, 1e-9)
+
+	// Resting limit buy: a passive fill accrues the maker fee and the
+	// filled notional onto the same order pointer. The trade must
+	// first burn the 10.0 of volume ahead at 50000.
+	resting, err := engine.ExecuteOrderDirect(ctx, &tradewind.Order{
+		ID: "fee-notional-2", UserID: "user-1", Symbol: "BTCUSDT",
+		Side: tradewind.SideBuy, Type: tradewind.OrderTypeLimit,
+		Price: 50000.0, Quantity: 1.0,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, tradewind.OrderStatusNew, resting.Status)
+	require.NoError(t, engine.ApplyTrade(&tradewind.Trade{
+		Symbol: "BTCUSDT", Price: 50000.0, Quantity: 11.0,
+		Side: tradewind.SideSell, Timestamp: time.Now(),
+	}))
+	assert.Equal(t, tradewind.OrderStatusFilled, resting.Status)
+	assert.InDelta(t, 50000.0, resting.Notional, 1e-9)
+	assert.InDelta(t, 10.0, resting.Fee, 1e-9) // 50000 * 0.0002
+}
+
 func TestPaperMatchingEngine_ApplyFunding_InvalidMarkPrice(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

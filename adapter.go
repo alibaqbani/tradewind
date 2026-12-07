@@ -447,6 +447,8 @@ func (g *SimulatedAdapter) handleFillEvent(event *EngineFillEvent) {
 		Quantity:     event.TotalQty,
 		FilledQty:    event.FilledQty,
 		AvgFillPrice: event.Price,
+		Fee:          event.Fee,
+		Notional:     event.FillQty * event.Price,
 		Status:       status,
 		UpdatedAt:    event.Timestamp,
 	}
@@ -462,6 +464,8 @@ func (g *SimulatedAdapter) handleFillEvent(event *EngineFillEvent) {
 			order = existing
 			order.FilledQty = event.FilledQty
 			order.AvgFillPrice = event.Price
+			order.Fee += event.Fee
+			order.Notional += event.FillQty * event.Price
 			order.Status = status
 			order.UpdatedAt = event.Timestamp
 		}

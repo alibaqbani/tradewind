@@ -331,6 +331,8 @@ func (pme *PaperMatchingEngine) ApplyTrade(trade *Trade) error {
 
 	now := time.Now()
 	for _, fill := range fills {
+		feeAmount := fill.FillQty * fill.Price * pme.makerFeeRate
+
 		pme.mu.Lock()
 		ord, exists := pme.orders[fill.OrderID]
 		if exists {
@@ -341,6 +343,8 @@ func (pme *PaperMatchingEngine) ApplyTrade(trade *Trade) error {
 				ord.Status = OrderStatusPartiallyFilled
 			}
 			ord.AvgFillPrice = fill.Price
+			ord.Fee += feeAmount
+			ord.Notional += fill.FillQty * fill.Price
 			ord.UpdatedAt = now
 		}
 		userID := ""
@@ -348,8 +352,6 @@ func (pme *PaperMatchingEngine) ApplyTrade(trade *Trade) error {
 			userID = ord.UserID
 		}
 		pme.mu.Unlock()
-
-		feeAmount := fill.FillQty * fill.Price * pme.makerFeeRate
 
 		_, _ = pme.latencyBuffer.FillOrder(fill.OrderID, fill.FilledQty, fill.Price)
 
@@ -586,6 +588,10 @@ func (pme *PaperMatchingEngine) matchMarketOrder(ord *Order, depth *Depth, ob *O
 	isFull := (ord.Quantity - filledQty) < 1e-9
 	ord.FilledQty = filledQty
 	ord.AvgFillPrice = effectivePrice
+	// Fee and Notional accumulate on the order itself, not just on the
+	// fill event: a filled order reports what it paid and filled for.
+	ord.Fee += feeAmount
+	ord.Notional += filledQty * effectivePrice
 	if isFull {
 		ord.Status = OrderStatusFilled
 	} else {
@@ -672,6 +678,8 @@ func (pme *PaperMatchingEngine) executeCrossingLimit(ord *Order, depth *Depth, o
 
 	ord.FilledQty = filledQty
 	ord.AvgFillPrice = vwap
+	ord.Fee += feeAmount
+	ord.Notional += filledQty * vwap
 	if isFull {
 		ord.Status = OrderStatusFilled
 	} else {
