@@ -295,7 +295,7 @@ func main() {
 		panic(err)
 	}
 
-	allowed, reason, err := risk.CanTrade(ctx, "user-1", 1000, 50500)
+	allowed, reason, err := risk.CanTrade(ctx, "user-1", 1000)
 	if err != nil {
 		panic(err)
 	}
@@ -610,7 +610,7 @@ posStore := tradewind.NewMemPositionStore()
 settingsStore := tradewind.NewMemSettingsStore()
 risk := tradewind.NewRisk(posStore, settingsStore, nil)
 
-allowed, reason, err := risk.CanTrade(ctx, "user-1", 1000, 50000)
+allowed, reason, err := risk.CanTrade(ctx, "user-1", 1000)
 // allowed == false: "Position size 1000.00 exceeds maximum allowed
 // (100.00, 1% of portfolio)"
 ```

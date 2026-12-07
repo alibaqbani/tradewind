@@ -181,6 +181,10 @@ the `PositionStore` interface.
   streak (default 0.85, validated 0.50–1.0). Stored settings JSON
   using the old key no longer loads the value. Breaking before
   v0.1.0, as expected; the API is still unstable.
+- `Risk.CanTrade` no longer takes a `price` argument:
+  `CanTrade(ctx, userID, size)`. The price was accepted but never
+  read, and the doc already said so; the dead parameter is gone.
+  Breaking before v0.1.0, as expected; the API is still unstable.
 
 ### Removed
 
