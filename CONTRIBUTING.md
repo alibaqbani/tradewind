@@ -5,7 +5,7 @@ library, so the process is deliberately short.
 
 ## Setup
 
-- Go 1.27 (the only version CI tests).
+- Go 1.27.4+ (the only version CI tests).
 - Clone the repo and run the checks below. No other tooling is required
   to build or test; `golangci-lint` is needed only for the lint step.
 

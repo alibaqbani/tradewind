@@ -1,6 +1,6 @@
 # tradewind
 
-[![Go Version](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-1.27.4%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![CI](https://github.com/alibaqbani/tradewind/actions/workflows/ci.yml/badge.svg)](https://github.com/alibaqbani/tradewind/actions/workflows/ci.yml)
 
@@ -107,7 +107,7 @@ you find any of those here, that is a bug — please report it.
 go get github.com/alibaqbani/tradewind
 ```
 
-Requires Go 1.27. See
+Requires Go 1.27.4+. See
 [Supported Go versions](#supported-go-versions) below.
 
 ## Quick start
@@ -918,7 +918,7 @@ documentation for the main API paths.
 
 ## Supported Go versions
 
-Go 1.27 — the only version CI tests (see
+Go 1.27.4+ — the only version CI tests (see
 [.github/workflows/ci.yml](.github/workflows/ci.yml)). The module
 declares `go 1.27`.
 
@@ -930,8 +930,8 @@ yet. After the repository goes public, `go get
 github.com/alibaqbani/tradewind` works as documented in
 [Install](#install).
 
-**`go` complains the module requires Go 1.27.** Install Go 1.27 or
-later. The module declares `go 1.27` and CI tests only that version.
+**`go` complains the module requires Go 1.27.** Install Go 1.27.4+.
+The module declares `go 1.27` and CI tests only that version.
 
 **A market order fails with `ErrInsufficientLiquidity`.** With no
 depth in the book a market order has nothing to fill against, so it
