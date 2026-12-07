@@ -8,15 +8,22 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 const testUserID = "user1"
 
-type MockPublisher struct {
+type MockBus struct {
 	mock.Mock
 }
 
-func (m *MockPublisher) PublishPositionEvent(ctx context.Context, p *Position, eventType string) error {
+func (m *MockBus) PublishOrderEvent(ctx context.Context, o *Order, eventType string) error {
+	args := m.Called(ctx, o, eventType)
+
+	return args.Error(0)
+}
+
+func (m *MockBus) PublishPositionEvent(ctx context.Context, p *Position, eventType string) error {
 	args := m.Called(ctx, p, eventType)
 
 	return args.Error(0)
@@ -53,15 +60,6 @@ func (m *MockSettingsStore) SaveSettings(ctx context.Context, s *Settings) error
 
 func (m *MockSettingsStore) ListAll(ctx context.Context) ([]*Settings, error) {
 	args := m.Called(ctx)
-	if args.Get(0) == nil {
-		return nil, args.Error(1)
-	}
-
-	return args.Get(0).([]*Settings), args.Error(1)
-}
-
-func (m *MockSettingsStore) GetSettingsBySymbol(ctx context.Context, exchange, symbol string) ([]*Settings, error) {
-	args := m.Called(ctx, exchange, symbol)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -154,8 +152,8 @@ func (m *MockJournaler) LogEntry(ctx context.Context, pos *Position) error {
 func TestPositions_OpenPosition_PriceDeviationRejected(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
-	publisher := new(MockPublisher)
-	positions := NewPositions(store, publisher, nil)
+	bus := new(MockBus)
+	positions := NewPositions(store, bus, nil)
 
 	params := OpenPositionParams{
 		UserID:       testUserID,
@@ -330,8 +328,8 @@ func TestPositions_OpenPosition_BracketSanity(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			store := NewMemPositionStore()
-			publisher := new(MockPublisher)
-			positions := NewPositions(store, publisher, nil)
+			bus := new(MockBus)
+			positions := NewPositions(store, bus, nil)
 
 			params := OpenPositionParams{
 				UserID:     testUserID,
@@ -344,7 +342,7 @@ func TestPositions_OpenPosition_BracketSanity(t *testing.T) {
 			}
 
 			if !tt.expectErr {
-				publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeOpened).Return(nil)
+				bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeOpened).Return(nil)
 			}
 
 			pos, err := positions.OpenPosition(ctx, params)
@@ -362,7 +360,7 @@ func TestPositions_OpenPosition_BracketSanity(t *testing.T) {
 			} else {
 				assert.NoError(t, err)
 				assert.NotNil(t, pos)
-				publisher.AssertExpectations(t)
+				bus.AssertExpectations(t)
 			}
 		})
 	}
@@ -371,8 +369,8 @@ func TestPositions_OpenPosition_BracketSanity(t *testing.T) {
 func TestPositions_OpenPosition(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
-	publisher := new(MockPublisher)
-	positions := NewPositions(store, publisher, nil)
+	bus := new(MockBus)
+	positions := NewPositions(store, bus, nil)
 
 	params := OpenPositionParams{
 		UserID:     testUserID,
@@ -383,7 +381,7 @@ func TestPositions_OpenPosition(t *testing.T) {
 	}
 	expectedQuantity := params.Notional / params.EntryPrice
 
-	publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeOpened).Return(nil)
+	bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeOpened).Return(nil)
 
 	p, err := positions.OpenPosition(ctx, params)
 	assert.NoError(t, err)
@@ -401,14 +399,14 @@ func TestPositions_OpenPosition(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, p.ID, retrieved.ID)
 
-	publisher.AssertExpectations(t)
+	bus.AssertExpectations(t)
 }
 
 func TestPositions_UpdatePrice_Throttling(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
-	publisher := new(MockPublisher)
-	positions := NewPositions(store, publisher, nil)
+	bus := new(MockBus)
+	positions := NewPositions(store, bus, nil)
 
 	p1 := &Position{
 		ID:           "pos-throttle-1",
@@ -423,7 +421,7 @@ func TestPositions_UpdatePrice_Throttling(t *testing.T) {
 	_ = store.Save(ctx, "", p1)
 
 	// PublishPositionEvent fires at most once per 100ms throttle window.
-	publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeUpdated).Return(nil).Once()
+	bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeUpdated).Return(nil).Once()
 
 	for i := 0; i < 5; i++ {
 		err := positions.UpdatePrice(ctx, "BTCUSDT", 50000.0+float64(i*10))
@@ -431,26 +429,26 @@ func TestPositions_UpdatePrice_Throttling(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	publisher.AssertNumberOfCalls(t, "PublishPositionEvent", 1)
+	bus.AssertNumberOfCalls(t, "PublishPositionEvent", 1)
 
 	// Simulate passage of >1s by adjusting lastPriceBroadcast entry
 	positions.broadcastMu.Lock()
 	positions.lastPriceBroadcast[p1.ID] = time.Now().Add(-1100 * time.Millisecond)
 	positions.broadcastMu.Unlock()
 
-	publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeUpdated).Return(nil).Once()
+	bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeUpdated).Return(nil).Once()
 
 	err := positions.UpdatePrice(ctx, "BTCUSDT", 51000.0)
 	assert.NoError(t, err)
 
-	publisher.AssertNumberOfCalls(t, "PublishPositionEvent", 2)
+	bus.AssertNumberOfCalls(t, "PublishPositionEvent", 2)
 }
 
 func TestPositions_ClosePosition(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
-	publisher := new(MockPublisher)
-	positions := NewPositions(store, publisher, nil)
+	bus := new(MockBus)
+	positions := NewPositions(store, bus, nil)
 	userID := testUserID
 
 	// Long position; paper-only library always applies adverse exit
@@ -485,7 +483,7 @@ func TestPositions_ClosePosition(t *testing.T) {
 	expectedTotalFees := 75.4745
 	expectedRealizedPnL := 873.5255
 
-	publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
+	bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
 
 	closed, err := positions.ClosePosition(ctx, userID, p.ID, exitPrice, "")
 	assert.NoError(t, err)
@@ -501,17 +499,17 @@ func TestPositions_ClosePosition(t *testing.T) {
 	assert.InDelta(t, expectedRealizedPnL, updated.RealizedPnL, 0.0001)
 	assert.Equal(t, 0.0, updated.UnrealizedPnL)
 
-	publisher.AssertExpectations(t)
+	bus.AssertExpectations(t)
 }
 
 func TestPositions_AdverseExitSlippage(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
-	publisher := new(MockPublisher)
-	positions := NewPositions(store, publisher, nil)
+	bus := new(MockBus)
+	positions := NewPositions(store, bus, nil)
 	userID := testUserID
 
-	publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
+	bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
 
 	t.Run("Long exit adverse slippage", func(t *testing.T) {
 		// Long exit price 1000 with 0.001 (0.1%) slippage -> 1000 * (1 - 0.001) = 999
@@ -561,8 +559,8 @@ func TestPositions_AdverseExitSlippage(t *testing.T) {
 func TestPositions_ClosePosition_Short(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
-	publisher := new(MockPublisher)
-	positions := NewPositions(store, publisher, nil)
+	bus := new(MockBus)
+	positions := NewPositions(store, bus, nil)
 	userID := testUserID
 
 	// Short position; paper-only library always applies adverse exit
@@ -595,7 +593,7 @@ func TestPositions_ClosePosition_Short(t *testing.T) {
 	expectedTotalFees := 29.5095
 	expectedRealizedPnL := 951.4905
 
-	publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
+	bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
 
 	_, err := positions.ClosePosition(ctx, userID, p.ID, exitPrice, "")
 	assert.NoError(t, err)
@@ -611,8 +609,8 @@ func TestPositions_ClosePosition_Short(t *testing.T) {
 func TestPositions_UpdatePosition(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
-	publisher := new(MockPublisher)
-	positions := NewPositions(store, publisher, nil)
+	bus := new(MockBus)
+	positions := NewPositions(store, bus, nil)
 	userID := testUserID
 
 	p := &Position{
@@ -629,7 +627,7 @@ func TestPositions_UpdatePosition(t *testing.T) {
 	p.CurrentPrice = 50500
 	p.UnrealizedPnL = 500
 
-	publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeUpdated).Return(nil)
+	bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeUpdated).Return(nil)
 
 	err := positions.UpdatePosition(ctx, p)
 	assert.NoError(t, err)
@@ -643,8 +641,8 @@ func TestPositions_UpdatePosition(t *testing.T) {
 func TestPositions_UpdatePrice(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
-	publisher := new(MockPublisher)
-	positions := NewPositions(store, publisher, nil)
+	bus := new(MockBus)
+	positions := NewPositions(store, bus, nil)
 
 	// The empty user ID is deliberate: this position receives global price updates.
 	p1 := &Position{
@@ -683,26 +681,26 @@ func TestPositions_UpdatePrice(t *testing.T) {
 
 	newPrice := 51000.0
 
-	publisher.On("PublishPositionEvent", ctx, mock.MatchedBy(func(p *Position) bool {
+	bus.On("PublishPositionEvent", ctx, mock.MatchedBy(func(p *Position) bool {
 		return p.ID == "pos1" && p.CurrentPrice == 51000 && p.UnrealizedPnL == 1000 && p.UnrealizedPnLPct == 2.0
 	}), EventTypeUpdated).Return(nil)
 
-	publisher.On("PublishPositionEvent", ctx, mock.MatchedBy(func(p *Position) bool {
+	bus.On("PublishPositionEvent", ctx, mock.MatchedBy(func(p *Position) bool {
 		return p.ID == "pos2" && p.CurrentPrice == 51000 && p.UnrealizedPnL == -1000 && p.UnrealizedPnLPct == -2.0
 	}), EventTypeUpdated).Return(nil)
 
 	err := positions.UpdatePrice(ctx, "BTCUSDT", newPrice)
 	assert.NoError(t, err)
 
-	publisher.AssertExpectations(t)
+	bus.AssertExpectations(t)
 }
 
 func TestPositions_Journaling(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
-	publisher := new(MockPublisher)
+	bus := new(MockBus)
 	journaler := new(MockJournaler)
-	positions := NewPositions(store, publisher, journaler)
+	positions := NewPositions(store, bus, journaler)
 
 	params := OpenPositionParams{
 		UserID:     testUserID,
@@ -712,7 +710,7 @@ func TestPositions_Journaling(t *testing.T) {
 		Notional:   1.0,
 	}
 
-	publisher.On("PublishPositionEvent", ctx, mock.Anything, mock.Anything).Return(nil)
+	bus.On("PublishPositionEvent", ctx, mock.Anything, mock.Anything).Return(nil)
 	journaler.On("LogEntry", ctx, mock.Anything).Return(nil)
 
 	p, _ := positions.OpenPosition(ctx, params)
@@ -814,9 +812,9 @@ func TestPositions_FeeSettlement_OpenAndCloseTypes(t *testing.T) {
 
 	t.Run("Passive Limit Entry and Take Profit Exit", func(t *testing.T) {
 		store := NewMemPositionStore()
-		publisher := new(MockPublisher)
+		bus := new(MockBus)
 		mockSettings := new(MockSettingsStore)
-		positions := NewPositions(store, publisher, nil)
+		positions := NewPositions(store, bus, nil)
 		positions.SetSettingsStore(mockSettings)
 
 		userSet := &Settings{
@@ -826,8 +824,8 @@ func TestPositions_FeeSettlement_OpenAndCloseTypes(t *testing.T) {
 		}
 		mockSettings.On("GetSettings", ctx, testUserID).Return(userSet, nil)
 
-		publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeOpened).Return(nil)
-		publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
+		bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeOpened).Return(nil)
+		bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
 
 		params := OpenPositionParams{
 			UserID:     testUserID,
@@ -855,15 +853,15 @@ func TestPositions_FeeSettlement_OpenAndCloseTypes(t *testing.T) {
 		assert.Equal(t, 2000.0, closed.GrossPnL)
 		assert.Equal(t, 1979.6, closed.RealizedPnL)
 
-		publisher.AssertExpectations(t)
+		bus.AssertExpectations(t)
 		mockSettings.AssertExpectations(t)
 	})
 
 	t.Run("Marketable Limit Entry and Stop Loss Exit", func(t *testing.T) {
 		store := NewMemPositionStore()
-		publisher := new(MockPublisher)
+		bus := new(MockBus)
 		mockSettings := new(MockSettingsStore)
-		positions := NewPositions(store, publisher, nil)
+		positions := NewPositions(store, bus, nil)
 		positions.SetSettingsStore(mockSettings)
 
 		userSet := &Settings{
@@ -873,8 +871,8 @@ func TestPositions_FeeSettlement_OpenAndCloseTypes(t *testing.T) {
 		}
 		mockSettings.On("GetSettings", ctx, testUserID).Return(userSet, nil)
 
-		publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeOpened).Return(nil)
-		publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
+		bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeOpened).Return(nil)
+		bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
 
 		params := OpenPositionParams{
 			UserID:     testUserID,
@@ -902,7 +900,7 @@ func TestPositions_FeeSettlement_OpenAndCloseTypes(t *testing.T) {
 		assert.InDelta(t, -1000.0, closed.GrossPnL, 1e-6)
 		assert.InDelta(t, -1059.4, closed.RealizedPnL, 1e-6)
 
-		publisher.AssertExpectations(t)
+		bus.AssertExpectations(t)
 		mockSettings.AssertExpectations(t)
 	})
 }
@@ -922,13 +920,58 @@ func TestPositions_SettersAndReset(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+// noResetPositionStore is a PositionStore without the PaperWalletResetter capability.
+type noResetPositionStore struct {
+	PositionStore
+}
+
+func TestPositions_ResetPaperWalletUnsupportedStore(t *testing.T) {
+	ctx := context.Background()
+	positions := NewPositions(&noResetPositionStore{NewMemPositionStore()}, nil, nil)
+
+	err := positions.ResetPaperWallet(ctx, testUserID)
+	assert.ErrorIs(t, err, ErrPaperWalletResetUnsupported)
+}
+
+func TestPositions_LoadNormalizesQuantity(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemPositionStore()
+	positions := NewPositions(store, nil, nil)
+
+	// Quantity wins when both are set and disagree.
+	require.NoError(t, store.Save(ctx, testUserID, &Position{
+		ID: testUserID + "-qty-wins", UserID: testUserID, Status: PositionStatusOpen, Quantity: 3, Size: 9,
+	}))
+	got, err := positions.Get(ctx, testUserID, testUserID+"-qty-wins")
+	require.NoError(t, err)
+	assert.Equal(t, 3.0, got.Quantity)
+	assert.Equal(t, 3.0, got.Size)
+
+	// A lone Size backfills Quantity.
+	require.NoError(t, store.Save(ctx, testUserID, &Position{
+		ID: testUserID + "-size-only", UserID: testUserID, Status: PositionStatusOpen, Size: 5,
+	}))
+	got, err = positions.Get(ctx, testUserID, testUserID+"-size-only")
+	require.NoError(t, err)
+	assert.Equal(t, 5.0, got.Quantity)
+	assert.Equal(t, 5.0, got.Size)
+
+	// Lists normalize too.
+	list, err := positions.List(ctx, testUserID)
+	require.NoError(t, err)
+	require.Len(t, list, 2)
+	for _, p := range list {
+		assert.Equal(t, p.Quantity, p.Size)
+	}
+}
+
 func TestPositions_UpdateStopLoss(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("Long_Position_Valid_Ratchet", func(t *testing.T) {
 		store := NewMemPositionStore()
-		publisher := new(MockPublisher)
-		positions := NewPositions(store, publisher, nil)
+		bus := new(MockBus)
+		positions := NewPositions(store, bus, nil)
 		userID := testUserID
 
 		pos := &Position{
@@ -942,7 +985,7 @@ func TestPositions_UpdateStopLoss(t *testing.T) {
 		}
 		_ = store.Save(ctx, userID, pos)
 
-		publisher.On("PublishPositionEvent", ctx, mock.MatchedBy(func(p *Position) bool {
+		bus.On("PublishPositionEvent", ctx, mock.MatchedBy(func(p *Position) bool {
 			return p.ID == "pos-long-1" && p.StopLoss == 49500.0 && p.IsBreakevenProtected == true
 		}), EventTypeUpdated).Return(nil)
 
@@ -954,7 +997,7 @@ func TestPositions_UpdateStopLoss(t *testing.T) {
 		assert.Equal(t, 49500.0, updated.StopLoss)
 		assert.True(t, updated.IsBreakevenProtected)
 
-		publisher.AssertExpectations(t)
+		bus.AssertExpectations(t)
 	})
 
 	t.Run("Long_Position_Invalid_Ratchet_Down", func(t *testing.T) {
@@ -980,8 +1023,8 @@ func TestPositions_UpdateStopLoss(t *testing.T) {
 
 	t.Run("Short_Position_Valid_Ratchet", func(t *testing.T) {
 		store := NewMemPositionStore()
-		publisher := new(MockPublisher)
-		positions := NewPositions(store, publisher, nil)
+		bus := new(MockBus)
+		positions := NewPositions(store, bus, nil)
 		userID := testUserID
 
 		pos := &Position{
@@ -995,7 +1038,7 @@ func TestPositions_UpdateStopLoss(t *testing.T) {
 		}
 		_ = store.Save(ctx, userID, pos)
 
-		publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeUpdated).Return(nil)
+		bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeUpdated).Return(nil)
 
 		_, err := positions.UpdateStopLoss(ctx, userID, pos.ID, 50500.0, "TRAILING_STOP")
 		assert.NoError(t, err)
@@ -1004,7 +1047,7 @@ func TestPositions_UpdateStopLoss(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, 50500.0, updated.StopLoss)
 
-		publisher.AssertExpectations(t)
+		bus.AssertExpectations(t)
 	})
 
 	t.Run("Short_Position_Invalid_Ratchet_Up", func(t *testing.T) {
@@ -1058,8 +1101,8 @@ func TestPositions_ClosePartialPosition(t *testing.T) {
 
 	t.Run("Partial_Close_Long_Success", func(t *testing.T) {
 		store := NewMemPositionStore()
-		publisher := new(MockPublisher)
-		positions := NewPositions(store, publisher, nil)
+		bus := new(MockBus)
+		positions := NewPositions(store, bus, nil)
 		userID := testUserID
 
 		pos := &Position{
@@ -1094,10 +1137,10 @@ func TestPositions_ClosePartialPosition(t *testing.T) {
 		// Active Notional = 1.0 * 50000 = 50000.0
 		// Active Margin = 10000 * (1 - 0.5) = 5000.0
 
-		publisher.On("PublishPositionEvent", ctx, mock.MatchedBy(func(p *Position) bool {
+		bus.On("PublishPositionEvent", ctx, mock.MatchedBy(func(p *Position) bool {
 			return p.ID == "pos-partial-1" && p.Quantity == 1.0 && p.Status == PositionStatusOpen && p.RealizedPnL == 1872.026
 		}), EventTypeUpdated).Return(nil)
-		publisher.On("PublishPositionEvent", ctx, mock.MatchedBy(func(p *Position) bool {
+		bus.On("PublishPositionEvent", ctx, mock.MatchedBy(func(p *Position) bool {
 			return p.ID != "pos-partial-1" && p.Status == PositionStatusClosed && p.Quantity == 1.0 && p.RealizedPnL == 1872.026 && p.CloseReason == "TP1"
 		}), EventTypeClosed).Return(nil)
 
@@ -1126,13 +1169,13 @@ func TestPositions_ClosePartialPosition(t *testing.T) {
 		assert.InDelta(t, 1872.026, closed[0].RealizedPnL, 0.0001)
 		assert.Equal(t, "TP1", closed[0].CloseReason)
 
-		publisher.AssertExpectations(t)
+		bus.AssertExpectations(t)
 	})
 
 	t.Run("Partial_Close_Full_Quantity_Delegates_To_ClosePosition", func(t *testing.T) {
 		store := NewMemPositionStore()
-		publisher := new(MockPublisher)
-		positions := NewPositions(store, publisher, nil)
+		bus := new(MockBus)
+		positions := NewPositions(store, bus, nil)
 		userID := testUserID
 
 		pos := &Position{
@@ -1147,14 +1190,14 @@ func TestPositions_ClosePartialPosition(t *testing.T) {
 		}
 		_ = store.Save(ctx, userID, pos)
 
-		publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
+		bus.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
 
 		res, err := positions.ClosePartialPosition(ctx, userID, pos.ID, 51000.0, 1.5, "TP_FINAL")
 		assert.NoError(t, err)
 		assert.NotNil(t, res)
 		assert.Equal(t, PositionStatusClosed, res.Status)
 
-		publisher.AssertExpectations(t)
+		bus.AssertExpectations(t)
 	})
 
 	t.Run("Invalid_Quantity_Returns_Error", func(t *testing.T) {

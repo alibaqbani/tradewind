@@ -11,11 +11,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// Publisher broadcasts position lifecycle events to the host, publishing each position with its event type; Positions tolerates a nil Publisher and then publishes nothing.
-type Publisher interface {
-	PublishPositionEvent(ctx context.Context, pos *Position, eventType string) error
-}
-
 // PositionWatcher is notified of price updates for an open position; it is separate from PriceWatcher (interfaces.go), which subscribes to price ticks.
 type PositionWatcher interface {
 	OnPriceUpdate(ctx context.Context, p *Position, price float64)
@@ -24,7 +19,7 @@ type PositionWatcher interface {
 // Positions is safe for concurrent use; the zero value is not usable, use NewPositions.
 type Positions struct {
 	store         PositionStore
-	publisher     Publisher
+	bus           Bus
 	journaler     Journaler
 	settingsStore SettingsStore
 	feeProvider   FeeProvider
@@ -60,18 +55,18 @@ func (m *Positions) ensureStore() PositionStore {
 	return m.store
 }
 
-// NewPositions creates a new Positions manager. The publisher and the
-// journaler may both be nil: with a nil publisher no position events
+// NewPositions creates a new Positions manager. The bus and the
+// journaler may both be nil: with a nil bus no position events
 // are published, and with a nil journaler nothing is journaled.
 // Positions are always tracked in memory regardless.
-func NewPositions(store PositionStore, publisher Publisher, journaler Journaler) *Positions {
+func NewPositions(store PositionStore, bus Bus, journaler Journaler) *Positions {
 	if store == nil || isNilStore(store) {
 		store = NewMemPositionStore()
 	}
 
 	return &Positions{
 		store:              store,
-		publisher:          publisher,
+		bus:                bus,
 		journaler:          journaler,
 		watchers:           make([]PositionWatcher, 0),
 		latestPrices:       make(map[string]float64),
@@ -262,8 +257,8 @@ func (m *Positions) OpenPosition(ctx context.Context, params OpenPositionParams)
 		return nil, err
 	}
 
-	if m.publisher != nil {
-		if err := m.publisher.PublishPositionEvent(ctx, p, EventTypeOpened); err != nil {
+	if m.bus != nil {
+		if err := m.bus.PublishPositionEvent(ctx, p, EventTypeOpened); err != nil {
 			LogError(ctx, "Failed to publish POSITION_OPENED", "error", err, "id", p.ID)
 		}
 	}
@@ -341,7 +336,7 @@ func (m *Positions) resolveExitFeeRate(ctx context.Context, p *Position, reason 
 // holds the trade's total realised P&L, not just the last fraction's.
 func (m *Positions) ClosePosition(ctx context.Context, userID, id string, price float64, reason string) (*Position, error) {
 	store := m.ensureStore()
-	p, err := store.Get(ctx, userID, id)
+	p, err := m.Get(ctx, userID, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get position %s: %w", id, err)
 	}
@@ -365,8 +360,8 @@ func (m *Positions) ClosePosition(ctx context.Context, userID, id string, price 
 	}
 
 	// Publish Event AFTER successful transaction
-	if m.publisher != nil {
-		if err := m.publisher.PublishPositionEvent(ctx, p, EventTypeClosed); err != nil {
+	if m.bus != nil {
+		if err := m.bus.PublishPositionEvent(ctx, p, EventTypeClosed); err != nil {
 			LogError(ctx, "Failed to publish POSITION_CLOSED", "error", err, "id", p.ID)
 		}
 	}
@@ -444,13 +439,18 @@ func (m *Positions) updateClosedPositionFields(ctx context.Context, p *Position,
 	p.UnrealizedPnL = 0
 }
 
-// ResetPaperWallet deletes all of the user's positions from the underlying store; an empty userID returns ErrUserIDRequired.
+// ResetPaperWallet deletes all of the user's positions through the store's PaperWalletResetter capability; a store without it returns ErrPaperWalletResetUnsupported, and an empty userID returns ErrUserIDRequired.
 func (m *Positions) ResetPaperWallet(ctx context.Context, userID string) error {
 	if userID == "" {
 		return ErrUserIDRequired
 	}
 
-	return m.ensureStore().ResetPaperWallet(ctx, userID)
+	resetter, ok := m.ensureStore().(PaperWalletResetter)
+	if !ok {
+		return ErrPaperWalletResetUnsupported
+	}
+
+	return resetter.ResetPaperWallet(ctx, userID)
 }
 
 // UpdatePrice records price as the latest for symbol, refreshes unrealised P&L on every open position, and notifies watchers and subscribers at most once per second per position;
@@ -493,8 +493,8 @@ func (m *Positions) UpdatePrice(ctx context.Context, symbol string, price float6
 		}
 		m.broadcastMu.Unlock()
 
-		if shouldBroadcast && m.publisher != nil {
-			if err := m.publisher.PublishPositionEvent(ctx, p, EventTypeUpdated); err != nil {
+		if shouldBroadcast && m.bus != nil {
+			if err := m.bus.PublishPositionEvent(ctx, p, EventTypeUpdated); err != nil {
 				LogError(ctx, "Failed to publish POSITION_UPDATED on price update", "error", err, "id", p.ID)
 			}
 		}
@@ -505,27 +505,65 @@ func (m *Positions) UpdatePrice(ctx context.Context, symbol string, price float6
 
 // Get returns the position with the given ID from the configured store, or an error when it is not found; userID is passed through to the store.
 func (m *Positions) Get(ctx context.Context, userID, id string) (*Position, error) {
-	return m.ensureStore().Get(ctx, userID, id)
+	p, err := m.ensureStore().Get(ctx, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	normalizeQuantity(p)
+
+	return p, nil
 }
 
 // List returns every position the configured store holds for userID, open and closed.
 func (m *Positions) List(ctx context.Context, userID string) ([]*Position, error) {
-	return m.ensureStore().List(ctx, userID)
+	list, err := m.ensureStore().List(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range list {
+		normalizeQuantity(p)
+	}
+
+	return list, nil
 }
 
 // ListOpen returns only the user's positions that are still open, across all symbols.
 func (m *Positions) ListOpen(ctx context.Context, userID string) ([]*Position, error) {
-	return m.ensureStore().ListOpen(ctx, userID)
+	list, err := m.ensureStore().ListOpen(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range list {
+		normalizeQuantity(p)
+	}
+
+	return list, nil
 }
 
 // ListOpenBySymbol returns only the user's open positions for symbol.
 func (m *Positions) ListOpenBySymbol(ctx context.Context, userID, symbol string) ([]*Position, error) {
-	return m.ensureStore().ListOpenBySymbol(ctx, userID, symbol)
+	list, err := m.ensureStore().ListOpenBySymbol(ctx, userID, symbol)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range list {
+		normalizeQuantity(p)
+	}
+
+	return list, nil
 }
 
 // ListPositionsClosedSince returns the user's positions closed at or after since; an empty userID returns positions for all users.
 func (m *Positions) ListPositionsClosedSince(ctx context.Context, userID string, since time.Time) ([]*Position, error) {
-	return m.ensureStore().ListPositionsClosedSince(ctx, userID, since)
+	list, err := m.ensureStore().ListPositionsClosedSince(ctx, userID, since)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range list {
+		normalizeQuantity(p)
+	}
+
+	return list, nil
 }
 
 func validateStopLossMonotonicity(p *Position, newStop float64) error {
@@ -552,7 +590,7 @@ func (m *Positions) UpdateStopLoss(ctx context.Context, userID, id string, newSt
 	}
 
 	store := m.ensureStore()
-	p, err := store.Get(ctx, userID, id)
+	p, err := m.Get(ctx, userID, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get position %s: %w", id, err)
 	}
@@ -582,8 +620,8 @@ func (m *Positions) UpdateStopLoss(ctx context.Context, userID, id string, newSt
 		return nil, err
 	}
 
-	if m.publisher != nil {
-		if err := m.publisher.PublishPositionEvent(ctx, p, EventTypeUpdated); err != nil {
+	if m.bus != nil {
+		if err := m.bus.PublishPositionEvent(ctx, p, EventTypeUpdated); err != nil {
 			LogError(ctx, "Failed to publish POSITION_UPDATED on stop loss update", "error", err, "id", p.ID)
 		}
 	}
@@ -663,10 +701,10 @@ func (m *Positions) savePartialClose(ctx context.Context, userID string, p, part
 }
 
 func (m *Positions) publishPositionUpdated(ctx context.Context, p *Position, logMsg string) {
-	if m.publisher == nil {
+	if m.bus == nil {
 		return
 	}
-	if err := m.publisher.PublishPositionEvent(ctx, p, EventTypeUpdated); err != nil {
+	if err := m.bus.PublishPositionEvent(ctx, p, EventTypeUpdated); err != nil {
 		LogError(ctx, logMsg, "error", err, "id", p.ID)
 	}
 }
@@ -677,8 +715,7 @@ func (m *Positions) ClosePartialPosition(ctx context.Context, userID, id string,
 		return nil, ErrInvalidQuantity
 	}
 
-	store := m.ensureStore()
-	p, err := store.Get(ctx, userID, id)
+	p, err := m.Get(ctx, userID, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get position %s: %w", id, err)
 	}
@@ -709,8 +746,8 @@ func (m *Positions) ClosePartialPosition(ctx context.Context, userID, id string,
 	m.publishPositionUpdated(ctx, p, "Failed to publish POSITION_UPDATED on partial close")
 
 	// The closed leg is a closed position in its own right, so it gets a CLOSED event alongside the remainder's UPDATED event.
-	if m.publisher != nil {
-		if err := m.publisher.PublishPositionEvent(ctx, &partialPos, EventTypeClosed); err != nil {
+	if m.bus != nil {
+		if err := m.bus.PublishPositionEvent(ctx, &partialPos, EventTypeClosed); err != nil {
 			LogError(ctx, "Failed to publish POSITION_CLOSED on partial close", "error", err, "id", partialPos.ID)
 		}
 	}
@@ -730,8 +767,8 @@ func (m *Positions) UpdatePosition(ctx context.Context, p *Position) error {
 		return fmt.Errorf("failed to save updated position %s: %w", p.ID, err)
 	}
 
-	if m.publisher != nil {
-		if err := m.publisher.PublishPositionEvent(ctx, p, EventTypeUpdated); err != nil {
+	if m.bus != nil {
+		if err := m.bus.PublishPositionEvent(ctx, p, EventTypeUpdated); err != nil {
 			LogError(ctx, "Failed to publish POSITION_UPDATED", "error", err, "id", p.ID)
 		}
 	}

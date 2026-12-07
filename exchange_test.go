@@ -202,6 +202,47 @@ func TestExchangeBalances(t *testing.T) {
 	assert.InDelta(t, 10000, balances[0].Total, 1e-9)
 }
 
+func TestExchangeBalancesAvailableFlooredAtZero(t *testing.T) {
+	ctx := context.Background()
+	userID := "user-1"
+
+	posStore := tradewind.NewMemPositionStore()
+	settingsStore := tradewind.NewMemSettingsStore()
+
+	positions := tradewind.NewPositions(posStore, nil, nil)
+	risk := tradewind.NewRisk(posStore, settingsStore, nil)
+
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = adapter.Close() })
+
+	// Open a position committing 500 notional against the default
+	// 10000 funds, then lower InitialFunds below the committed
+	// notional: without the floor Available would be -400.
+	_, err = positions.OpenPosition(ctx, tradewind.OpenPositionParams{
+		UserID:     userID,
+		Exchange:   "binance",
+		Symbol:     "BTCUSDT",
+		Side:       tradewind.PositionSideLong,
+		EntryPrice: 50000,
+		Quantity:   0.01,
+	})
+	require.NoError(t, err)
+
+	settings := tradewind.NewDefaultSettings(userID)
+	settings.InitialFunds = 100
+	require.NoError(t, settingsStore.SaveSettings(ctx, settings))
+
+	var venue tradewind.Exchange = adapter
+	balances, err := venue.Balances(ctx, userID)
+	require.NoError(t, err)
+	require.Len(t, balances, 1)
+	assert.Equal(t, "USDT", balances[0].Asset)
+	assert.InDelta(t, 0, balances[0].Available, 1e-9)
+	assert.InDelta(t, 500, balances[0].Frozen, 1e-9)
+	assert.InDelta(t, 100, balances[0].Total, 1e-9)
+}
+
 func TestExchangeBalancesCustomFunds(t *testing.T) {
 	ctx := context.Background()
 	userID := "user-1"

@@ -164,20 +164,6 @@ func (m *adapterMockSettingsStore) ListAll(ctx context.Context) ([]*tradewind.Se
 	return args.Get(0).([]*tradewind.Settings), args.Error(1)
 }
 
-func (m *adapterMockSettingsStore) GetSettingsBySymbol(
-	ctx context.Context,
-	exchange string,
-	symbol string,
-) ([]*tradewind.Settings, error) {
-	args := m.Called(ctx, exchange, symbol)
-
-	if args.Get(0) == nil {
-		return nil, args.Error(1)
-	}
-
-	return args.Get(0).([]*tradewind.Settings), args.Error(1)
-}
-
 type mockOrderStore struct {
 	mock.Mock
 }

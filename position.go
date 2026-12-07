@@ -14,38 +14,54 @@ const (
 )
 
 // Position is one open or closed trading position, carrying entry and current prices, unrealized and realized P&L with entry and exit fees, margin and leverage, liquidation price, stop-loss and take-profit levels, and the lifetime high and low prices.
+// Quantity is the authoritative size: Size mirrors Quantity, and positions loaded through Positions take Quantity when the two disagree.
 type Position struct {
-	ID                   string         `json:"id"`
-	UserID               string         `json:"user_id"`
-	Exchange             string         `json:"exchange"`
-	Symbol               string         `json:"symbol"`
-	Side                 PositionSide   `json:"side"`
-	Status               PositionStatus `json:"status"`
-	Quantity             float64        `json:"quantity"`
-	Notional             float64        `json:"notional"`
-	Size                 float64        `json:"size"`
-	EntryPrice           float64        `json:"entry_price"`
-	CurrentPrice         float64        `json:"current_price"`
-	UnrealizedPnL        float64        `json:"unrealized_pnl"`
-	UnrealizedPnLPct     float64        `json:"unrealized_pnl_pct"`
-	RealizedPnL          float64        `json:"realized_pnl"`
-	GrossPnL             float64        `json:"gross_pnl"`
-	FeeRate              float64        `json:"fee_rate"`
-	EntryFee             float64        `json:"entry_fee"`
-	ExitFee              float64        `json:"exit_fee"`
-	TotalFees            float64        `json:"total_fees"`
-	Margin               float64        `json:"margin"`
-	Leverage             float64        `json:"leverage"`
-	LiquidationPrice     float64        `json:"liquidation_price"`
-	StopLoss             float64        `json:"stop_loss"`
-	TakeProfit           float64        `json:"take_profit"`
-	CloseReason          string         `json:"close_reason,omitempty"`
-	HighestPrice         float64        `json:"highest_price"`
-	LowestPrice          float64        `json:"lowest_price"`
-	IsBreakevenProtected bool           `json:"is_breakeven_protected"`
-	RealizedVol          float64        `json:"realized_vol,omitempty"`
-	CreatedAt            time.Time      `json:"created_at"`
-	UpdatedAt            time.Time      `json:"updated_at"`
+	ID       string         `json:"id"`
+	UserID   string         `json:"user_id"`
+	Exchange string         `json:"exchange"`
+	Symbol   string         `json:"symbol"`
+	Side     PositionSide   `json:"side"`
+	Status   PositionStatus `json:"status"`
+	Quantity float64        `json:"quantity"`
+	Notional float64        `json:"notional"`
+	// Deprecated: Size mirrors Quantity and will be removed in v1.0.0; use Quantity.
+	Size                 float64   `json:"size"`
+	EntryPrice           float64   `json:"entry_price"`
+	CurrentPrice         float64   `json:"current_price"`
+	UnrealizedPnL        float64   `json:"unrealized_pnl"`
+	UnrealizedPnLPct     float64   `json:"unrealized_pnl_pct"`
+	RealizedPnL          float64   `json:"realized_pnl"`
+	GrossPnL             float64   `json:"gross_pnl"`
+	FeeRate              float64   `json:"fee_rate"`
+	EntryFee             float64   `json:"entry_fee"`
+	ExitFee              float64   `json:"exit_fee"`
+	TotalFees            float64   `json:"total_fees"`
+	Margin               float64   `json:"margin"`
+	Leverage             float64   `json:"leverage"`
+	LiquidationPrice     float64   `json:"liquidation_price"`
+	StopLoss             float64   `json:"stop_loss"`
+	TakeProfit           float64   `json:"take_profit"`
+	CloseReason          string    `json:"close_reason,omitempty"`
+	HighestPrice         float64   `json:"highest_price"`
+	LowestPrice          float64   `json:"lowest_price"`
+	IsBreakevenProtected bool      `json:"is_breakeven_protected"`
+	RealizedVol          float64   `json:"realized_vol,omitempty"`
+	CreatedAt            time.Time `json:"created_at"`
+	UpdatedAt            time.Time `json:"updated_at"`
+}
+
+// normalizeQuantity enforces the Quantity-wins invariant on a loaded
+// position: when Quantity is set, Size mirrors it; when only Size is
+// set, Quantity takes its value so the two agree.
+func normalizeQuantity(p *Position) {
+	if p == nil {
+		return
+	}
+	if p.Quantity != 0 {
+		p.Size = p.Quantity
+	} else {
+		p.Quantity = p.Size
+	}
 }
 
 // CalculateBreakevenStop calculates the cost-covered breakeven stop price including fees and slippage.

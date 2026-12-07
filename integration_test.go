@@ -128,12 +128,12 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 
 	// Risk: a $50 notional trade is allowed (max single size is 1% of
 	// the $10,000 exposure, i.e. $100); a $1,000 notional trade is not.
-	allowed, reason, err := risk.CanTrade(ctx, userID, 50, 51000)
+	allowed, reason, err := risk.CanTrade(ctx, userID, 50)
 	require.NoError(t, err)
 	require.True(t, allowed)
 	require.Empty(t, reason)
 
-	allowed, reason, err = risk.CanTrade(ctx, userID, 1000, 51000)
+	allowed, reason, err = risk.CanTrade(ctx, userID, 1000)
 	require.NoError(t, err)
 	require.False(t, allowed)
 	require.Equal(t, "Position size 1000.00 exceeds maximum allowed (100.00, 1% of portfolio)", reason)

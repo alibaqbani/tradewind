@@ -173,6 +173,29 @@ the `PositionStore` interface.
   never restate the identifier or the signature; inline comments
   state the why, not the what. 232 redundant comments are gone and
   176 rewritten shorter. No API change.
+- `Settings.LossStreakSniperThreshold` is now
+  `LossStreakConfidenceCeiling`, and the settings JSON key
+  `loss_streak_sniper_threshold` is now
+  `loss_streak_confidence_ceiling`. The new name says what the field
+  does: the confidence ceiling the throttler raises to after a loss
+  streak (default 0.85, validated 0.50–1.0). Stored settings JSON
+  using the old key no longer loads the value. Breaking before
+  v0.1.0, as expected; the API is still unstable.
+- `Risk.CanTrade` no longer takes a `price` argument:
+  `CanTrade(ctx, userID, size)`. The price was accepted but never
+  read, and the doc already said so; the dead parameter is gone.
+  Breaking before v0.1.0, as expected; the API is still unstable.
+- `Position.Quantity` is now documented as the authoritative size:
+  `Size` mirrors it, positions loaded through `Positions` take
+  Quantity when the two disagree (a lone `Size` backfills
+  Quantity), and `Size` is marked Deprecated, removable in v1.0.0.
+  Readers that fell back to `Size` when `Quantity` was 0 keep doing
+  so for host-constructed positions that never pass through a load.
+- Funding docs now state the schedule is Binance's: an 8-hour
+  interval with 00:00, 08:00 and 16:00 UTC boundaries, and
+  `ProcessFunding` settles at most one boundary per call. The
+  interval is not configurable; making it so is a later feature.
+  No API change.
 
 ### Removed
 
@@ -204,6 +227,24 @@ the `PositionStore` interface.
   no production callers, only a test assertion.
 - The dead `LatencyConfig.Jitter` field: declared, never read, never
   assigned.
+- `SettingsStore.GetSettingsBySymbol` is gone from the interface and
+  from its implementations (`MemSettingsStore`, the cached wrapper):
+  it forced every host store to maintain a symbol index, and no
+  production caller existed. Hosts that need the lookup filter
+  `ListAll` themselves. Breaking before v0.1.0, as expected; the API
+  is still unstable.
+- `Bus` and `Publisher` are one interface now: `Publisher` is gone
+  and `Positions` takes a `Bus`, which carries both
+  `PublishOrderEvent` and `PublishPositionEvent`. The two interfaces
+  defined `PublishPositionEvent` identically with no reason for two.
+- `PositionStore.ResetPaperWallet` moved to the optional
+  `PaperWalletResetter` capability interface, implemented only by
+  the paper store (`MemPositionStore`). A live host's store is no
+  longer forced to implement a paper-wallet reset;
+  `Positions.ResetPaperWallet` returns
+  `ErrPaperWalletResetUnsupported` when the configured store does
+  not implement it. Breaking before v0.1.0, as expected; the API is
+  still unstable.
 
 ### Fixed
 
@@ -297,6 +338,13 @@ the `PositionStore` interface.
   base-unit size to quote notional: `size` is already the trade
   notional in quote currency, and `price` does not affect the result.
   The code was already behaving this way; only the doc was wrong.
+- `Balances` now floors `Available` at zero: when committed funds
+  exceed initial funds (for example after `InitialFunds` is lowered
+  with positions still open) the paper wallet reports 0 available
+  instead of a negative balance. `Total` stays the initial funds,
+  so in that case it is less than `Available` plus `Frozen`. The
+  `Balances` doc also states the wallet is USDT-only; a configurable
+  quote asset is a later feature.
 - The funds check no longer passes an order it cannot price: when no
   order price is set and the book holds no price for the symbol,
   `PlaceOrder` fails with the new `ErrNoReferencePrice` instead of

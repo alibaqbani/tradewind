@@ -57,26 +57,3 @@ func (s *MemSettingsStore) ListAll(ctx context.Context) ([]*Settings, error) {
 
 	return results, nil
 }
-
-// GetSettingsBySymbol retrieves the settings of every user who has the
-// given symbol listed for the given exchange.
-func (s *MemSettingsStore) GetSettingsBySymbol(ctx context.Context, exchange, symbol string) ([]*Settings, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	var results []*Settings
-	for _, st := range s.settings {
-		if st.ExchangeName != exchange {
-			continue
-		}
-		for _, sym := range st.Symbols {
-			if sym == symbol {
-				results = append(results, st)
-
-				break
-			}
-		}
-	}
-
-	return results, nil
-}

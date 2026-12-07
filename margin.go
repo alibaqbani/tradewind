@@ -19,6 +19,7 @@ const (
 	// DefaultClearancePenaltyRate is the 1.5% of notional deducted as a clearance penalty when EvaluatePosition finds a position liquidated.
 	DefaultClearancePenaltyRate = 0.015
 	// DefaultFundingInterval is the 8-hour window between funding settlements, used as the denominator when CalculateMarkPrice scales the funding rate by the time remaining.
+	// The schedule is Binance's: funding settles every 8 hours at 00:00, 08:00 and 16:00 UTC. The interval is not configurable; venues with a different funding schedule cannot use it as-is.
 	DefaultFundingInterval = 8 * time.Hour
 )
 
@@ -362,7 +363,7 @@ func CalculateFundingPayment(side PositionSide, quantity, markPrice, fundingRate
 	return paymentMagnitude
 }
 
-// NextFundingBoundary returns the next 8-hour UTC boundary (00:00, 08:00, 16:00 UTC) strictly after t.
+// NextFundingBoundary returns the next 8-hour UTC boundary (00:00, 08:00, 16:00 UTC) strictly after t. This is Binance's funding schedule.
 func NextFundingBoundary(t time.Time) time.Time {
 	utc := t.UTC()
 	year, month, day := utc.Date()
@@ -383,6 +384,8 @@ func NextFundingBoundary(t time.Time) time.Time {
 
 // ProcessFunding evaluates whether an 8-hour funding boundary has elapsed since last funding time,
 // updates the position collateral with funding payment/receipt, and returns the net payment.
+// The schedule is Binance's: 8-hour boundaries at 00:00, 08:00 and 16:00 UTC. At most one boundary settles per call:
+// a position more than one boundary behind settles the next boundary only, and the caller must call again for the rest.
 func ProcessFunding(pos *MarginPosition, markPrice, fundingRate float64, now time.Time) (netPayment float64, settled bool, err error) {
 	if pos == nil {
 		return 0, false, ErrNilPosition

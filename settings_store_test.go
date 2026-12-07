@@ -29,18 +29,6 @@ func TestMemSettingsStoreRoundTrip(t *testing.T) {
 	all, err := store.ListAll(ctx)
 	require.NoError(t, err)
 	assert.Len(t, all, 1)
-
-	bySymbol, err := store.GetSettingsBySymbol(ctx, "binance", "BTCUSDT")
-	require.NoError(t, err)
-	assert.Len(t, bySymbol, 1)
-
-	none, err := store.GetSettingsBySymbol(ctx, "binance", "SOLUSDT")
-	require.NoError(t, err)
-	assert.Empty(t, none)
-
-	otherExchange, err := store.GetSettingsBySymbol(ctx, "other", "BTCUSDT")
-	require.NoError(t, err)
-	assert.Empty(t, otherExchange)
 }
 
 func TestMemSettingsStoreUpsert(t *testing.T) {

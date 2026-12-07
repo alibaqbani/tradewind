@@ -87,13 +87,3 @@ func (s *cachedSettingsStore) ListAll(ctx context.Context) ([]*Settings, error) 
 
 	return s.underlying.ListAll(ctx)
 }
-
-// GetSettingsBySymbol retrieves settings from the underlying store for
-// users who have the given symbol listed for the given exchange.
-func (s *cachedSettingsStore) GetSettingsBySymbol(ctx context.Context, exchange, symbol string) ([]*Settings, error) {
-	if s.underlying == nil {
-		return nil, nil
-	}
-
-	return s.underlying.GetSettingsBySymbol(ctx, exchange, symbol)
-}

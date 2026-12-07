@@ -39,15 +39,6 @@ func (m *enforcerMockSettingsStore) ListAll(ctx context.Context) ([]*Settings, e
 	return args.Get(0).([]*Settings), args.Error(1)
 }
 
-func (m *enforcerMockSettingsStore) GetSettingsBySymbol(ctx context.Context, exchange, symbol string) ([]*Settings, error) {
-	args := m.Called(ctx, exchange, symbol)
-	if args.Get(0) == nil {
-		return nil, args.Error(1)
-	}
-
-	return args.Get(0).([]*Settings), args.Error(1)
-}
-
 type MockEnforcerPositionManager struct {
 	mock.Mock
 }

@@ -2,6 +2,7 @@ package tradewind
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -89,7 +90,7 @@ type EnforcerBus interface {
 	SubscribePositionEvents(ctx context.Context, handler func(ctx context.Context, event *PositionEvent)) (func(), error)
 }
 
-// PositionStore persists positions per user, including listing open positions by symbol and positions closed since a time, clearing all of a user's simulated data, and running a save inside a transaction when the store supports one.
+// PositionStore persists positions per user, including listing open positions by symbol and positions closed since a time, and running a save inside a transaction when the store supports one.
 type PositionStore interface {
 	Save(ctx context.Context, userID string, p *Position) error
 	Get(ctx context.Context, userID string, id string) (*Position, error)
@@ -98,13 +99,23 @@ type PositionStore interface {
 	ListOpenBySymbol(ctx context.Context, userID, symbol string) ([]*Position, error)
 	ListPositionsClosedSince(ctx context.Context, userID string, since time.Time) ([]*Position, error)
 	Delete(ctx context.Context, userID string, id string) error
-	// ResetPaperWallet clears all simulated trading data (positions,
-	// orders, trades) for a user.
-	ResetPaperWallet(ctx context.Context, userID string) error
 	// WithTx executes the provided function within a transaction if the
 	// store supports it.
 	WithTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
+
+// PaperWalletResetter is an optional capability for a PositionStore:
+// clearing all of a user's simulated trading data. Only the paper
+// store implements it; a live host's store must not be forced to
+// reset a paper wallet it does not own. Positions.ResetPaperWallet
+// returns ErrPaperWalletResetUnsupported when the configured store
+// does not implement it.
+type PaperWalletResetter interface {
+	ResetPaperWallet(ctx context.Context, userID string) error
+}
+
+// ErrPaperWalletResetUnsupported is returned by Positions.ResetPaperWallet when the configured position store does not implement PaperWalletResetter.
+var ErrPaperWalletResetUnsupported = errors.New("position store does not support resetting the paper wallet")
 
 // OrderStore persists orders per user, including listing open orders and cancelling one by ID; without one the adapter still fills and cancels orders but cannot find them afterwards.
 type OrderStore interface {
@@ -116,10 +127,9 @@ type OrderStore interface {
 	DeleteOrder(ctx context.Context, userID string, id string) error
 }
 
-// SettingsStore persists per-user Settings, including listing every user's settings and finding the settings for one exchange and symbol.
+// SettingsStore persists per-user Settings, including listing every user's settings.
 type SettingsStore interface {
 	GetSettings(ctx context.Context, userID string) (*Settings, error)
 	SaveSettings(ctx context.Context, s *Settings) error
 	ListAll(ctx context.Context) ([]*Settings, error)
-	GetSettingsBySymbol(ctx context.Context, exchange, symbol string) ([]*Settings, error)
 }

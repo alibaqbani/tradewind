@@ -57,27 +57,6 @@ func (m *riskMockSettingsStore) ListAll(ctx context.Context) ([]*Settings, error
 	return results, nil
 }
 
-func (m *riskMockSettingsStore) GetSettingsBySymbol(
-	ctx context.Context,
-	exchange string,
-	symbol string,
-) ([]*Settings, error) {
-	var results []*Settings
-	for _, s := range m.settings {
-		if s.ExchangeName == exchange {
-			for _, sym := range s.Symbols {
-				if sym == symbol {
-					results = append(results, s)
-
-					break
-				}
-			}
-		}
-	}
-
-	return results, nil
-}
-
 func TestRisk_NilSafety(t *testing.T) {
 	ctx := context.Background()
 
@@ -93,7 +72,7 @@ func TestRisk_NilSafety(t *testing.T) {
 		err = risk.ClosePosition(ctx, "user1", "pos1", 50000.0, "TAKE_PROFIT")
 		assert.NoError(t, err)
 
-		canTrade, reason, err := risk.CanTrade(ctx, "user1", 100.0, 50000.0)
+		canTrade, reason, err := risk.CanTrade(ctx, "user1", 100.0)
 		assert.NoError(t, err)
 		assert.True(t, canTrade)
 		assert.Empty(t, reason)
@@ -117,7 +96,7 @@ func TestRisk_NilSafety(t *testing.T) {
 		err = nilRisk.ClosePosition(ctx, "user1", "pos1", 50000.0, "TAKE_PROFIT")
 		assert.NoError(t, err)
 
-		canTrade, reason, err := nilRisk.CanTrade(ctx, "user1", 100.0, 50000.0)
+		canTrade, reason, err := nilRisk.CanTrade(ctx, "user1", 100.0)
 		assert.NoError(t, err)
 		assert.True(t, canTrade)
 		assert.Empty(t, reason)
@@ -152,7 +131,7 @@ func TestRisk_CanTrade(t *testing.T) {
 	risk := NewRisk(store, settingsStore, publisher)
 
 	t.Run("Allow valid trade", func(t *testing.T) {
-		canTrade, reason, err := risk.CanTrade(ctx, userID, 50.0, 0.0)
+		canTrade, reason, err := risk.CanTrade(ctx, userID, 50.0)
 		assert.NoError(t, err)
 		assert.True(t, canTrade)
 		assert.Empty(t, reason)
@@ -160,7 +139,7 @@ func TestRisk_CanTrade(t *testing.T) {
 
 	t.Run("Block trade exceeding max position size", func(t *testing.T) {
 		// Default: 1% of 10,000 = 100
-		canTrade, reason, err := risk.CanTrade(ctx, userID, 150.0, 0.0)
+		canTrade, reason, err := risk.CanTrade(ctx, userID, 150.0)
 		assert.NoError(t, err)
 		assert.False(t, canTrade)
 		assert.Contains(t, reason, "exceeds maximum allowed")
@@ -169,11 +148,11 @@ func TestRisk_CanTrade(t *testing.T) {
 	t.Run("Price does not affect the notional check", func(t *testing.T) {
 		// size is the trade notional in quote currency: the same size
 		// is allowed or blocked whatever price is passed.
-		canTrade, _, err := risk.CanTrade(ctx, userID, 50.0, 51000.0)
+		canTrade, _, err := risk.CanTrade(ctx, userID, 50.0)
 		assert.NoError(t, err)
 		assert.True(t, canTrade)
 
-		canTrade, reason, err := risk.CanTrade(ctx, userID, 1000.0, 51000.0)
+		canTrade, reason, err := risk.CanTrade(ctx, userID, 1000.0)
 		assert.NoError(t, err)
 		assert.False(t, canTrade)
 		assert.Equal(t, "Position size 1000.00 exceeds maximum allowed (100.00, 1% of portfolio)", reason)
@@ -194,7 +173,7 @@ func TestRisk_CanTrade(t *testing.T) {
 			require.NoError(t, err)
 		}
 
-		canTrade, reason, err := risk.CanTrade(ctx, userID, 10.0, 5000.0)
+		canTrade, reason, err := risk.CanTrade(ctx, userID, 10.0)
 		assert.NoError(t, err)
 		assert.False(t, canTrade)
 		assert.Contains(t, reason, "Maximum number of open positions (3) reached")
@@ -215,12 +194,12 @@ func TestRisk_CanTrade(t *testing.T) {
 		require.NoError(t, store.Save(ctx, userA, pA))
 
 		// User A should be blocked
-		canTradeA, _, err := risk.CanTrade(ctx, userA, 10.0, 0.0)
+		canTradeA, _, err := risk.CanTrade(ctx, userA, 10.0)
 		assert.NoError(t, err)
 		assert.False(t, canTradeA)
 
 		// User B should be allowed
-		canTradeB, _, err := risk.CanTrade(ctx, userB, 10.0, 0.0)
+		canTradeB, _, err := risk.CanTrade(ctx, userB, 10.0)
 		assert.NoError(t, err)
 		assert.True(t, canTradeB)
 	})
@@ -246,12 +225,12 @@ func TestRisk_CanTrade(t *testing.T) {
 		require.NoError(t, store.Save(ctx, userExposure, pExp))
 
 		// New trade of 2,500 should be allowed (7000 + 2500 = 9500 <= 10000)
-		canTrade, _, err := risk.CanTrade(ctx, userExposure, 2500.0, 0.0)
+		canTrade, _, err := risk.CanTrade(ctx, userExposure, 2500.0)
 		assert.NoError(t, err)
 		assert.True(t, canTrade)
 
 		// New trade of 4,000 should be blocked (7000 + 4000 = 11000 > 10000)
-		canTrade, reason, err := risk.CanTrade(ctx, userExposure, 4000.0, 0.0)
+		canTrade, reason, err := risk.CanTrade(ctx, userExposure, 4000.0)
 		assert.NoError(t, err)
 		assert.False(t, canTrade)
 		assert.Contains(t, reason, "exceeds maximum exposure limit")
@@ -606,7 +585,7 @@ func TestRisk_Resume_ClearsUserStates(t *testing.T) {
 	require.NoError(t, store.Save(ctx, userID, p1))
 
 	// Check kill switch / trade check to trip circuit breaker and cache state
-	canTrade, _, err := risk.CanTrade(ctx, userID, 10.0, 0.0)
+	canTrade, _, err := risk.CanTrade(ctx, userID, 10.0)
 	assert.NoError(t, err)
 	assert.False(t, canTrade)
 
@@ -622,7 +601,7 @@ func TestRisk_Resume_ClearsUserStates(t *testing.T) {
 	assert.Empty(t, risk.userStates)
 	risk.mu.RUnlock()
 
-	canTradeAfterResume, _, err := risk.CanTrade(ctx, userID, 10.0, 0.0)
+	canTradeAfterResume, _, err := risk.CanTrade(ctx, userID, 10.0)
 	assert.NoError(t, err)
 	assert.True(t, canTradeAfterResume)
 }
@@ -653,7 +632,7 @@ func TestRisk_ResetUserState(t *testing.T) {
 	}
 	require.NoError(t, store.Save(ctx, userID, p1))
 
-	canTrade, _, err := risk.CanTrade(ctx, userID, 10.0, 0.0)
+	canTrade, _, err := risk.CanTrade(ctx, userID, 10.0)
 	assert.NoError(t, err)
 	assert.False(t, canTrade)
 
@@ -668,7 +647,7 @@ func TestRisk_ResetUserState(t *testing.T) {
 	risk.circuitBreaker = NewCircuitBreaker(store, publisher)
 
 	// Before ResetUserState, CanTrade would still return false from cached user state (for 1s window)
-	canTradeCached, _, err := risk.CanTrade(ctx, userID, 10.0, 0.0)
+	canTradeCached, _, err := risk.CanTrade(ctx, userID, 10.0)
 	assert.NoError(t, err)
 	assert.False(t, canTradeCached)
 
@@ -681,7 +660,7 @@ func TestRisk_ResetUserState(t *testing.T) {
 	assert.False(t, existsAfter)
 
 	// Forces a fresh calculation against position store, which is now clean -> trade allowed
-	canTradeFresh, _, err := risk.CanTrade(ctx, userID, 10.0, 0.0)
+	canTradeFresh, _, err := risk.CanTrade(ctx, userID, 10.0)
 	assert.NoError(t, err)
 	assert.True(t, canTradeFresh)
 }
@@ -749,7 +728,7 @@ func TestRisk_HotReload(t *testing.T) {
 			require.NoError(t, store.Save(ctx, userID, p))
 		}
 
-		canTrade, _, err := risk.CanTrade(ctx, userID, 10.0, 0.0)
+		canTrade, _, err := risk.CanTrade(ctx, userID, 10.0)
 		assert.NoError(t, err)
 		assert.True(t, canTrade)
 
@@ -757,7 +736,7 @@ func TestRisk_HotReload(t *testing.T) {
 		set2.MaxOpenPositions = 2
 		risk.HandleSettingsUpdate(ctx, set2)
 
-		canTrade2, reason, err := risk.CanTrade(ctx, userID, 10.0, 0.0)
+		canTrade2, reason, err := risk.CanTrade(ctx, userID, 10.0)
 		assert.NoError(t, err)
 		assert.False(t, canTrade2)
 		assert.Contains(t, reason, "Maximum number of open positions (2) reached")
@@ -772,7 +751,7 @@ func TestRisk_HotReload(t *testing.T) {
 		set.MaxExposure = 10000.0
 		risk.HandleSettingsUpdate(ctx, set)
 
-		canTrade, _, err := risk.CanTrade(ctx, userID, 500.0, 0.0)
+		canTrade, _, err := risk.CanTrade(ctx, userID, 500.0)
 		assert.NoError(t, err)
 		assert.True(t, canTrade)
 
@@ -781,7 +760,7 @@ func TestRisk_HotReload(t *testing.T) {
 		set2.MaxExposure = 10000.0
 		risk.HandleSettingsUpdate(ctx, set2)
 
-		canTrade2, reason, err := risk.CanTrade(ctx, userID, 500.0, 0.0)
+		canTrade2, reason, err := risk.CanTrade(ctx, userID, 500.0)
 		assert.NoError(t, err)
 		assert.False(t, canTrade2)
 		assert.Contains(t, reason, "exceeds maximum allowed")

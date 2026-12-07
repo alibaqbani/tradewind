@@ -351,6 +351,7 @@ func (pme *PaperMatchingEngine) ApplyTrade(trade *Trade) error {
 
 // ApplyFunding settles funding only for open margin positions in symbol, and only once an 8-hour boundary has passed since each position's last funding time;
 // the first ProcessFunding error aborts the rest and is returned.
+// The 8-hour boundaries are Binance's (00:00, 08:00, 16:00 UTC), and each position settles at most one boundary per call.
 func (pme *PaperMatchingEngine) ApplyFunding(symbol string, markPrice, fundingRate float64, now time.Time) error {
 	pme.mu.Lock()
 	defer pme.mu.Unlock()
