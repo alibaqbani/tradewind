@@ -185,6 +185,17 @@ the `PositionStore` interface.
   `CanTrade(ctx, userID, size)`. The price was accepted but never
   read, and the doc already said so; the dead parameter is gone.
   Breaking before v0.1.0, as expected; the API is still unstable.
+- `Position.Quantity` is now documented as the authoritative size:
+  `Size` mirrors it, positions loaded through `Positions` take
+  Quantity when the two disagree (a lone `Size` backfills
+  Quantity), and `Size` is marked Deprecated, removable in v1.0.0.
+  Readers that fell back to `Size` when `Quantity` was 0 keep doing
+  so for host-constructed positions that never pass through a load.
+- Funding docs now state the schedule is Binance's: an 8-hour
+  interval with 00:00, 08:00 and 16:00 UTC boundaries, and
+  `ProcessFunding` settles at most one boundary per call. The
+  interval is not configurable; making it so is a later feature.
+  No API change.
 
 ### Removed
 
@@ -234,12 +245,6 @@ the `PositionStore` interface.
   `ErrPaperWalletResetUnsupported` when the configured store does
   not implement it. Breaking before v0.1.0, as expected; the API is
   still unstable.
-- `Position.Quantity` is now documented as the authoritative size:
-  `Size` mirrors it, positions loaded through `Positions` take
-  Quantity when the two disagree (a lone `Size` backfills
-  Quantity), and `Size` is marked Deprecated, removable in v1.0.0.
-  Readers that fell back to `Size` when `Quantity` was 0 keep doing
-  so for host-constructed positions that never pass through a load.
 
 ### Fixed
 
