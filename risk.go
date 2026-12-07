@@ -46,9 +46,9 @@ type userRiskState struct {
 	reason            string
 
 	sizeMultiplier    float64
-	behavioralHalt    bool
-	behavioralUntil   time.Time
-	behavioralReason  string
+	throttleHalt      bool
+	throttleUntil     time.Time
+	throttleReason    string
 	lastThrottleCheck time.Time
 }
 
@@ -108,7 +108,7 @@ func NewRisk(store PositionStore, settingsStore SettingsStore, publisher EventPu
 	return r
 }
 
-// RequiredConfidence returns the escalated confidence threshold based on behavioral loss streaks.
+// RequiredConfidence returns the escalated confidence threshold based on loss streaks.
 func (m *Risk) RequiredConfidence(ctx context.Context, userID string, s *Settings) (float64, error) {
 	if m == nil || m.throttler == nil {
 		if s != nil && s.ConfidenceThreshold > 0 {
@@ -361,15 +361,15 @@ func (m *Risk) performThrottleCheck(ctx context.Context, userID string, state *u
 	m.mu.RUnlock()
 
 	if time.Since(lastCheck) > 5*time.Second {
-		multiplier, behHalted, until, behReason, err := m.throttler.CalculateThrottles(ctx, userID, s)
+		multiplier, throttleHalted, until, throttleReason, err := m.throttler.CalculateThrottles(ctx, userID, s)
 		if err != nil {
-			LogError(ctx, "Failed to calculate behavioral throttles", "user", userID, "error", err)
+			LogError(ctx, "Failed to calculate throttles", "user", userID, "error", err)
 		} else {
 			m.mu.Lock()
 			state.sizeMultiplier = multiplier
-			state.behavioralHalt = behHalted
-			state.behavioralUntil = until
-			state.behavioralReason = behReason
+			state.throttleHalt = throttleHalted
+			state.throttleUntil = until
+			state.throttleReason = throttleReason
 			state.lastThrottleCheck = time.Now().UTC()
 			m.mu.Unlock()
 		}
@@ -378,8 +378,8 @@ func (m *Risk) performThrottleCheck(ctx context.Context, userID string, state *u
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
-	if state.behavioralHalt && time.Now().UTC().Before(state.behavioralUntil) {
-		return true, state.behavioralReason, nil
+	if state.throttleHalt && time.Now().UTC().Before(state.throttleUntil) {
+		return true, state.throttleReason, nil
 	}
 
 	return false, "", nil
@@ -862,7 +862,7 @@ func (m *Risk) SizeFor(ctx context.Context, setup *Setup, conviction float64) (f
 		accountEquity = 10000.0
 	}
 
-	// The behavioral size multiplier used to be applied inside the
+	// The streak size multiplier used to be applied inside the
 	// volatility-scaled calculation, which is now a package-level function
 	// with no per-user state, so it is folded into the equity passed to the
 	// sizer. Sizing is linear in equity, so this reproduces the original

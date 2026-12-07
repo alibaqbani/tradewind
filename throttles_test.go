@@ -409,6 +409,6 @@ func TestThrottler_LegacyBehavior(t *testing.T) {
 		assert.NoError(t, err)
 		assert.True(t, halted)
 		assert.True(t, time.Now().Before(until))
-		assert.Contains(t, reason, "Behavioral pause: 3 consecutive losses")
+		assert.Contains(t, reason, "Loss-streak pause: 3 consecutive losses")
 	})
 }

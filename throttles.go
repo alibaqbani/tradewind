@@ -415,11 +415,11 @@ func (t *Throttler) applyThresholds(winStreak, lossStreak int, lastLossTime time
 
 	// 1. Pause Logic (3 losses)
 	if s.LossStreakPauseThreshold > 0 && lossStreak >= s.LossStreakPauseThreshold {
-		pauseDuration := time.Duration(s.BehavioralPauseDurationMin) * time.Minute
+		pauseDuration := time.Duration(s.LossStreakPauseDurationMin) * time.Minute
 		haltUntil = lastLossTime.Add(pauseDuration)
 
 		if now.Before(haltUntil) {
-			return 1.0, true, haltUntil, fmt.Sprintf("Behavioral pause: %d consecutive losses. Cooling down for %d min.", lossStreak, s.BehavioralPauseDurationMin), nil
+			return 1.0, true, haltUntil, fmt.Sprintf("Loss-streak pause: %d consecutive losses. Cooling down for %d min.", lossStreak, s.LossStreakPauseDurationMin), nil
 		}
 	}
 
