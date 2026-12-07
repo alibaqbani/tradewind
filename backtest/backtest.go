@@ -44,7 +44,8 @@ type Config struct {
 }
 
 // Request is one replay: a symbol, a time range, a strategy and the
-// replay config. Start must be before End.
+// replay config. Start must not be after End; equal start and end
+// replays a single candle.
 type Request struct {
 	Exchange string
 	Symbol   string
@@ -106,8 +107,11 @@ func (e *Engine) Replay(ctx context.Context, req Request) (*Result, error) {
 	if req.Symbol == "" {
 		return nil, errors.New("backtest: symbol is required")
 	}
+	if req.Exchange == "" {
+		return nil, errors.New("backtest: exchange is required")
+	}
 	if req.Start.After(req.End) {
-		return nil, errors.New("backtest: start must be before end")
+		return nil, errors.New("backtest: start must not be after end")
 	}
 	cfg := req.Config
 	if cfg.InitialFunds <= 0 {
@@ -140,7 +144,7 @@ func (e *Engine) Replay(ctx context.Context, req Request) (*Result, error) {
 		return candles[i].Time.Before(candles[j].Time)
 	})
 	for _, c := range candles {
-		if c.Close <= 0 || c.High < c.Low {
+		if c.Close <= 0 || c.High < c.Low || c.Open < c.Low || c.Open > c.High || c.Close < c.Low || c.Close > c.High || c.Volume < 0 {
 			return nil, fmt.Errorf("backtest: invalid candle at %s", c.Time.Format(time.RFC3339))
 		}
 	}
