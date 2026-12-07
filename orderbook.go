@@ -154,7 +154,7 @@ func (ob *OrderBook) WalkMarketOrder(side Side, qty float64) (vwap, filledQty, r
 		return totalCost / filled, filled, remaining, nil
 
 	default:
-		return 0, 0, qty, ErrInsufficientLiquidity
+		return 0, 0, qty, ErrInvalidSide
 	}
 }
 
