@@ -938,6 +938,12 @@ depth in the book a market order has nothing to fill against, so it
 fails instead of filling at its own price. Feed the book with
 `ApplyDepth` first.
 
+**A market order ends `CANCELLED` after a partial fill.** A market
+order does not rest on the book: it fills what the book has and the
+unfilled remainder is cancelled, so the order reaches a terminal state
+instead of staying `PARTIALLY_FILLED`. The fill event carries
+`IsFull=false` and the filled quantity.
+
 **A fill does not open a position.** The adapter fills orders and
 publishes fill events; you open positions from fills with
 `OpenPosition` (see the quick start). If you never call it, `ListOpen`

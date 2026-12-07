@@ -816,3 +816,54 @@ func TestSimulatedAdapter_MultiLevelOrderBookExecution(t *testing.T) {
 	mockPos.AssertExpectations(t)
 	mockBus.AssertExpectations(t)
 }
+
+func TestSimulatedAdapter_MarketOrderPartialFillCancelsRemainder(t *testing.T) {
+	ctx := context.Background()
+	userID := "user-1"
+
+	settings := tradewind.NewDefaultSettings(userID)
+	settings.InitialFunds = 3000000
+	settingsStore := tradewind.NewMemSettingsStore()
+	require.NoError(t, settingsStore.SaveSettings(ctx, settings))
+
+	posStore := tradewind.NewMemPositionStore()
+	orderStore := tradewind.NewMemOrderStore()
+
+	positions := tradewind.NewPositions(posStore, nil, nil)
+	positions.SetSettingsStore(settingsStore)
+	risk := tradewind.NewRisk(posStore, settingsStore, nil)
+
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+	require.NoError(t, err)
+	defer func() { _ = adapter.Close() }()
+	adapter.SetOrderStore(orderStore)
+
+	// The book holds 30 units on the ask side.
+	require.NoError(t, adapter.ApplyDepth(&tradewind.Depth{
+		Symbol:    "BTCUSDT",
+		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
+		Asks:      []tradewind.Level{{Price: 50100, Quantity: 10}, {Price: 50101, Quantity: 20}},
+		Timestamp: time.Now(),
+	}))
+
+	// A buy for 40 units fills the 30 available; the remaining 10
+	// are cancelled, so the order ends in a terminal state instead of
+	// staying partially filled.
+	order, err := adapter.PlaceOrder(ctx, &tradewind.Order{
+		UserID:   userID,
+		Symbol:   "BTCUSDT",
+		Side:     tradewind.SideBuy,
+		Type:     tradewind.OrderTypeMarket,
+		Quantity: 40.0,
+		Price:    50000,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, tradewind.OrderStatusCancelled, order.Status)
+	assert.Equal(t, 30.0, order.FilledQty)
+
+	// The stored order agrees: cancelled, with the partial fill kept.
+	stored, err := adapter.GetOrderStatus(ctx, order.ID)
+	require.NoError(t, err)
+	assert.Equal(t, tradewind.OrderStatusCancelled, stored.Status)
+	assert.Equal(t, 30.0, stored.FilledQty)
+}
