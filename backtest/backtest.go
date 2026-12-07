@@ -491,13 +491,15 @@ func (r *replay) result(candles []Candle) *Result {
 		if t.PnL > 0 {
 			res.Wins++
 			grossProfit += t.PnL
-		} else {
+		} else if t.PnL < 0 {
 			res.Losses++
 			grossLoss += -t.PnL
 		}
+		// A breakeven trade (PnL exactly 0) is neither a win nor a
+		// loss: a scratch trade is not a losing trade.
 	}
-	if res.TotalTrades > 0 {
-		res.WinRate = float64(res.Wins) / float64(res.TotalTrades)
+	if decided := res.Wins + res.Losses; decided > 0 {
+		res.WinRate = float64(res.Wins) / float64(decided)
 	}
 	res.ProfitFactor = profitFactor(grossProfit, grossLoss)
 	res.MaxDrawdown = maxDrawdown(r.equity, r.initial)

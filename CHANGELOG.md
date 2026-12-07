@@ -249,6 +249,9 @@ the `PositionStore` interface.
 
 ### Fixed
 
+- A breakeven trade in a backtest (PnL exactly 0) no longer counts as
+  a loss: it is neither a win nor a loss, and `WinRate` is wins over
+  wins plus losses. A scratch trade used to drag the win rate down.
 - `Balances` now folds realised P&L and fees into the paper wallet:
   Total is the initial funds plus realised P&L net of fees (each closed
   record's `RealizedPnL`, already gross P&L minus fees), and Available
