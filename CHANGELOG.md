@@ -197,6 +197,28 @@ the `PositionStore` interface.
   interval is not configurable; making it so is a later feature.
   No API change.
 
+- Naming sweep: three renames to precise domain terms, all
+  breaking before v0.1.0, as expected; the API is still unstable.
+  `Settings.SmartDrawdownDefenseEnabled` is now
+  `DrawdownDefenseEnabled`, and the settings JSON key
+  `smart_drawdown_defense_enabled` is now
+  `drawdown_defense_enabled`: "Smart" said nothing, and the feature
+  is the drawdown-defense path (size decay, confidence escalation,
+  per-symbol quarantine, shadow recovery). `Settings.BehavioralPauseDurationMin`
+  is now `LossStreakPauseDurationMin`, and the settings JSON key
+  `behavioral_pause_duration_min` is now
+  `loss_streak_pause_duration_min`: the pause follows consecutive
+  losses, it is not a behavioural-finance construct; the sibling
+  setting is already `LossStreakPauseThreshold`.
+  `LiquidationStatus.ClearancePenalty` is now `LiquidationFee`,
+  `DefaultClearancePenaltyRate` is now
+  `DefaultLiquidationFeeRate`, `WithClearancePenaltyRate` is now
+  `WithLiquidationFeeRate`, and the JSON key `clearance_penalty`
+  is now `liquidation_fee`: the amount deducted on liquidation is a
+  fee paid to the insurance fund (Binance's Insurance Clearance
+  Fee), not a penalty. Stored settings JSON using the old keys no
+  longer loads those values.
+
 ### Removed
 
 - Dead code with no callers: the whole correlation tracker
