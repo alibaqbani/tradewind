@@ -196,6 +196,26 @@ the `PositionStore` interface.
   `ProcessFunding` settles at most one boundary per call. The
   interval is not configurable; making it so is a later feature.
   No API change.
+- Documentation now states the behaviour it previously left
+  implicit, with no code change: `DefaultMarginTiers` is Binance's
+  USD-M BTCUSDT tier table verbatim (override with
+  `WithMarginTiers` for any other venue or asset); a depth snapshot
+  silently drops levels with price or quantity at or below zero and
+  `WalkMarketOrder` permanently consumes the levels it walks;
+  `PlaceOrder` returning nil means accepted into the latency buffer,
+  not matched (matching is asynchronous in `processOutboundOrders`);
+  `UpdatePrice` mutates in-memory copies only and never persists
+  per-tick P&L; `CalculateBreakevenStop` assumes a maker entry and a
+  taker exit, and `UpdatePnL` estimates the exit fee with the entry
+  rate while closes resolve it with `resolveExitFeeRate`;
+  `Depth.BestBidAsk` assumes best-first levels and `Spread` /
+  `MidPrice` return 0 for an empty book, conflating "no book" with
+  "zero spread"; store `List*` results are in no particular order;
+  `CalculateMarkPriceWithRatio` and impact pricing floor a
+  non-positive price at 1e-8. The precision-test lot fixtures are
+  noted as Binance's lot table. The garbled "Gateway purification"
+  comment in `positions.go` is replaced with a one-line why-comment
+  (the "avoid N+1 DB writes" comment was already gone).
 
 ### Removed
 
