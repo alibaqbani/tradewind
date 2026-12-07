@@ -167,7 +167,6 @@ func TestRisk_CanTrade(t *testing.T) {
 	})
 
 	t.Run("Block trade when max open positions reached", func(t *testing.T) {
-		// Clear store
 		store = NewMemPositionStore()
 		risk = NewRisk(store, settingsStore, publisher)
 
@@ -199,7 +198,6 @@ func TestRisk_CanTrade(t *testing.T) {
 		setA.MaxOpenPositions = 1
 		require.NoError(t, settingsStore.SaveSettings(ctx, setA))
 
-		// User A has 1 open position
 		pA := &Position{ID: "posA", UserID: userA, Status: PositionStatusOpen}
 		require.NoError(t, store.Save(ctx, userA, pA))
 
@@ -225,7 +223,6 @@ func TestRisk_CanTrade(t *testing.T) {
 		setExp.MaxOpenPositions = 5
 		require.NoError(t, settingsStore.SaveSettings(ctx, setExp))
 
-		// Open position with 7,000 notional
 		pExp := &Position{
 			ID:       "posExp1",
 			UserID:   userExposure,
@@ -397,7 +394,6 @@ func TestRisk_CheckKillSwitch(t *testing.T) {
 		set.DailyLossLimitPct = 3.0
 		require.NoError(t, settingsStore.SaveSettings(ctx, set))
 
-		// Mock closed positions with loss
 		p1 := &Position{
 			ID:          "p1",
 			UserID:      userID,
@@ -435,7 +431,7 @@ func TestRisk_CheckKillSwitch(t *testing.T) {
 			UserID:      userID,
 			Status:      PositionStatusClosed,
 			RealizedPnL: -5000.0,
-			UpdatedAt:   time.Now().UTC().Add(-25 * time.Hour), // Yesterday
+			UpdatedAt:   time.Now().UTC().Add(-25 * time.Hour),
 		}
 		require.NoError(t, store.Save(ctx, userID, p1))
 
@@ -448,7 +444,6 @@ func TestRisk_CheckKillSwitch(t *testing.T) {
 		store = NewMemPositionStore()
 		risk = NewRisk(store, settingsStore, publisher)
 
-		// Set global reset time back
 		risk.circuitBreaker.lastReset = time.Now().UTC().Add(-25 * time.Hour)
 
 		// Trip breaker for user
@@ -470,7 +465,6 @@ func TestRisk_CheckKillSwitch(t *testing.T) {
 		store = NewMemPositionStore()
 		risk = NewRisk(store, settingsStore, publisher)
 
-		// Mock 3 losses
 		baseTime := time.Now().UTC()
 		for i := 0; i < 3; i++ {
 			p := &Position{
@@ -495,7 +489,6 @@ func TestRisk_CheckKillSwitch(t *testing.T) {
 		userA := "userA"
 		userB := "userB"
 
-		// User A has a large loss
 		setA := NewDefaultSettings(userA)
 		setA.DailyLossLimitPct = 1.0
 		setA.MaxExposure = 10000.0
@@ -514,7 +507,6 @@ func TestRisk_CheckKillSwitch(t *testing.T) {
 		assert.NoError(t, err)
 		assert.True(t, haltedA)
 
-		// User B has no losses
 		haltedB, _, err := risk.CheckKillSwitch(ctx, userB)
 		assert.NoError(t, err)
 		assert.False(t, haltedB)
@@ -610,7 +602,6 @@ func TestRisk_Resume_ClearsUserStates(t *testing.T) {
 	risk.positionStore = store
 	risk.circuitBreaker = NewCircuitBreaker(store, publisher)
 
-	// Call Resume(ctx)
 	risk.Resume(ctx)
 
 	// Check userStates cache is cleared and subsequent trading is allowed
@@ -635,7 +626,6 @@ func TestRisk_ResetUserState(t *testing.T) {
 	// Call ResetUserState with empty userID - should do nothing and not crash
 	risk.ResetUserState("")
 
-	// Populate state for user
 	set := NewDefaultSettings(userID)
 	set.MaxExposure = 100000.0
 	set.DailyLossLimitPct = 3.0
@@ -650,7 +640,6 @@ func TestRisk_ResetUserState(t *testing.T) {
 	}
 	require.NoError(t, store.Save(ctx, userID, p1))
 
-	// Tripped breaker
 	canTrade, _, err := risk.CanTrade(ctx, userID, 10.0, 0.0)
 	assert.NoError(t, err)
 	assert.False(t, canTrade)
@@ -661,7 +650,6 @@ func TestRisk_ResetUserState(t *testing.T) {
 	risk.mu.RUnlock()
 	assert.True(t, exists)
 
-	// Reset positions in store to clean state
 	store = NewMemPositionStore()
 	risk.positionStore = store
 	risk.circuitBreaker = NewCircuitBreaker(store, publisher)
@@ -671,7 +659,6 @@ func TestRisk_ResetUserState(t *testing.T) {
 	assert.NoError(t, err)
 	assert.False(t, canTradeCached)
 
-	// ResetUserState for specific user
 	risk.ResetUserState(userID)
 
 	// Verify user state was deleted from cache
@@ -735,13 +722,11 @@ func TestRisk_HotReload(t *testing.T) {
 	risk := NewRisk(store, settingsStore, publisher)
 
 	t.Run("Immediate enforcement of updated MaxOpenPositions", func(t *testing.T) {
-		// 1. Set initial limit to 5
 		set := NewDefaultSettings(userID)
 		set.MaxOpenPositions = 5
 		// We don't even need to save to settingsStore if we use HandleSettingsUpdate
 		risk.HandleSettingsUpdate(ctx, set)
 
-		// 2. Add 3 open positions
 		for i := 0; i < 3; i++ {
 			p := &Position{
 				ID:     fmt.Sprintf("pos-%d", i),
@@ -751,17 +736,14 @@ func TestRisk_HotReload(t *testing.T) {
 			require.NoError(t, store.Save(ctx, userID, p))
 		}
 
-		// 3. Verify can trade (3 < 5)
 		canTrade, _, err := risk.CanTrade(ctx, userID, 10.0, 0.0)
 		assert.NoError(t, err)
 		assert.True(t, canTrade)
 
-		// 4. Update limit to 2 via Hot-Reload
 		set2 := NewDefaultSettings(userID)
 		set2.MaxOpenPositions = 2
 		risk.HandleSettingsUpdate(ctx, set2)
 
-		// 5. Verify blocked immediately (3 > 2)
 		canTrade2, reason, err := risk.CanTrade(ctx, userID, 10.0, 0.0)
 		assert.NoError(t, err)
 		assert.False(t, canTrade2)
@@ -777,18 +759,15 @@ func TestRisk_HotReload(t *testing.T) {
 		set.MaxExposure = 10000.0
 		risk.HandleSettingsUpdate(ctx, set)
 
-		// 2. Verify 500 size is allowed
 		canTrade, _, err := risk.CanTrade(ctx, userID, 500.0, 0.0)
 		assert.NoError(t, err)
 		assert.True(t, canTrade)
 
-		// 3. Update limit to 1% (100) via Hot-Reload
 		set2 := NewDefaultSettings(userID)
 		set2.RiskLimitPct = 1.0
 		set2.MaxExposure = 10000.0
 		risk.HandleSettingsUpdate(ctx, set2)
 
-		// 4. Verify 500 size is now blocked
 		canTrade2, reason, err := risk.CanTrade(ctx, userID, 500.0, 0.0)
 		assert.NoError(t, err)
 		assert.False(t, canTrade2)
@@ -805,19 +784,16 @@ func TestRisk_CanTradeSetup(t *testing.T) {
 		store := NewMemPositionStore()
 		risk := NewRisk(store, settingsStore, publisher)
 
-		// Nil setup
 		allowed, reason, err := risk.CanTradeSetup(ctx, nil, 100.0)
 		assert.False(t, allowed)
 		assert.Equal(t, "setup is nil", reason)
 		assert.ErrorIs(t, err, ErrNilSetup)
 
-		// Empty UserID
 		allowed, reason, err = risk.CanTradeSetup(ctx, &Setup{Symbol: "BTCUSDT"}, 100.0)
 		assert.False(t, allowed)
 		assert.Equal(t, "user ID cannot be empty", reason)
 		assert.ErrorIs(t, err, ErrUserIDEmpty)
 
-		// Empty Symbol
 		allowed, reason, err = risk.CanTradeSetup(ctx, &Setup{UserID: "u1"}, 100.0)
 		assert.False(t, allowed)
 		assert.Equal(t, "symbol cannot be empty", reason)
@@ -879,7 +855,6 @@ func TestRisk_CanTradeSetup(t *testing.T) {
 		set.MaxOpenPositions = 5
 		require.NoError(t, settingsStore.SaveSettings(ctx, set))
 
-		// Open position on BTCUSDT
 		pos := &Position{
 			ID:            "p-btc-1",
 			UserID:        userID,
@@ -1092,10 +1067,9 @@ func TestRisk_CanTradeSetup(t *testing.T) {
 
 		set := NewDefaultSettings(userID)
 		set.MaxOpenPositions = 10
-		set.MaxDirectionalClusterPct = 70.0 // 70% max
+		set.MaxDirectionalClusterPct = 70.0
 		require.NoError(t, settingsStore.SaveSettings(ctx, set))
 
-		// Add 3 open positions: 2 LONG, 1 SHORT
 		p1 := &Position{ID: "p1", UserID: userID, Symbol: "BTCUSDT", Side: PositionSideLong, Status: PositionStatusOpen, Notional: 100.0}
 		p2 := &Position{ID: "p2", UserID: userID, Symbol: "ETHUSDT", Side: PositionSideLong, Status: PositionStatusOpen, Notional: 100.0}
 		p3 := &Position{ID: "p3", UserID: userID, Symbol: "SOLUSDT", Side: PositionSideShort, Status: PositionStatusOpen, Notional: 100.0}
@@ -1226,10 +1200,8 @@ func TestRisk_SizeFor_ConvictionOverridesConfidence(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, 5000.0, size)
 
-	// The caller's setup is not modified.
 	assert.Equal(t, 0.05, setup.Confidence)
 
-	// An alpha composite in Analytics overrides the conviction argument.
 	alphaSetup := &Setup{
 		UserID:     userID,
 		Confidence: 0.05,

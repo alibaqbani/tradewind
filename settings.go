@@ -25,55 +25,50 @@ const (
 // Start from NewDefaultSettings; the zero value is not valid (it fails
 // validation, for example with no initial funds).
 type Settings struct {
-	ID                   string  `json:"id"`
-	UserID               string  `json:"user_id"`
-	RiskLimitPct         float64 `json:"risk_limit_pct"`
-	DailyLossLimitPct    float64 `json:"daily_loss_limit_pct"`
-	MaxOpenPositions     int     `json:"max_open_positions"`
-	MaxExposure          float64 `json:"max_exposure"`
-	MaxDrawdown          float64 `json:"max_drawdown"`
-	ConsecutiveLossLimit int     `json:"consecutive_loss_limit"`
-	Slippage             float64 `json:"slippage"`
-	MakerFeeRate         float64 `json:"maker_fee_rate"`
-	TakerFeeRate         float64 `json:"taker_fee_rate"`
-	// Position Protection
-	AutoBreakevenEnabled      bool     `json:"auto_breakeven_enabled"`
-	AutoBreakevenTriggerPct   float64  `json:"auto_breakeven_trigger_pct"`
-	TrailingStopEnabled       bool     `json:"trailing_stop_enabled"`
-	TrailingStopTriggerPct    float64  `json:"trailing_stop_trigger_pct"`
-	TrailingStopATRMultiplier float64  `json:"trailing_stop_atr_multiplier"`
-	OFIGuardEnabled           bool     `json:"ofi_guard_enabled"`
-	ExchangeName              string   `json:"exchange_name"`
-	Symbols                   []string `json:"symbols"`
-	InitialFunds              float64  `json:"initial_funds"`
-	// Risk Profile & Operational Parameters
-	RiskProfilePreset  RiskProfilePreset `json:"risk_profile_preset"`
-	MinRiskRewardRatio float64           `json:"min_risk_reward_ratio"`
-	// Behavioral Throttles
-	WinStreakSizeThreshold     int     `json:"win_streak_size_threshold"`
-	LossStreakSizeThreshold    int     `json:"loss_streak_size_threshold"`
-	LossStreakPauseThreshold   int     `json:"loss_streak_pause_threshold"`
-	WinStreakReductionPct      float64 `json:"win_streak_reduction_pct"`
-	LossStreakReductionPct     float64 `json:"loss_streak_reduction_pct"`
-	BehavioralPauseDurationMin int     `json:"behavioral_pause_duration_min"`
-	MaxPositionsPerSymbol      int     `json:"max_positions_per_symbol"`
-	MaxSymbolExposurePct       float64 `json:"max_symbol_exposure_pct"`
-	PyramidingAllowed          bool    `json:"pyramiding_allowed"`
-	PyramidingMinRMultiple     float64 `json:"pyramiding_min_r_multiple"`
-	MaxDirectionalClusterPct   float64 `json:"max_directional_cluster_pct"`
-	// Smart Drawdown Defense
-	SmartDrawdownDefenseEnabled bool    `json:"smart_drawdown_defense_enabled"`
-	LossStreakSniperThreshold   float64 `json:"loss_streak_sniper_threshold"`
-	LossStreakDecayRate         float64 `json:"loss_streak_decay_rate"`
-	PerSymbolQuarantineEnabled  bool    `json:"per_symbol_quarantine_enabled"`
-	ShadowRecoveryEnabled       bool    `json:"shadow_recovery_enabled"`
-	// Confidence & Sizing Control
-	ConfidenceThreshold  float64   `json:"confidence_threshold"`
-	SizingRiskMultiplier float64   `json:"sizing_risk_multiplier"`
-	UpdatedAt            time.Time `json:"updated_at"`
+	ID                          string            `json:"id"`
+	UserID                      string            `json:"user_id"`
+	RiskLimitPct                float64           `json:"risk_limit_pct"`
+	DailyLossLimitPct           float64           `json:"daily_loss_limit_pct"`
+	MaxOpenPositions            int               `json:"max_open_positions"`
+	MaxExposure                 float64           `json:"max_exposure"`
+	MaxDrawdown                 float64           `json:"max_drawdown"`
+	ConsecutiveLossLimit        int               `json:"consecutive_loss_limit"`
+	Slippage                    float64           `json:"slippage"`
+	MakerFeeRate                float64           `json:"maker_fee_rate"`
+	TakerFeeRate                float64           `json:"taker_fee_rate"`
+	AutoBreakevenEnabled        bool              `json:"auto_breakeven_enabled"`
+	AutoBreakevenTriggerPct     float64           `json:"auto_breakeven_trigger_pct"`
+	TrailingStopEnabled         bool              `json:"trailing_stop_enabled"`
+	TrailingStopTriggerPct      float64           `json:"trailing_stop_trigger_pct"`
+	TrailingStopATRMultiplier   float64           `json:"trailing_stop_atr_multiplier"`
+	OFIGuardEnabled             bool              `json:"ofi_guard_enabled"`
+	ExchangeName                string            `json:"exchange_name"`
+	Symbols                     []string          `json:"symbols"`
+	InitialFunds                float64           `json:"initial_funds"`
+	RiskProfilePreset           RiskProfilePreset `json:"risk_profile_preset"`
+	MinRiskRewardRatio          float64           `json:"min_risk_reward_ratio"`
+	WinStreakSizeThreshold      int               `json:"win_streak_size_threshold"`
+	LossStreakSizeThreshold     int               `json:"loss_streak_size_threshold"`
+	LossStreakPauseThreshold    int               `json:"loss_streak_pause_threshold"`
+	WinStreakReductionPct       float64           `json:"win_streak_reduction_pct"`
+	LossStreakReductionPct      float64           `json:"loss_streak_reduction_pct"`
+	BehavioralPauseDurationMin  int               `json:"behavioral_pause_duration_min"`
+	MaxPositionsPerSymbol       int               `json:"max_positions_per_symbol"`
+	MaxSymbolExposurePct        float64           `json:"max_symbol_exposure_pct"`
+	PyramidingAllowed           bool              `json:"pyramiding_allowed"`
+	PyramidingMinRMultiple      float64           `json:"pyramiding_min_r_multiple"`
+	MaxDirectionalClusterPct    float64           `json:"max_directional_cluster_pct"`
+	SmartDrawdownDefenseEnabled bool              `json:"smart_drawdown_defense_enabled"`
+	LossStreakSniperThreshold   float64           `json:"loss_streak_sniper_threshold"`
+	LossStreakDecayRate         float64           `json:"loss_streak_decay_rate"`
+	PerSymbolQuarantineEnabled  bool              `json:"per_symbol_quarantine_enabled"`
+	ShadowRecoveryEnabled       bool              `json:"shadow_recovery_enabled"`
+	ConfidenceThreshold         float64           `json:"confidence_threshold"`
+	SizingRiskMultiplier        float64           `json:"sizing_risk_multiplier"`
+	UpdatedAt                   time.Time         `json:"updated_at"`
 }
 
-// ValidationError represents a collection of validation violations.
+// ValidationError is the error Settings.Validate returns when settings fail validation, carrying every violation as a string in Details; its Error string is only the generic "validation failed", so callers must read Details for the reasons.
 type ValidationError struct {
 	Details []string `json:"details"`
 }
@@ -179,7 +174,8 @@ func (s *Settings) validateOperationalLimits(limits Limits) []string {
 	return details
 }
 
-// ApplyPreset updates financial risk parameters based on the chosen RiskProfilePreset.
+// ApplyPreset records preset and overwrites RiskLimitPct, DailyLossLimitPct, MinRiskRewardRatio, MaxOpenPositions, and MaxSymbolExposurePct with that profile's fixed values;
+// Custom only records the preset and preserves the current values.
 func (s *Settings) ApplyPreset(preset RiskProfilePreset) {
 	s.RiskProfilePreset = preset
 	switch preset {
@@ -285,8 +281,7 @@ func (s *Settings) validateSymbolSupport(limits Limits, supportedSymbols []strin
 		details = append(details, fmt.Sprintf("too many symbols: maximum is %d", limits.MaxActiveSymbols))
 	}
 
-	// Check if symbols exist on exchange, when a market list is
-	// supplied. Without one, symbols cannot be validated, so setting
+	// Without a market list, symbols cannot be validated, so setting
 	// symbols is rejected: the caller must supply a market list.
 	if len(supportedSymbols) > 0 {
 		supportedMap := make(map[string]bool)
@@ -305,10 +300,7 @@ func (s *Settings) validateSymbolSupport(limits Limits, supportedSymbols []strin
 	return details
 }
 
-// NewDefaultSettings returns a Settings struct with reasonable default values.
-// The user ID is optional: the previous implementation took it as a required argument, but
-// the shared sizer calls NewDefaultSettings() with no arguments, so the
-// parameter is variadic and both call forms compile.
+// NewDefaultSettings returns Settings with default values; the user ID is optional (variadic), so both NewDefaultSettings() and NewDefaultSettings(userID) compile.
 func NewDefaultSettings(userID ...string) *Settings {
 	var id string
 	if len(userID) > 0 {

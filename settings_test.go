@@ -282,7 +282,7 @@ func TestSettings_Validate(t *testing.T) {
 				Symbols:                   []string{"BTCUSDT"},
 				InitialFunds:              10000,
 			},
-			support:     []string{}, // Empty support list
+			support:     []string{},
 			expectedErr: true,
 		},
 		{

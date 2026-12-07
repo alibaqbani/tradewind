@@ -27,19 +27,14 @@ type Risk struct {
 	publisher     EventPublisher
 	sizer         Sizer
 
-	// Technical Kill Switch (Global)
 	killSwitch *KillSwitch
 
-	// Circuit Breaker (Multi-tenant aware)
 	circuitBreaker *CircuitBreaker
 
-	// Behavioral Throttles
 	throttler *Throttler
 
-	// Shadow Recovery Engine
 	shadowEngine *ShadowRecoveryEngine
 
-	// Cache for per-user breaker status
 	userStates map[string]*userRiskState
 }
 
@@ -50,7 +45,6 @@ type userRiskState struct {
 	halted            bool
 	reason            string
 
-	// Behavioral State
 	sizeMultiplier    float64
 	behavioralHalt    bool
 	behavioralUntil   time.Time
@@ -71,7 +65,7 @@ func (m *Risk) ensureStore() PositionStore {
 	return m.positionStore
 }
 
-// RiskOption configures a Risk manager.
+// RiskOption is a functional option passed to NewRisk; WithSizer is the only one, supplying a custom Sizer, and without it the risk manager uses DefaultSizer.
 type RiskOption func(*Risk)
 
 // WithSizer supplies the Sizer the risk manager uses for position
@@ -85,10 +79,9 @@ func WithSizer(sizer Sizer) RiskOption {
 	}
 }
 
-// NewRisk creates a new Risk manager with the given stores and publisher.
-// The publisher may be nil: with a nil publisher no risk events are
-// published. Options configure it; WithSizer supplies a custom Sizer, and without
-// one the risk manager uses DefaultSizer.
+// NewRisk creates a new Risk manager with the given stores and
+// publisher. The publisher may be nil: with a nil publisher no risk
+// events are published.
 func NewRisk(store PositionStore, settingsStore SettingsStore, publisher EventPublisher, opts ...RiskOption) *Risk {
 	if store == nil || isNilStore(store) {
 		store = NewMemPositionStore()
@@ -141,7 +134,7 @@ func (m *Risk) ShadowRecoveryEngine() *ShadowRecoveryEngine {
 	return m.shadowEngine
 }
 
-// KillSwitch returns the technical kill switch instance.
+// KillSwitch returns the technical kill switch built with this Risk, so callers can halt, resume, or read halt state directly; a nil receiver returns nil.
 func (m *Risk) KillSwitch() *KillSwitch {
 	if m == nil {
 		return nil
@@ -150,7 +143,7 @@ func (m *Risk) KillSwitch() *KillSwitch {
 	return m.killSwitch
 }
 
-// Halt manually halts the system via the kill switch.
+// Halt halts through the kill switch with the given reason and haltType, and does nothing when the receiver or its kill switch is nil.
 func (m *Risk) Halt(ctx context.Context, reason, haltType string) {
 	if m == nil || m.killSwitch == nil {
 		return
@@ -158,7 +151,7 @@ func (m *Risk) Halt(ctx context.Context, reason, haltType string) {
 	m.killSwitch.Halt(ctx, reason, haltType)
 }
 
-// Resume manually resumes trading via the kill switch.
+// Resume clears every cached per-user risk state and resumes the kill switch; a nil receiver is a no-op.
 func (m *Risk) Resume(ctx context.Context) {
 	if m == nil {
 		return
@@ -182,7 +175,7 @@ func (m *Risk) ResetUserState(userID string) {
 	m.mu.Unlock()
 }
 
-// IsHalted returns the current halt status and reason.
+// IsHalted reports the kill switch's halt status and reason, or false and an empty reason when the receiver or its kill switch is nil.
 func (m *Risk) IsHalted() (halted bool, reason string) {
 	if m == nil || m.killSwitch == nil {
 		return false, ""
@@ -191,7 +184,7 @@ func (m *Risk) IsHalted() (halted bool, reason string) {
 	return m.killSwitch.IsHalted()
 }
 
-// SizeMultiplier returns the current behavioral size multiplier for a user.
+// SizeMultiplier returns the cached behavioural size multiplier for userID, defaulting to 1.0 for a nil receiver, an unknown user, or a stored multiplier of zero or less.
 func (m *Risk) SizeMultiplier(userID string) float64 {
 	if m == nil {
 		return 1.0
@@ -207,13 +200,12 @@ func (m *Risk) SizeMultiplier(userID string) float64 {
 	return state.sizeMultiplier
 }
 
-// OpenPositions returns all open positions for a given exchange and symbol.
+// OpenPositions returns open positions for exchange and symbol across all users, listing by symbol first and then filtering by Exchange; a nil receiver returns nil, nil.
 func (m *Risk) OpenPositions(ctx context.Context, exchange, symbol string) ([]*Position, error) {
 	if m == nil {
 		return nil, nil
 	}
 	store := m.ensureStore()
-	// Multi-Tenancy: Passing empty userID to list across all users
 	positions, err := store.ListOpenBySymbol(ctx, "", symbol)
 	if err != nil {
 		LogError(ctx, "Failed to check for open positions by symbol", "symbol", symbol, "error", err)
@@ -231,7 +223,7 @@ func (m *Risk) OpenPositions(ctx context.Context, exchange, symbol string) ([]*P
 	return results, nil
 }
 
-// HasPosition returns true if there is an open position for the given exchange and symbol.
+// HasPosition reports whether any open position exists for exchange and symbol, returning false with the listing error when the lookup fails.
 func (m *Risk) HasPosition(ctx context.Context, exchange, symbol string) (bool, error) {
 	positions, err := m.OpenPositions(ctx, exchange, symbol)
 	if err != nil {
@@ -262,8 +254,7 @@ func (m *Risk) ClosePosition(ctx context.Context, userID, id string, price float
 		Timestamp: time.Now().UTC(),
 	}
 
-	// We need the symbol for routing. If it's empty, the executor will attempt to resolve it.
-	// But ideally we should fetch it from the store if possible.
+	// The symbol is needed for routing; when it is empty, the executor attempts to resolve it.
 	store := m.ensureStore()
 	p, err := store.Get(ctx, userID, id)
 	if err == nil && p != nil {
@@ -277,7 +268,7 @@ func (m *Risk) ClosePosition(ctx context.Context, userID, id string, price float
 	return m.publisher.PublishPositionCloseRequest(ctx, req)
 }
 
-// HandleSettingsUpdate updates the internal settings cache for a user.
+// HandleSettingsUpdate replaces the cached settings for the user in set, so later risk checks use the new values without refetching; a nil set is ignored.
 func (m *Risk) HandleSettingsUpdate(ctx context.Context, set *Settings) {
 	if set == nil {
 		return
@@ -394,9 +385,8 @@ func (m *Risk) performThrottleCheck(ctx context.Context, userID string, state *u
 	return false, "", nil
 }
 
-// CanTrade checks if a new trade can be placed based on risk limits for a specific user.
-// The price argument (if > 0) is used to convert base asset quantity/size to quote notional if size is given in base units,
-// or directly as requested trade notional if size is already in quote currency.
+// CanTrade checks whether a new trade can be placed under the risk limits for a user.
+// The price argument (if > 0) converts a base-unit size to quote notional; when size is already in quote currency, it is the trade notional directly.
 func (m *Risk) CanTrade(ctx context.Context, userID string, size, price float64) (allowed bool, reason string, err error) {
 	if m == nil {
 		return true, "", nil
@@ -432,7 +422,6 @@ func (m *Risk) CanTrade(ctx context.Context, userID string, size, price float64)
 		return false, fmt.Sprintf("Maximum number of open positions (%d) reached", userSettings.MaxOpenPositions), nil
 	}
 
-	// Requested trade size in quote currency notional
 	tradeNotional := size
 
 	// 2. Enforce maximum single position size (in quote notional)
@@ -735,7 +724,7 @@ func applyFixedFractionalRisk(targetSize float64, setup *Setup, userSettings *Se
 	}
 
 	stopDistancePct := math.Abs(entryPrice-stopLossPrice) / entryPrice
-	if stopDistancePct < 0.002 { // minimum 0.2% distance
+	if stopDistancePct < 0.002 {
 		return targetSize
 	}
 
@@ -873,13 +862,12 @@ func (m *Risk) SizeFor(ctx context.Context, setup *Setup, conviction float64) (f
 		accountEquity = 10000.0
 	}
 
-	// The previous implementation applied the behavioral size multiplier inside the
-	// volatility-scaled calculation. That calculation is now a
-	// package-level function with no access to per-user state, so the
-	// multiplier is folded into the equity passed to the sizer: sizing
-	// is linear in equity, so this reproduces the previous implementation's result
-	// exactly for the default sizer (multiplier applied before the
-	// fixed-fractional cap and exposure boundaries).
+	// The behavioral size multiplier used to be applied inside the
+	// volatility-scaled calculation, which is now a package-level function
+	// with no per-user state, so it is folded into the equity passed to the
+	// sizer. Sizing is linear in equity, so this reproduces the original
+	// result exactly for the default sizer (the multiplier is applied before
+	// the fixed-fractional cap and exposure boundaries).
 	accountEquity *= m.SizeMultiplier(setup.UserID)
 
 	// The conviction argument is the conviction for this call: size

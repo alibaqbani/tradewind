@@ -8,8 +8,7 @@ import (
 	"time"
 )
 
-// RiskEnforcer monitors open positions and enforces Stop-Loss and Take-Profit thresholds.
-// It is safe for concurrent use. The zero value is not usable; use NewRiskEnforcer.
+// RiskEnforcer is safe for concurrent use. The zero value is not usable; use NewRiskEnforcer.
 type RiskEnforcer struct {
 	posManager    EnforcerPositionManager
 	bus           EnforcerBus
@@ -24,7 +23,7 @@ type RiskEnforcer struct {
 	wg            sync.WaitGroup
 }
 
-// NewRiskEnforcer creates a new RiskEnforcer.
+// NewRiskEnforcer wires a RiskEnforcer to pm for position reads and bus for position events, without validating either; Start is what first uses the position manager.
 func NewRiskEnforcer(pm EnforcerPositionManager, bus EnforcerBus) *RiskEnforcer {
 	return &RiskEnforcer{
 		posManager: pm,
@@ -94,7 +93,7 @@ type protectionParams struct {
 func (re *RiskEnforcer) getProtectionParams(ctx context.Context, p *Position) protectionParams {
 	params := protectionParams{
 		autoBEEnabled:          true,
-		autoBETriggerPct:       0.0030, // 0.30% buffer, same as NewDefaultSettings
+		autoBETriggerPct:       0.0030, // same as NewDefaultSettings
 		trailingStopEnabled:    false,
 		trailingStopTriggerPct: 0.0060,
 		trailingStopATRMult:    1.50,
@@ -172,8 +171,7 @@ func (re *RiskEnforcer) evaluateBreakevenProtection(ctx context.Context, p *Posi
 	}
 }
 
-// resolveTrailingStopATRMult returns the trailing-stop ATR multiplier.
-// It is always the configured static multiplier.
+// resolveTrailingStopATRMult returns the configured static trailing-stop ATR multiplier.
 func resolveTrailingStopATRMult(params protectionParams) float64 {
 	return params.trailingStopATRMult
 }
@@ -238,7 +236,8 @@ func (re *RiskEnforcer) getPrice(symbol string) (float64, bool) {
 	return price, ok
 }
 
-// Start runs the background monitoring loop.
+// Start loads every open position into the enforcement cache, subscribes to position events when a bus is set, then re-checks cached positions once a second until ctx ends, when it waits for pending liquidations and returns ctx.Err();
+// initialisation failures are only logged, never returned.
 func (re *RiskEnforcer) Start(ctx context.Context) error {
 	LogInfo(ctx, "Risk Enforcer Started")
 
