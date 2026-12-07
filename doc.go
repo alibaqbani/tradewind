@@ -19,15 +19,19 @@
 //   - risk, circuit_breaker, kill_switch, shadow, throttles,
 //     default_sizer: risk controls (circuit breaker, kill switch,
 //     throttling, shadow recovery) and the DefaultSizer.
-//   - adapter, enforcer: the simulated adapter and the risk enforcer
-//     that wire the engine, positions and risk together.
+//   - adapter: the simulated adapter wires the engine, positions
+//     and risk together.
+//   - enforcer: the risk enforcer, wired in by the host: construct
+//     it with NewRiskEnforcer, feed it prices with OnPriceUpdate,
+//     and run Start.
 //   - exchange: the Exchange interface, the live-trading port a host
 //     implements with its own venue client; the simulated adapter
 //     implements it against the paper engine, so one code path serves
 //     paper and live.
-//   - market, position, settings, setup, limits, interfaces, stores:
-//     shared types, interfaces, in-memory stores, settings, limits,
-//     market data types, errors and the Logger interface.
+//   - market, position, settings, setup, sizer, types, limits,
+//     interfaces, stores: shared types, interfaces, in-memory stores,
+//     settings, limits, the Sizer interface, market data types, errors
+//     (including the Err* sentinels) and the Logger interface.
 //
 // The backtest subpackage (github.com/alibaqbani/tradewind/backtest)
 // replays historical candles through a host strategy against the same

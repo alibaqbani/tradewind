@@ -20,10 +20,13 @@ go mod tidy
 Run these before opening a pull request:
 
 ```sh
-go build ./...
+gofmt -l .
 go vet ./...
-test -z "$(gofmt -l .)"
-go test -race -count=1 ./...
+go mod tidy && git diff --exit-code go.mod go.sum
+go test -race -count=1 -coverprofile=cover.out ./...
+go run ./examples/quickstart
+go run ./examples/backtest
+go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 golangci-lint run ./...
 ```
 
@@ -31,20 +34,24 @@ golangci-lint run ./...
 CI runs the same config. Keep `go.mod` and `go.sum` tidy
 (`go mod tidy` must produce no diff).
 
-There is deliberately no Makefile: the five commands above are the
-whole workflow, and they are the same commands CI runs.
+There is deliberately no Makefile: the commands above are the whole
+workflow, and they are the same commands CI runs. CI has no separate
+`go build` step — the test run builds every package.
 
 ## Code style
 
 - `gofmt` everywhere; no unnecessary comments (one-line why-comments only).
 - Every exported identifier needs a doc comment that starts with its
   name and is a complete sentence. Document the zero value and
-  concurrency safety where they matter.
+  concurrency safety where they matter. Exported struct fields are the
+  exception: document a field where its name alone does not explain it.
 - Keep the exported surface small: if a helper does not need to be
   public, keep it unexported. Do not add new exported names without a
   reason a consumer would use them.
-- Errors are values: return them, wrap with `%w` when adding context,
-  never discard with `_`. Error strings are lowercase and unpunctuated.
+- Errors are values: return them, wrap with `%w` when adding context.
+  Discarding with `_ =` is allowed only on best-effort publish, save
+  and close paths, where there is no caller to report the failure to.
+  Error strings are lowercase and unpunctuated.
 - No live order code, exchange API keys, secrets, strategies or
   signals — this library is paper-trading only. See the
   ["What is NOT in this repo"](README.md#what-it-is-not)
