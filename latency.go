@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math/rand"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -28,25 +27,23 @@ type ExchangeProfile struct {
 	StdDev time.Duration
 }
 
-// Pre-defined exchange profiles.
-var (
-	profileBinance = ExchangeProfile{
-		Name:   "Binance",
-		Mean:   25 * time.Millisecond,
-		StdDev: 5 * time.Millisecond,
-	}
-)
+// DefaultLatencyProfile is the latency profile used for a venue with
+// no pre-defined profile. Its values are the Binance profile (25ms
+// mean, 5ms standard deviation); a host whose venue differs should
+// set LatencyConfig.Profile directly instead of relying on the default.
+var DefaultLatencyProfile = ExchangeProfile{
+	Name:   "Binance",
+	Mean:   25 * time.Millisecond,
+	StdDev: 5 * time.Millisecond,
+}
 
 // LatencyProfile returns the exchange profile for the specified exchange.
-// Binance is currently the only pre-defined profile; any other name falls
-// back to it. This default is temporary until the exchange decision is made.
+// Binance is currently the only pre-defined profile; any other name
+// returns DefaultLatencyProfile. The fallback is deliberate, not a
+// silent match: an unknown venue gets the default numbers, and a host
+// that needs exact latency for another venue sets LatencyConfig.Profile.
 func LatencyProfile(exchange string) ExchangeProfile {
-	switch strings.ToLower(exchange) {
-	case "binance":
-		return profileBinance
-	default:
-		return profileBinance
-	}
+	return DefaultLatencyProfile
 }
 
 // LatencyConfig configures a LatencyBuffer instance.

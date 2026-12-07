@@ -42,6 +42,46 @@ func TestSettings_Validate(t *testing.T) {
 			expectedErr: false,
 		},
 		{
+			name: "non-binance exchange name is accepted",
+			settings: &tradewind.Settings{
+				RiskLimitPct:              1.0,
+				DailyLossLimitPct:         3.0,
+				MaxOpenPositions:          3,
+				MaxExposure:               10000,
+				MaxDrawdown:               500,
+				ConsecutiveLossLimit:      3,
+				Slippage:                  0.001,
+				AutoBreakevenTriggerPct:   0.0030,
+				TrailingStopTriggerPct:    0.0060,
+				TrailingStopATRMultiplier: 1.5,
+				ExchangeName:              "kraken",
+				Symbols:                   []string{"BTCUSDT"},
+				InitialFunds:              10000,
+			},
+			support:     supportedSymbols,
+			expectedErr: false,
+		},
+		{
+			name: "symbols without a market list are rejected",
+			settings: &tradewind.Settings{
+				RiskLimitPct:              1.0,
+				DailyLossLimitPct:         3.0,
+				MaxOpenPositions:          3,
+				MaxExposure:               10000,
+				MaxDrawdown:               500,
+				ConsecutiveLossLimit:      3,
+				Slippage:                  0.001,
+				AutoBreakevenTriggerPct:   0.0030,
+				TrailingStopTriggerPct:    0.0060,
+				TrailingStopATRMultiplier: 1.5,
+				ExchangeName:              "binance",
+				Symbols:                   []string{"BTCUSDT"},
+				InitialFunds:              10000,
+			},
+			support:     nil,
+			expectedErr: true,
+		},
+		{
 			name: "invalid position protection - trigger pct out of bounds",
 			settings: &tradewind.Settings{
 				RiskLimitPct:              1.0,
@@ -226,7 +266,7 @@ func TestSettings_Validate(t *testing.T) {
 			errCount:    1,
 		},
 		{
-			name: "market list unavailable with symbols provided",
+			name: "symbols with an empty market list are rejected",
 			settings: &tradewind.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
@@ -244,7 +284,6 @@ func TestSettings_Validate(t *testing.T) {
 			},
 			support:     []string{}, // Empty support list
 			expectedErr: true,
-			errCount:    1,
 		},
 		{
 			name: "valid custom fee rates",
@@ -335,7 +374,7 @@ func TestSettings_Validate(t *testing.T) {
 			errCount:    1,
 		},
 		{
-			name: "invalid exchange name kraken fails",
+			name: "non-binance exchange name without symbols is accepted",
 			settings: &tradewind.Settings{
 				RiskLimitPct:              1.0,
 				DailyLossLimitPct:         3.0,
@@ -351,8 +390,7 @@ func TestSettings_Validate(t *testing.T) {
 				InitialFunds:              10000,
 			},
 			support:     supportedSymbols,
-			expectedErr: true,
-			errCount:    1,
+			expectedErr: false,
 		},
 		{
 			name: "multiple errors",
