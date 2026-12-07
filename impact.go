@@ -45,6 +45,7 @@ func ApplyImpact(
 // Permanent impact: \u0394P_perm = \u03b3 * sgn(side) * (Q / TotalDepth)
 //
 // effectivePrice is basePrice + \u0394P_temp + \u0394P_perm; residualShift is \u0394P_perm, the price shift to persist for subsequent executions.
+// An effective price at or below zero is floored at 1e-8 rather than returned as zero or negative.
 func (c *ImpactConfig) ApplyImpact(
 	basePrice float64,
 	size float64,
