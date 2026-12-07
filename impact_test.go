@@ -215,7 +215,7 @@ func TestConsecutiveExecutionsPermanentShift(t *testing.T) {
 	assert.InDelta(t, shift1, shift2, 1e-6, "Shift for identical order size and depth should be consistent")
 }
 
-func TestEdgeCases_ZeroAndFallbackDepths(t *testing.T) {
+func TestEdgeCases_ZeroDepthAndUnknownSide(t *testing.T) {
 	depthWithZeroTop := &tradewind.Depth{
 		Asks: []tradewind.Level{
 			{Price: 100.0, Quantity: 0.0},
@@ -228,17 +228,19 @@ func TestEdgeCases_ZeroAndFallbackDepths(t *testing.T) {
 	assert.False(t, math.IsNaN(effPrice))
 	assert.False(t, math.IsNaN(shift))
 
-	effPriceUnknown, _, errUnknown := tradewind.ApplyImpact(100.0, 5.0, tradewind.Side("UNKNOWN"), depthWithZeroTop)
-	require.NoError(t, errUnknown)
-	assert.Greater(t, effPriceUnknown, 100.0)
+	// An unknown side is an error, never a silent default to buy.
+	_, _, errUnknown := tradewind.ApplyImpact(100.0, 5.0, tradewind.Side("UNKNOWN"), depthWithZeroTop)
+	require.ErrorIs(t, errUnknown, tradewind.ErrInvalidSide)
 
-	// Fallback to opposite orderbook side when primary side empty
+	// No asks for a buy: only the ask side counts, so the impact is
+	// zero instead of pricing off the bids.
 	depthOnlyBids := &tradewind.Depth{
 		Bids: []tradewind.Level{
 			{Price: 99.0, Quantity: 10.0},
 		},
 	}
-	effPriceFallback, _, errFallback := tradewind.ApplyImpact(100.0, 5.0, tradewind.SideBuy, depthOnlyBids)
-	require.NoError(t, errFallback)
-	assert.Greater(t, effPriceFallback, 100.0)
+	effPriceEmpty, shiftEmpty, errEmpty := tradewind.ApplyImpact(100.0, 5.0, tradewind.SideBuy, depthOnlyBids)
+	require.NoError(t, errEmpty)
+	assert.Equal(t, 100.0, effPriceEmpty)
+	assert.Equal(t, 0.0, shiftEmpty)
 }

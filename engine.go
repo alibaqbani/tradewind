@@ -589,6 +589,13 @@ func (pme *PaperMatchingEngine) matchOrder(ctx context.Context, ord *Order) (*Or
 }
 
 func (pme *PaperMatchingEngine) matchMarketOrder(ctx context.Context, ord *Order, depth *Depth, ob *OrderBook) (*Order, error) {
+	if ord.Side != SideBuy && ord.Side != SideSell {
+		ord.Status = OrderStatusRejected
+		ord.UpdatedAt = time.Now()
+
+		return ord, fmt.Errorf("%w: %q", ErrInvalidSide, ord.Side)
+	}
+
 	vwap, filledQty, _, err := ob.WalkMarketOrder(ord.Side, ord.Quantity)
 	if err != nil && !errors.Is(err, ErrInsufficientLiquidity) {
 		return nil, err
@@ -601,7 +608,13 @@ func (pme *PaperMatchingEngine) matchMarketOrder(ctx context.Context, ord *Order
 		return ord, ErrInsufficientLiquidity
 	}
 
-	effectivePrice, _, _ := pme.impactConfig.ApplyImpact(vwap, filledQty, ord.Side, depth)
+	effectivePrice, _, err := pme.impactConfig.ApplyImpact(vwap, filledQty, ord.Side, depth)
+	if err != nil {
+		ord.Status = OrderStatusRejected
+		ord.UpdatedAt = time.Now()
+
+		return ord, err
+	}
 
 	_, takerRate := pme.feeRatesFor(ctx, ord.UserID)
 	feeAmount := filledQty * effectivePrice * takerRate

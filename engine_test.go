@@ -230,6 +230,31 @@ func TestPaperMatchingEngine_FeeRatesFromSettings(t *testing.T) {
 	})
 }
 
+func TestPaperMatchingEngine_MarketOrderUnknownSideRejected(t *testing.T) {
+	ctx := context.Background()
+	engine := tradewind.NewPaperMatchingEngine(ctx, &tradewind.PaperEngineConfig{
+		LatencyConfig: tradewind.LatencyConfig{
+			LatencyFunc: func() time.Duration { return 0 },
+		},
+	})
+	defer func() { _ = engine.Close() }()
+	require.NoError(t, engine.ApplyDepth(createTestDepth("BTCUSDT", 50000.0, 50100.0)))
+
+	order := &tradewind.Order{
+		ID:        "mkt-bad-side",
+		UserID:    "user-1",
+		Symbol:    "BTCUSDT",
+		Side:      tradewind.Side("BOGUS"),
+		Type:      tradewind.OrderTypeMarket,
+		Quantity:  1.0,
+		Status:    tradewind.OrderStatusNew,
+		CreatedAt: time.Now(),
+	}
+	rejected, err := engine.ExecuteOrderDirect(ctx, order)
+	require.ErrorIs(t, err, tradewind.ErrInvalidSide)
+	require.Equal(t, tradewind.OrderStatusRejected, rejected.Status)
+}
+
 func TestPaperMatchingEngine_MarketOrderPartialFillCancelsRemainder(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -249,6 +249,11 @@ the `PositionStore` interface.
 
 ### Fixed
 
+- The market-impact calculator no longer defaults an unknown side to
+  buy, and never prices off the opposite side's depth: `ApplyImpact`
+  returns `ErrInvalidSide` for any side other than BUY or SELL, and a
+  buy with no asks (or a sell with no bids) has zero impact. A market
+  order with an unknown side is rejected instead of filling.
 - A breakeven trade in a backtest (PnL exactly 0) no longer counts as
   a loss: it is neither a win nor a loss, and `WinRate` is wins over
   wins plus losses. A scratch trade used to drag the win rate down.
