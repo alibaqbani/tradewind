@@ -34,6 +34,8 @@ type MarginTier struct {
 }
 
 // DefaultMarginTiers returns five tiers from 0.5% maintenance margin at up to 125x leverage for notionals under 50,000 to 10% at 10x above 10,000,000.
+// The table is Binance's USD-M BTCUSDT tier table verbatim (boundaries 50,000/250,000/1,000,000/10,000,000; rates 0.5%/1%/2.5%/5%/10%; leverages 125x/100x/50x/20x/10x).
+// A host trading another venue, another asset, or spot gets Binance-BTC liquidation prices by default; override with WithMarginTiers for any other venue or asset.
 func DefaultMarginTiers() []MarginTier {
 	return []MarginTier{
 		{
