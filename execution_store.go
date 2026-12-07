@@ -75,7 +75,7 @@ func (s *MemOrderStore) ListOrders(_ context.Context, userID string) ([]*Order, 
 }
 
 // ListOpenOrders returns copies of the user's orders with status NEW
-// or PARTIALLY_FILLED.
+// or PARTIALLY_FILLED, in no particular order: the store ranges over a map.
 func (s *MemOrderStore) ListOpenOrders(_ context.Context, userID string) ([]*Order, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
