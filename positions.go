@@ -633,6 +633,7 @@ func (m *Positions) applyPartialCloseState(p *Position, closeQty, resolvedPrice 
 	p.UpdatedAt = time.Now()
 
 	partialPos := *p
+	partialPos.ID = uuid.NewString() // New ID: the store keys by ID, and the original still belongs to the open remainder.
 	partialPos.Status = PositionStatusClosed
 	partialPos.Quantity = closeQty
 	partialPos.Size = closeQty
@@ -646,12 +647,15 @@ func (m *Positions) applyPartialCloseState(p *Position, closeQty, resolvedPrice 
 	return partialPos
 }
 
-func (m *Positions) savePartialClose(ctx context.Context, userID string, p, partialPos *Position, reason string) error {
+func (m *Positions) savePartialClose(ctx context.Context, userID string, p, partialPos *Position) error {
 	store := m.ensureStore()
 
 	return store.WithTx(ctx, func(txCtx context.Context) error {
 		if err := store.Save(txCtx, userID, p); err != nil {
 			return fmt.Errorf("failed to save partially closed position: %w", err)
+		}
+		if err := store.Save(txCtx, userID, partialPos); err != nil {
+			return fmt.Errorf("failed to save closed leg of partial close: %w", err)
 		}
 
 		return nil
@@ -698,11 +702,18 @@ func (m *Positions) ClosePartialPosition(ctx context.Context, userID, id string,
 	partialPos := m.applyPartialCloseState(p, qty, resolvedPrice, metrics)
 	partialPos.CloseReason = reason
 
-	if err := m.savePartialClose(ctx, userID, p, &partialPos, reason); err != nil {
+	if err := m.savePartialClose(ctx, userID, p, &partialPos); err != nil {
 		return nil, err
 	}
 
 	m.publishPositionUpdated(ctx, p, "Failed to publish POSITION_UPDATED on partial close")
+
+	// The closed leg is a closed position in its own right, so it gets a CLOSED event alongside the remainder's UPDATED event.
+	if m.publisher != nil {
+		if err := m.publisher.PublishPositionEvent(ctx, &partialPos, EventTypeClosed); err != nil {
+			LogError(ctx, "Failed to publish POSITION_CLOSED on partial close", "error", err, "id", partialPos.ID)
+		}
+	}
 
 	return p, nil
 }

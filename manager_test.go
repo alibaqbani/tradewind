@@ -1097,6 +1097,9 @@ func TestPositions_ClosePartialPosition(t *testing.T) {
 		publisher.On("PublishPositionEvent", ctx, mock.MatchedBy(func(p *Position) bool {
 			return p.ID == "pos-partial-1" && p.Quantity == 1.0 && p.Status == PositionStatusOpen && p.RealizedPnL == 1872.026
 		}), EventTypeUpdated).Return(nil)
+		publisher.On("PublishPositionEvent", ctx, mock.MatchedBy(func(p *Position) bool {
+			return p.ID != "pos-partial-1" && p.Status == PositionStatusClosed && p.Quantity == 1.0 && p.RealizedPnL == 1872.026 && p.CloseReason == "TP1"
+		}), EventTypeClosed).Return(nil)
 
 		res, err := positions.ClosePartialPosition(ctx, userID, pos.ID, exitPrice, closeQty, "TP1")
 		assert.NoError(t, err)
@@ -1113,6 +1116,15 @@ func TestPositions_ClosePartialPosition(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, 1.0, stored.Quantity)
 		assert.Equal(t, PositionStatusOpen, stored.Status)
+
+		closed, err := positions.ListPositionsClosedSince(ctx, userID, time.Now().Add(-time.Hour))
+		assert.NoError(t, err)
+		assert.Len(t, closed, 1)
+		assert.Equal(t, PositionStatusClosed, closed[0].Status)
+		assert.NotEqual(t, "pos-partial-1", closed[0].ID)
+		assert.Equal(t, 1.0, closed[0].Quantity)
+		assert.InDelta(t, 1872.026, closed[0].RealizedPnL, 0.0001)
+		assert.Equal(t, "TP1", closed[0].CloseReason)
 
 		publisher.AssertExpectations(t)
 	})
