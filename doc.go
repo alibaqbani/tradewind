@@ -9,23 +9,21 @@
 // strategy or signal code. Strategies and signals stay in the host
 // application; this library is order-based only.
 //
-// Layout: the implementation lives in five focused subpackages, and this
-// root package re-exports the full v1 API so existing code keeps working
-// unchanged:
+// Layout: one flat package, one import path. Files are named by concern:
 //
-//   - types: shared types, interfaces, in-memory stores, settings,
-//     limits, market data types, errors and the Logger interface.
-//   - engine: the paper-trading engine (order book, queue tracking,
-//     latency, market impact, margin, precision).
+//   - engine, orderbook, queue_tracker, latency, impact, margin,
+//     precision: the paper-trading engine (order matching, order book,
+//     queue tracking, latency, market impact, margin, precision rules).
 //   - positions: position management (open/close/partial close,
 //     stop-loss and take-profit, PnL tracking).
-//   - risk: risk controls (circuit breaker, kill switch, throttling,
-//     correlation caps, shadow recovery) and the DefaultSizer.
-//   - execution: the simulated adapter and the risk enforcer that wire
-//     the engine, positions and risk together.
-//
-// Importing a subpackage directly is supported; the root package is a
-// facade over them, not a second implementation.
+//   - risk, circuit_breaker, kill_switch, shadow, throttles,
+//     default_sizer: risk controls (circuit breaker, kill switch,
+//     throttling, shadow recovery) and the DefaultSizer.
+//   - adapter, enforcer: the simulated adapter and the risk enforcer
+//     that wire the engine, positions and risk together.
+//   - market, position, settings, setup, limits, interfaces, stores:
+//     shared types, interfaces, in-memory stores, settings, limits,
+//     market data types, errors and the Logger interface.
 //
 // State is in memory by default. A restart loses the live order book and
 // open orders; positions survive only if the caller persists them through

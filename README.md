@@ -492,12 +492,9 @@ lands a little above the ask: market impact moves the price.
 
 ## Usage
 
-Five focused packages under one import path. The root package
-re-exports the full v1 API, so `tradewind.NewSimulatedAdapter` and
-friends keep working unchanged; import a subpackage directly
-(`tradewind/types`, `tradewind/engine`, `tradewind/positions`,
-`tradewind/risk`, `tradewind/execution`) when you want only that part.
-For the full API, see the
+One package, one import path. Everything below uses `tradewind`
+directly: `tradewind.NewSimulatedAdapter`, `tradewind.NewPositions`,
+`tradewind.NewRisk`, and so on. For the full API, see the
 [package documentation](https://pkg.go.dev/github.com/alibaqbani/tradewind).
 
 The snippets assume the imports and `ctx` from the quick start. Each
@@ -567,7 +564,8 @@ allowed, reason, err := risk.CanTrade(ctx, "user-1", 1000, 50000)
 
 The risk manager also holds the circuit breaker, kill switch,
 loss-streak throttling, correlation caps and shadow recovery, and sizes
-positions through the `Sizer` interface (see `types` below).
+positions through the `Sizer` interface (see settings, stores, sizing
+below).
 
 ### execution — the simulated adapter
 
@@ -621,28 +619,28 @@ size, err := sizer.CalculateSize(ctx, &tradewind.Setup{
 
 ## Layout
 
-```
-tradewind            root package: the full v1 API, re-exported
-├── types             shared types, interfaces, in-memory stores,
-│                     settings, limits, market data types, errors,
-│                     Logger
-├── engine            paper-trading engine: order book, queue tracking,
-│                     latency, market impact, margin, precision
-├── positions         position management: open/close/partial close,
-│                     stop-loss and take-profit, PnL tracking
-├── risk              circuit breaker, kill switch, throttling,
-│                     correlation caps, shadow recovery, DefaultSizer
-└── execution         simulated adapter and risk enforcer
-```
+One flat package, files named by concern:
 
-The dependency direction is one-way: `types` is the leaf every other
-package builds on; `engine` and `positions` build on `types`; `risk`
-builds on `types` and `positions`; `execution` builds on all four. There
-are no import cycles. Two helpers are intentionally duplicated rather
-than shared across packages: `isNilStore` (in `positions` and `risk`,
-unexported in both) and the logging helpers, which live in `types` as
-`LogError`/`LogWarn`/`LogInfo`/`LogActivity` so all subpackages share the
-one logger installed with `SetLogger`.
+- Engine: `engine.go`, `orderbook.go`, `queue_tracker.go`,
+  `latency.go`, `impact.go`, `margin.go`, `precision.go` — order
+  matching, order book, queue tracking, latency, market impact,
+  margin, precision rules.
+- Positions: `positions.go` — open/close/partial close, stop-loss
+  and take-profit, PnL tracking.
+- Risk: `risk.go`, `circuit_breaker.go`, `kill_switch.go`,
+  `shadow.go`, `throttles.go`, `default_sizer.go`, `correlation.go` —
+  circuit breaker, kill switch, throttling, shadow recovery,
+  DefaultSizer, correlation caps.
+- Execution: `adapter.go`, `enforcer.go` — the simulated adapter and
+  the risk enforcer that wire the engine, positions and risk together.
+- Shared types and interfaces: `market.go`, `position.go`,
+  `settings.go`, `setup.go`, `limits.go`, `interfaces.go`, `types.go`,
+  `logger.go`, `registry.go`, `sizer.go`.
+- In-memory stores: `position_store.go`, `settings_store.go`,
+  `risk_store.go`, `execution_store.go`.
+
+The logging helpers `LogError`, `LogWarn`, `LogInfo` and `LogActivity`
+share the one logger installed with `SetLogger`.
 
 ## Rules that shape v1
 
