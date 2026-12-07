@@ -59,7 +59,7 @@ type Settings struct {
 	PyramidingMinRMultiple      float64           `json:"pyramiding_min_r_multiple"`
 	MaxDirectionalClusterPct    float64           `json:"max_directional_cluster_pct"`
 	SmartDrawdownDefenseEnabled bool              `json:"smart_drawdown_defense_enabled"`
-	LossStreakSniperThreshold   float64           `json:"loss_streak_sniper_threshold"`
+	LossStreakConfidenceCeiling float64           `json:"loss_streak_confidence_ceiling"`
 	LossStreakDecayRate         float64           `json:"loss_streak_decay_rate"`
 	PerSymbolQuarantineEnabled  bool              `json:"per_symbol_quarantine_enabled"`
 	ShadowRecoveryEnabled       bool              `json:"shadow_recovery_enabled"`
@@ -262,8 +262,8 @@ func (s *Settings) validateBehavioralThrottles() []string {
 		details = append(details, "behavioral_pause_duration_min must be non-negative")
 	}
 
-	if s.LossStreakSniperThreshold != 0 && (s.LossStreakSniperThreshold < 0.50 || s.LossStreakSniperThreshold > 1.0) {
-		details = append(details, "loss_streak_sniper_threshold must be between 0.50 and 1.0")
+	if s.LossStreakConfidenceCeiling != 0 && (s.LossStreakConfidenceCeiling < 0.50 || s.LossStreakConfidenceCeiling > 1.0) {
+		details = append(details, "loss_streak_confidence_ceiling must be between 0.50 and 1.0")
 	}
 
 	if s.LossStreakDecayRate != 0 && (s.LossStreakDecayRate < 0.01 || s.LossStreakDecayRate > 1.0) {
@@ -347,7 +347,7 @@ func NewDefaultSettings(userID ...string) *Settings {
 		SizingRiskMultiplier: 0.35,
 		// Smart Drawdown Defense
 		SmartDrawdownDefenseEnabled: true,
-		LossStreakSniperThreshold:   0.85,
+		LossStreakConfidenceCeiling: 0.85,
 		LossStreakDecayRate:         0.65,
 		PerSymbolQuarantineEnabled:  true,
 		ShadowRecoveryEnabled:       true,

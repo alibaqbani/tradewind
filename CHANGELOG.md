@@ -173,6 +173,14 @@ the `PositionStore` interface.
   never restate the identifier or the signature; inline comments
   state the why, not the what. 232 redundant comments are gone and
   176 rewritten shorter. No API change.
+- `Settings.LossStreakSniperThreshold` is now
+  `LossStreakConfidenceCeiling`, and the settings JSON key
+  `loss_streak_sniper_threshold` is now
+  `loss_streak_confidence_ceiling`. The new name says what the field
+  does: the confidence ceiling the throttler raises to after a loss
+  streak (default 0.85, validated 0.50–1.0). Stored settings JSON
+  using the old key no longer loads the value. Breaking before
+  v0.1.0, as expected; the API is still unstable.
 
 ### Removed
 

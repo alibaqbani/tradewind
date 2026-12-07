@@ -62,7 +62,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		s := tradewind.NewDefaultSettings(userID)
 		s.SmartDrawdownDefenseEnabled = true
 		s.ConfidenceThreshold = 0.70
-		s.LossStreakSniperThreshold = 0.85
+		s.LossStreakConfidenceCeiling = 0.85
 
 		// 0 losses -> base 0.70
 		conf0 := throttler.RequiredConfidenceThreshold(0, s)
@@ -72,7 +72,7 @@ func TestThrottler_SmartDrawdownDefense(t *testing.T) {
 		conf1 := throttler.RequiredConfidenceThreshold(1, s)
 		assert.InDelta(t, 0.775, conf1, 1e-4)
 
-		// 2 losses -> sniper threshold 0.85
+		// 2 losses -> confidence ceiling 0.85
 		conf2 := throttler.RequiredConfidenceThreshold(2, s)
 		assert.InDelta(t, 0.85, conf2, 1e-4)
 

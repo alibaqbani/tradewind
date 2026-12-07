@@ -281,12 +281,12 @@ func (t *Throttler) RequiredConfidenceThreshold(lossStreak int, s *Settings) flo
 		return baseConf
 	}
 
-	sniper := s.LossStreakSniperThreshold
-	if sniper <= 0 {
-		sniper = 0.85
+	ceiling := s.LossStreakConfidenceCeiling
+	if ceiling <= 0 {
+		ceiling = 0.85
 	}
 
-	if sniper <= baseConf {
+	if ceiling <= baseConf {
 		return baseConf
 	}
 
@@ -301,7 +301,7 @@ func (t *Throttler) RequiredConfidenceThreshold(lossStreak int, s *Settings) flo
 		step = 1.0
 	}
 
-	return baseConf + (sniper-baseConf)*step
+	return baseConf + (ceiling-baseConf)*step
 }
 
 // RequiredConfidence returns the confidence threshold escalated by the user's consecutive-loss streak, or 0.70 when userID is empty or s is nil;
