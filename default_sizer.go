@@ -8,8 +8,14 @@ import (
 // fixed fractional risk per trade, scales the size down when volatility
 // is high relative to its baseline, and caps total exposure. It uses
 // only the setup's market context (Sigma, RealizedVol, BaselineSigma,
-// RiskReward) and the caller's risk settings; it reads no signal and
-// makes no trade decision.
+// RiskReward) and the caller's risk settings, plus the setup's
+// Confidence as the conviction. It makes no trade decision.
+//
+// The host may pass an alpha composite in the setup context's Analytics
+// map, under the key "alpha_composite" (fallback "alpha_total"): when
+// present it overrides Confidence for sizing. Absent keys mean
+// Confidence is used. The keys are a host contract: the library reads
+// them, the host decides what to put there.
 type DefaultSizer struct {
 	settingsStore SettingsStore
 }
