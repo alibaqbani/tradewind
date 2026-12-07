@@ -46,7 +46,6 @@ type Position struct {
 	LowestPrice          float64        `json:"lowest_price"`
 	IsBreakevenProtected bool           `json:"is_breakeven_protected"`
 	RealizedVol          float64        `json:"realized_vol,omitempty"`
-	Hurst                float64        `json:"hurst,omitempty"`
 	CreatedAt            time.Time      `json:"created_at"`
 	UpdatedAt            time.Time      `json:"updated_at"`
 }

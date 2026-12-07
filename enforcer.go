@@ -174,7 +174,7 @@ func (re *RiskEnforcer) evaluateBreakevenProtection(ctx context.Context, p *Posi
 
 // resolveTrailingStopATRMult returns the trailing-stop ATR multiplier.
 // It is always the configured static multiplier.
-func resolveTrailingStopATRMult(params protectionParams, hurst float64) float64 {
+func resolveTrailingStopATRMult(params protectionParams) float64 {
 	return params.trailingStopATRMult
 }
 
@@ -194,7 +194,7 @@ func (re *RiskEnforcer) evaluateTrailingStopProtection(ctx context.Context, p *P
 	}
 
 	volBuffer := math.Max(p.RealizedVol, 0.010) * entryPrice
-	atrMult := resolveTrailingStopATRMult(params, p.Hurst)
+	atrMult := resolveTrailingStopATRMult(params)
 	atrDist := atrMult * volBuffer
 
 	var trailingStop float64

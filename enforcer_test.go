@@ -617,7 +617,7 @@ func TestRiskEnforcer_ATRTrailingStopRatcheting(t *testing.T) {
 		assert.Equal(t, 101.25, pos.StopLoss)
 	})
 
-	t.Run("Long Position Static ATR Multiplier Ignores Hurst Regime", func(t *testing.T) {
+	t.Run("Long Position Static ATR Multiplier", func(t *testing.T) {
 		pos := &Position{
 			ID:           "trail-long-t6",
 			UserID:       "user-trail-t6",
@@ -630,7 +630,6 @@ func TestRiskEnforcer_ATRTrailingStopRatcheting(t *testing.T) {
 			HighestPrice: 100.0,
 			LowestPrice:  100.0,
 			RealizedVol:  0.02,
-			Hurst:        0.65, // Trending regime: the static 1.50 multiplier still applies.
 		}
 
 		userSet := &Settings{

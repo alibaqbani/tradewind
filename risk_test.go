@@ -1155,7 +1155,7 @@ func TestRisk_SizeFor_VolatilityScaled(t *testing.T) {
 		}
 
 		// TargetSize = 20000 * clamp(0.85 / (0.35 * 0.0001), 0, 0.25) = 20000 * 0.25 = 5000.0
-		size, err := risk.CalculatePositionSize(ctx, setup, 0.85)
+		size, err := risk.SizeFor(ctx, setup, 0.85)
 		assert.NoError(t, err)
 		assert.Equal(t, 5000.0, size)
 	})

@@ -85,7 +85,6 @@ type PaperMatchingEngine struct {
 	positions     map[string]*MarginPosition // key: userID:symbol
 
 	fillHandlers []FillHandler
-	fillChan     chan EngineFillEvent
 	closed       bool
 }
 
@@ -138,7 +137,6 @@ func NewPaperMatchingEngine(ctx context.Context, cfg *PaperEngineConfig) *PaperM
 		cancel:        cancel,
 		orders:        make(map[string]*Order),
 		positions:     make(map[string]*MarginPosition),
-		fillChan:      make(chan EngineFillEvent, 1000),
 	}
 
 	engine.wg.Add(1)
@@ -228,11 +226,6 @@ func (pme *PaperMatchingEngine) OnFill(handler FillHandler) {
 	defer pme.mu.Unlock()
 
 	pme.fillHandlers = append(pme.fillHandlers, handler)
-}
-
-// FillEvents returns a read-only channel of fill events.
-func (pme *PaperMatchingEngine) FillEvents() <-chan EngineFillEvent {
-	return pme.fillChan
 }
 
 // SetPosition sets or updates an internal margin position for ReduceOnly and margin evaluation.
@@ -779,11 +772,6 @@ func (pme *PaperMatchingEngine) emitFillEvent(event *EngineFillEvent) {
 	for _, handler := range handlers {
 		handler(event)
 	}
-
-	select {
-	case pme.fillChan <- *event:
-	default:
-	}
 }
 
 // Close gracefully stops the PaperMatchingEngine.
@@ -800,7 +788,6 @@ func (pme *PaperMatchingEngine) Close() error {
 	pme.cancel()
 	_ = pme.latencyBuffer.Close()
 	pme.wg.Wait()
-	close(pme.fillChan)
 
 	return nil
 }
