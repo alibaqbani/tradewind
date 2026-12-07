@@ -127,10 +127,10 @@ func (g *SimulatedAdapter) PaperEngine() *PaperMatchingEngine {
 	return g.paperEngine
 }
 
-// ApplyDepth forwards the depth snapshot to the paper engine's order book, and silently returns nil when the adapter has no engine.
+// ApplyDepth forwards the depth snapshot to the paper engine's order book, and returns ErrNoPaperEngine when the adapter has no engine instead of silently dropping the snapshot.
 func (g *SimulatedAdapter) ApplyDepth(depth *Depth) error {
 	if g.paperEngine == nil {
-		return nil
+		return ErrNoPaperEngine
 	}
 
 	return g.paperEngine.ApplyDepth(depth)
@@ -143,27 +143,30 @@ func (g *SimulatedAdapter) getStores() (OrderStore, Bus) {
 	return g.orderStore, g.bus
 }
 
-// PlaceOrder checks the order against the user's paper funds and the kill switch, saves and publishes it, then hands it to the engine;
-// market and limit orders alike enter the latency buffer and fill
-// asynchronously, so a nil error means the order was accepted, not
+// PlaceOrder checks the order against the kill switch first and then
+// the user's paper funds, saves and publishes it, then hands it to the
+// engine; market and limit orders alike enter the latency buffer and
+// fill asynchronously, so a nil error means the order was accepted, not
 // matched: wait for the fill via GetOrderStatus. A market order that
 // cannot fill (no depth, no crossing liquidity) stays NEW and never
-// fills instead of failing synchronously. A nil order returns ErrOrderNil.
+// fills instead of failing synchronously. The order is prepared (its ID
+// assigned) before either check, so a rejection event always carries
+// the order ID. A nil order returns ErrOrderNil.
 func (g *SimulatedAdapter) PlaceOrder(ctx context.Context, order *Order) (*Order, error) {
 	if order == nil {
 		return nil, ErrOrderNil
 	}
 
-	if err := g.checkSufficientFunds(ctx, order); err != nil {
-		return nil, err
-	}
-
 	now := time.Now().UTC()
-	if err := g.checkTradingHalted(ctx, order, now); err != nil {
+	newOrder := g.prepareOrder(order, now)
+	if err := g.checkTradingHalted(ctx, &newOrder, now); err != nil {
 		return nil, err
 	}
 
-	newOrder := g.prepareOrder(order, now)
+	if err := g.checkSufficientFunds(ctx, &newOrder); err != nil {
+		return nil, err
+	}
+
 	g.saveAndPublishNewOrder(ctx, &newOrder)
 
 	if newOrder.Type == OrderTypeMarket {
@@ -461,6 +464,8 @@ func (g *SimulatedAdapter) handleFillEvent(event *EngineFillEvent) {
 		Quantity:     event.TotalQty,
 		FilledQty:    event.FilledQty,
 		AvgFillPrice: event.Price,
+		Fee:          event.Fee,
+		Notional:     event.FillQty * event.Price,
 		Status:       status,
 		UpdatedAt:    event.Timestamp,
 	}
@@ -479,6 +484,8 @@ func (g *SimulatedAdapter) handleFillEvent(event *EngineFillEvent) {
 			order = existing
 			order.FilledQty = event.FilledQty
 			order.AvgFillPrice = event.Price
+			order.Fee += event.Fee
+			order.Notional += event.FillQty * event.Price
 			order.Status = status
 			order.UpdatedAt = event.Timestamp
 		}

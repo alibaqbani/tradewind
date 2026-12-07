@@ -388,15 +388,35 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 			Price:    5000.0,
 		}
 
-		// Notional 5000 passes the funds check, so the order reaches
-		// the halt check.
-		mockPos.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil).Once()
-		mockBus.On("PublishOrderEvent", mock.Anything, mock.Anything, tradewind.OrderEventTypeRejected).Return(nil).Once()
+		// The halt check runs before the funds check, so no store
+		// call is made; the rejection event carries the prepared
+		// order, ID included.
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.MatchedBy(func(o *tradewind.Order) bool {
+			return o.ID != "" && o.Status == tradewind.OrderStatusRejected
+		}), tradewind.OrderEventTypeRejected).Return(nil).Once()
 
 		_, err = adapter.PlaceOrder(ctx, order)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "trading halted")
 		mockPos.AssertExpectations(t)
+		mockBus.AssertExpectations(t)
+
+		// A halted user with insufficient funds still gets the halt
+		// error, not the funds error.
+		bigOrder := &tradewind.Order{
+			UserID:   "user-1",
+			Symbol:   "BTCUSDT",
+			Quantity: 1000.0,
+			Price:    5000.0,
+		}
+		mockBus.On("PublishOrderEvent", mock.Anything, mock.MatchedBy(func(o *tradewind.Order) bool {
+			return o.ID != "" && o.Status == tradewind.OrderStatusRejected
+		}), tradewind.OrderEventTypeRejected).Return(nil).Once()
+
+		_, err = adapter.PlaceOrder(ctx, bigOrder)
+		assert.Error(t, err)
+		assert.Contains(t, err.Error(), "trading halted")
+		assert.NotContains(t, err.Error(), "insufficient")
 		mockBus.AssertExpectations(t)
 	})
 
@@ -790,6 +810,12 @@ func TestSimulatedAdapter_ApplyDepth(t *testing.T) {
 		assert.ErrorIs(t, err, tradewind.ErrInvalidDepth)
 	})
 
+	t.Run("ApplyDepth without an engine errors", func(t *testing.T) {
+		var noEngine tradewind.SimulatedAdapter
+		err := noEngine.ApplyDepth(&tradewind.Depth{Symbol: "BTCUSDT"})
+		assert.ErrorIs(t, err, tradewind.ErrNoPaperEngine)
+	})
+
 	t.Run("ApplyDepth updates order book", func(t *testing.T) {
 		depth := &tradewind.Depth{
 			Symbol: "BTCUSDT",
@@ -999,4 +1025,54 @@ func TestSimulatedAdapter_IOCLimitPartialFillCancelsRemainder(t *testing.T) {
 
 	stored := waitForOrderStatus(t, adapter, order.ID, tradewind.OrderStatusCancelled)
 	assert.Equal(t, 30.0, stored.FilledQty)
+}
+
+func TestSimulatedAdapter_FillPopulatesOrderFeeAndNotional(t *testing.T) {
+	ctx := context.Background()
+	userID := "user-1"
+
+	settings := tradewind.NewDefaultSettings(userID)
+	settings.InitialFunds = 3000000
+	settingsStore := tradewind.NewMemSettingsStore()
+	require.NoError(t, settingsStore.SaveSettings(ctx, settings))
+
+	posStore := tradewind.NewMemPositionStore()
+	orderStore := tradewind.NewMemOrderStore()
+
+	positions := tradewind.NewPositions(posStore, nil, nil)
+	positions.SetSettingsStore(settingsStore)
+	risk := tradewind.NewRisk(posStore, settingsStore, nil)
+
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+	require.NoError(t, err)
+	defer func() { _ = adapter.Close() }()
+	adapter.SetOrderStore(orderStore)
+
+	require.NoError(t, adapter.ApplyDepth(&tradewind.Depth{
+		Symbol:    "BTCUSDT",
+		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
+		Asks:      []tradewind.Level{{Price: 50100, Quantity: 10}},
+		Timestamp: time.Now(),
+	}))
+
+	order, err := adapter.PlaceOrder(ctx, &tradewind.Order{
+		UserID:   userID,
+		Symbol:   "BTCUSDT",
+		Side:     tradewind.SideBuy,
+		Type:     tradewind.OrderTypeMarket,
+		Quantity: 2.0,
+		Price:    50000,
+	})
+	require.NoError(t, err)
+
+	// Market orders fill asynchronously through the latency buffer.
+	order = waitForOrderStatus(t, adapter, order.ID, tradewind.OrderStatusFilled)
+	assert.InDelta(t, 2.0*order.AvgFillPrice, order.Notional, 1e-9)
+	assert.InDelta(t, order.Notional*0.0005, order.Fee, 1e-9)
+
+	// The stored order carries the same fee and filled notional.
+	stored, err := adapter.GetOrderStatus(ctx, order.ID)
+	require.NoError(t, err)
+	assert.InDelta(t, order.Notional, stored.Notional, 1e-9)
+	assert.InDelta(t, order.Fee, stored.Fee, 1e-9)
 }

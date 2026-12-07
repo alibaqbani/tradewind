@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strings"
 	"sync"
 	"time"
 )
@@ -18,6 +17,10 @@ var (
 
 	// ErrUnsupportedOrderType is returned by PlaceOrder and matchOrder for an order type the engine cannot match. v1 supports market, limit and post-only orders only.
 	ErrUnsupportedOrderType = errors.New("unsupported order type: v1 supports market, limit and post-only orders")
+
+	// ErrReduceOnlyWrongSide is returned by PlaceOrder and ExecuteOrderDirect for a reduce-only order on the same side as
+	// the position: the position exists, but the order would add to it instead of reducing it.
+	ErrReduceOnlyWrongSide = errors.New("reduce-only order is on the same side as the position; a reduce-only order must reduce the position")
 )
 
 // FeeType represents the role in execution (Maker vs Taker).
@@ -161,18 +164,11 @@ func NewPaperMatchingEngine(ctx context.Context, cfg *PaperEngineConfig) *PaperM
 	return engine
 }
 
-func normalizeSymbolKey(symbol string) string {
-	s := strings.ToUpper(symbol)
-	s = strings.ReplaceAll(s, "/", "")
-
-	return strings.TrimSpace(s)
-}
-
 func (pme *PaperMatchingEngine) getOrderBook(symbol string) *OrderBook {
 	pme.mu.Lock()
 	defer pme.mu.Unlock()
 
-	symKey := normalizeSymbolKey(symbol)
+	symKey := normalizeSymbol(symbol)
 	if symKey == "" {
 		if pme.orderBook == nil {
 			pme.orderBook = NewOrderBook()
@@ -202,7 +198,7 @@ func (pme *PaperMatchingEngine) getDepth(symbol string) *Depth {
 	pme.mu.RLock()
 	defer pme.mu.RUnlock()
 
-	symKey := normalizeSymbolKey(symbol)
+	symKey := normalizeSymbol(symbol)
 	if symKey != "" && pme.currentDepths != nil {
 		if d, exists := pme.currentDepths[symKey]; exists {
 			return d
@@ -250,9 +246,10 @@ func (pme *PaperMatchingEngine) feeRatesFor(ctx context.Context, userID string) 
 	return set.MakerFeeRate, set.TakerFeeRate
 }
 
-// SetPrecisionRules installs rule in the engine's precision validator, replacing any rule already held for the same symbol.
-func (pme *PaperMatchingEngine) SetPrecisionRules(rule MarketRules) {
-	pme.validator.SetRule(rule)
+// SetPrecisionRules installs rule in the engine's precision validator, replacing any rule already held for the same symbol;
+// a different spelling of a symbol already held returns ErrRuleCollision and changes nothing.
+func (pme *PaperMatchingEngine) SetPrecisionRules(rule MarketRules) error {
+	return pme.validator.SetRule(rule)
 }
 
 // BestBidAsk returns the best bid and ask for the first symbol given, or for the default book when none is given; a nil receiver or an unknown symbol yields 0, 0.
@@ -291,7 +288,7 @@ func (pme *PaperMatchingEngine) SetPosition(pos *MarginPosition) {
 	pme.mu.Lock()
 	defer pme.mu.Unlock()
 
-	key := pos.UserID + ":" + pos.Symbol
+	key := pos.UserID + ":" + normalizeSymbol(pos.Symbol)
 	pme.positions[key] = pos
 }
 
@@ -300,7 +297,7 @@ func (pme *PaperMatchingEngine) Position(userID, symbol string) (*MarginPosition
 	pme.mu.RLock()
 	defer pme.mu.RUnlock()
 
-	key := userID + ":" + symbol
+	key := userID + ":" + normalizeSymbol(symbol)
 	pos, ok := pme.positions[key]
 	if !ok {
 		return nil, false
@@ -325,9 +322,10 @@ func (pme *PaperMatchingEngine) ApplyDepth(depth *Depth) error {
 		return err
 	}
 
-	symKey := normalizeSymbolKey(depth.Symbol)
+	symKey := normalizeSymbol(depth.Symbol)
 
 	pme.mu.Lock()
+	prev := pme.currentDepths[symKey]
 	if pme.currentDepths == nil {
 		pme.currentDepths = make(map[string]*Depth)
 	}
@@ -337,7 +335,35 @@ func (pme *PaperMatchingEngine) ApplyDepth(depth *Depth) error {
 	pme.orderBook = ob
 	pme.mu.Unlock()
 
+	pme.applyQueueDepthDeltas(symKey, prev, depth)
+
 	return nil
+}
+
+// applyQueueDepthDeltas reports depth drops between two snapshots to
+// the queue tracker, so resting orders lose volume ahead to quote
+// pulling. A snapshot carries no trade volume, so tradeVolumeAtLevel
+// is 0 and the whole drop counts as cancelled volume.
+func (pme *PaperMatchingEngine) applyQueueDepthDeltas(symKey string, prev, next *Depth) {
+	if prev == nil || next == nil || symKey == "" {
+		return
+	}
+	nextByPrice := make(map[float64]float64, len(next.Bids)+len(next.Asks))
+	for _, lvl := range next.Bids {
+		nextByPrice[lvl.Price] = lvl.Quantity
+	}
+	for _, lvl := range next.Asks {
+		nextByPrice[lvl.Price] = lvl.Quantity
+	}
+	for _, lvl := range append(append([]Level{}, prev.Bids...), prev.Asks...) {
+		now, ok := nextByPrice[lvl.Price]
+		if !ok {
+			now = 0
+		}
+		if delta := now - lvl.Quantity; delta < 0 {
+			pme.queueTracker.OnDepthDelta(next.Symbol, lvl.Price, delta, now, 0)
+		}
+	}
 }
 
 // ApplyTrade ingests incoming public trades and matches against passive limit orders.
@@ -379,6 +405,16 @@ func (pme *PaperMatchingEngine) ApplyTrade(trade *Trade) error {
 
 		feeAmount := fill.FillQty * fill.Price * makerRate
 
+		// The fee rate needs the user, which only the stored order
+		// knows, so the order's fee and notional are updated under a
+		// second short lock once the rate is resolved.
+		if exists {
+			pme.mu.Lock()
+			ord.Fee += feeAmount
+			ord.Notional += fill.FillQty * fill.Price
+			pme.mu.Unlock()
+		}
+
 		_, _ = pme.latencyBuffer.FillOrder(fill.OrderID, fill.FilledQty, fill.Price)
 
 		event := EngineFillEvent{
@@ -411,7 +447,7 @@ func (pme *PaperMatchingEngine) ApplyFunding(symbol string, markPrice, fundingRa
 	defer pme.mu.Unlock()
 
 	for _, pos := range pme.positions {
-		if pos.Symbol == symbol {
+		if normalizeSymbol(pos.Symbol) == normalizeSymbol(symbol) {
 			if _, _, err := ProcessFunding(pos, markPrice, fundingRate, now); err != nil {
 				return err
 			}
@@ -422,6 +458,8 @@ func (pme *PaperMatchingEngine) ApplyFunding(symbol string, markPrice, fundingRa
 }
 
 // PlaceOrder validates precision, submits order to LatencyBuffer, and matches execution.
+// A reduce-only order on the wrong side of its position is rejected with ErrReduceOnlyWrongSide; one larger than the
+// position is clamped to the position size instead of rejected.
 // Lock hierarchy: LatencyBuffer -> OrderBook -> QueueTracker
 func (pme *PaperMatchingEngine) PlaceOrder(ctx context.Context, order *Order) (*Order, error) {
 	if order == nil {
@@ -535,6 +573,10 @@ func (pme *PaperMatchingEngine) ExecuteOrderDirect(ctx context.Context, order *O
 		formattedOrder = order
 	}
 
+	if formattedOrder.Quantity <= 0 {
+		return nil, ErrInvalidQuantity
+	}
+
 	if formattedOrder.ReduceOnly {
 		if err := pme.enforceReduceOnly(formattedOrder); err != nil {
 			return nil, err
@@ -622,6 +664,10 @@ func (pme *PaperMatchingEngine) matchMarketOrder(ctx context.Context, ord *Order
 	isFull := (ord.Quantity - filledQty) < 1e-9
 	ord.FilledQty = filledQty
 	ord.AvgFillPrice = effectivePrice
+	// Fee and Notional accumulate on the order itself, not just on the
+	// fill event: a filled order reports what it paid and filled for.
+	ord.Fee += feeAmount
+	ord.Notional += filledQty * effectivePrice
 	if isFull {
 		ord.Status = OrderStatusFilled
 	} else {
@@ -709,6 +755,8 @@ func (pme *PaperMatchingEngine) executeCrossingLimit(ctx context.Context, ord *O
 
 	ord.FilledQty = filledQty
 	ord.AvgFillPrice = vwap
+	ord.Fee += feeAmount
+	ord.Notional += filledQty * vwap
 	if isFull {
 		ord.Status = OrderStatusFilled
 	} else {
@@ -824,11 +872,15 @@ func (pme *PaperMatchingEngine) canFulfillFOK(ord *Order, ob *OrderBook) bool {
 	return false
 }
 
+// enforceReduceOnly rejects a reduce-only order with no position to
+// reduce and one on the wrong side of its position, and clamps an
+// oversized reduce-only order to the position size (documented, not
+// rejected: the host asked to close, and closing less is safe).
 func (pme *PaperMatchingEngine) enforceReduceOnly(ord *Order) error {
 	pme.mu.Lock()
 	defer pme.mu.Unlock()
 
-	key := ord.UserID + ":" + ord.Symbol
+	key := ord.UserID + ":" + normalizeSymbol(ord.Symbol)
 	pos, exists := pme.positions[key]
 	if !exists || pos.Quantity <= 0 {
 		return ErrPositionNotFound
@@ -837,7 +889,7 @@ func (pme *PaperMatchingEngine) enforceReduceOnly(ord *Order) error {
 	// ReduceOnly must be in opposite side of position
 	if (pos.Side == PositionSideLong && ord.Side != SideSell) ||
 		(pos.Side == PositionSideShort && ord.Side != SideBuy) {
-		return ErrPositionNotFound
+		return ErrReduceOnlyWrongSide
 	}
 
 	if ord.Quantity > pos.Quantity {

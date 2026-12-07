@@ -35,8 +35,8 @@ type Setup struct {
 	UserID     string
 	Symbol     string
 	Exchange   string
-	Direction  string // DirectionLong or DirectionShort
-	OrderType  string // OrderTypeLimitPassive or OrderTypeMarketableLimit
+	Direction  string    // DirectionLong or DirectionShort
+	OrderType  OrderType // OrderTypeLimitPassive or OrderTypeMarketableLimit
 	EntryZone  [2]float64
 	StopLoss   float64
 	Targets    []float64

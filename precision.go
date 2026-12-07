@@ -17,6 +17,18 @@ var (
 	ErrMissingRules     = errors.New("missing market rules for symbol; register rules with SetPrecisionRules or NewPrecisionValidator")
 	ErrPricePositive    = errors.New("price must be positive")
 	ErrQuantityPositive = errors.New("quantity must be positive")
+
+	// ErrPriceMisaligned is returned when a price is not a whole number
+	// of ticks from zero: the tick size itself is valid, the price is not on it.
+	ErrPriceMisaligned = errors.New("price is not aligned with tick size")
+	// ErrQuantityMisaligned is returned when a quantity is not a whole
+	// number of steps from zero: the step size itself is valid, the quantity is not on it.
+	ErrQuantityMisaligned = errors.New("quantity is not aligned with step size")
+
+	// ErrRuleCollision is returned by PrecisionValidator.SetRule when
+	// the rule's symbol normalises to a symbol already held under a
+	// different spelling.
+	ErrRuleCollision = errors.New("precision rule collision: two spellings normalize to the same symbol")
 )
 
 func getDecimalPlaces(v float64) int {
@@ -33,6 +45,7 @@ func getDecimalPlaces(v float64) int {
 }
 
 // RoundPrice rounds a price to the nearest tick_size increment using scaled integer / decimal precision.
+// The scale is derived from the tick size itself, so ticks finer than 1e-8 round correctly.
 func RoundPrice(price, tickSize float64) (float64, error) {
 	if tickSize <= 0 {
 		return 0, ErrInvalidTickSize
@@ -41,20 +54,17 @@ func RoundPrice(price, tickSize float64) (float64, error) {
 		return 0, ErrPricePositive
 	}
 	decimals := getDecimalPlaces(tickSize)
-	if decimals > 8 {
-		decimals = 8
-	}
 	scale := math.Pow10(decimals)
 
 	steps := math.Round(price / tickSize)
 	result := steps * tickSize
 	result = math.Round(result*scale) / scale
-	result = math.Round(result*1e8) / 1e8
 
 	return result, nil
 }
 
 // TruncatePrice truncates/floors a price to the tick_size increment using scaled integer / decimal precision.
+// The scale is derived from the tick size itself, so ticks finer than 1e-8 truncate correctly.
 func TruncatePrice(price, tickSize float64) (float64, error) {
 	if tickSize <= 0 {
 		return 0, ErrInvalidTickSize
@@ -63,20 +73,17 @@ func TruncatePrice(price, tickSize float64) (float64, error) {
 		return 0, ErrPricePositive
 	}
 	decimals := getDecimalPlaces(tickSize)
-	if decimals > 8 {
-		decimals = 8
-	}
 	scale := math.Pow10(decimals)
 
 	steps := math.Floor(price/tickSize + 1e-12)
 	result := steps * tickSize
 	result = math.Round(result*scale) / scale
-	result = math.Round(result*1e8) / 1e8
 
 	return result, nil
 }
 
 // RoundQuantity rounds a quantity to the nearest step_size increment using scaled integer / decimal precision.
+// The scale is derived from the step size itself, so steps finer than 1e-8 round correctly.
 func RoundQuantity(qty, stepSize float64) (float64, error) {
 	if stepSize <= 0 {
 		return 0, ErrInvalidLotSize
@@ -85,20 +92,17 @@ func RoundQuantity(qty, stepSize float64) (float64, error) {
 		return 0, ErrQuantityPositive
 	}
 	decimals := getDecimalPlaces(stepSize)
-	if decimals > 8 {
-		decimals = 8
-	}
 	scale := math.Pow10(decimals)
 
 	steps := math.Round(qty / stepSize)
 	result := steps * stepSize
 	result = math.Round(result*scale) / scale
-	result = math.Round(result*1e8) / 1e8
 
 	return result, nil
 }
 
 // TruncateQuantity truncates/floors a quantity to the step_size increment using scaled integer / decimal precision.
+// The scale is derived from the step size itself, so steps finer than 1e-8 truncate correctly.
 func TruncateQuantity(qty, stepSize float64) (float64, error) {
 	if stepSize <= 0 {
 		return 0, ErrInvalidLotSize
@@ -107,20 +111,20 @@ func TruncateQuantity(qty, stepSize float64) (float64, error) {
 		return 0, ErrQuantityPositive
 	}
 	decimals := getDecimalPlaces(stepSize)
-	if decimals > 8 {
-		decimals = 8
-	}
 	scale := math.Pow10(decimals)
 
 	steps := math.Floor(qty/stepSize + 1e-12)
 	result := steps * stepSize
 	result = math.Round(result*scale) / scale
-	result = math.Round(result*1e8) / 1e8
 
 	return result, nil
 }
 
-// ValidatePrice verifies that price is aligned with tick_size.
+// ValidatePrice verifies that price is aligned with tick_size: a whole
+// number of ticks from zero. Alignment is judged in units of the tick,
+// so a price far larger than a very fine tick can fail on float64
+// rounding alone; a misaligned price returns ErrPriceMisaligned, not
+// ErrInvalidTickSize, which is reserved for a non-positive tick size.
 func ValidatePrice(price, tickSize float64) error {
 	if tickSize <= 0 {
 		return ErrInvalidTickSize
@@ -128,31 +132,29 @@ func ValidatePrice(price, tickSize float64) error {
 	if price <= 0 {
 		return ErrPricePositive
 	}
-	rounded, err := RoundPrice(price, tickSize)
-	if err != nil {
-		return err
-	}
-	if math.Abs(rounded-price) > 1e-9 {
-		return ErrInvalidTickSize
+	steps := price / tickSize
+	if math.Abs(steps-math.Round(steps)) > 1e-9 {
+		return ErrPriceMisaligned
 	}
 
 	return nil
 }
 
-// ValidateQuantity verifies that quantity is aligned with step_size.
+// ValidateQuantity verifies that quantity is aligned with step_size: a
+// whole number of steps from zero. A non-positive quantity returns
+// ErrQuantityPositive and a misaligned quantity returns
+// ErrQuantityMisaligned; ErrInvalidLotSize is reserved for a
+// non-positive step size and for MinQty/MaxQty violations.
 func ValidateQuantity(qty, stepSize float64) error {
 	if stepSize <= 0 {
 		return ErrInvalidLotSize
 	}
 	if qty <= 0 {
-		return ErrInvalidLotSize
+		return ErrQuantityPositive
 	}
-	truncated, err := TruncateQuantity(qty, stepSize)
-	if err != nil {
-		return err
-	}
-	if math.Abs(truncated-qty) > 1e-9 {
-		return ErrInvalidLotSize
+	steps := qty / stepSize
+	if math.Abs(steps-math.Round(steps)) > 1e-9 {
+		return ErrQuantityMisaligned
 	}
 
 	return nil
@@ -171,53 +173,46 @@ func ValidateNotional(price, qty, minNotional float64) error {
 	return nil
 }
 
-// canonicalizeSymbol strips special characters from a symbol string to form a canonical key.
-func canonicalizeSymbol(symbol string) string {
-	s := strings.ReplaceAll(symbol, "/", "")
-	s = strings.ReplaceAll(s, "-", "")
-	s = strings.ReplaceAll(s, "_", "")
-
-	return s
-}
-
 // PrecisionValidator validates and formats orders against per-symbol rules; the zero value is not usable, use NewPrecisionValidator.
 type PrecisionValidator struct {
 	mu    sync.RWMutex
 	rules map[string]MarketRules
 }
 
-// NewPrecisionValidator creates a PrecisionValidator with optional initial symbol rules.
+// NewPrecisionValidator creates a PrecisionValidator with optional initial symbol rules, keyed by their normalised symbol.
+// When two initial rules normalise to the same symbol the last one wins; use SetRule to detect the collision.
 func NewPrecisionValidator(rules ...MarketRules) *PrecisionValidator {
 	pv := &PrecisionValidator{
 		rules: make(map[string]MarketRules),
 	}
 	for _, r := range rules {
-		pv.rules[r.Symbol] = r
-		pv.rules[canonicalizeSymbol(r.Symbol)] = r
+		pv.rules[normalizeSymbol(r.Symbol)] = r
 	}
 
 	return pv
 }
 
-// SetRule stores rule under both its raw symbol and its separator-stripped canonical form, so later lookups match either spelling.
-func (pv *PrecisionValidator) SetRule(rule MarketRules) {
+// SetRule stores rule under its normalised symbol, replacing any rule already held under the same spelling.
+// Registering a different spelling of a symbol already held (for example "BTCUSDT" after "BTC/USDT") returns
+// ErrRuleCollision and changes nothing, instead of silently overwriting the first rule.
+func (pv *PrecisionValidator) SetRule(rule MarketRules) error {
 	pv.mu.Lock()
 	defer pv.mu.Unlock()
-	pv.rules[rule.Symbol] = rule
-	pv.rules[canonicalizeSymbol(rule.Symbol)] = rule
+	canonical := normalizeSymbol(rule.Symbol)
+	if existing, ok := pv.rules[canonical]; ok && existing.Symbol != rule.Symbol {
+		return fmt.Errorf("%w: %q and %q both normalize to %q", ErrRuleCollision, existing.Symbol, rule.Symbol, canonical)
+	}
+	pv.rules[canonical] = rule
+
+	return nil
 }
 
-// Rule returns the rules for symbol, trying an exact match first and then the separator-stripped canonical form, with false when neither is stored.
+// Rule returns the rules for symbol, looked up by its normalised form, with false when none are stored.
 func (pv *PrecisionValidator) Rule(symbol string) (MarketRules, bool) {
 	pv.mu.RLock()
 	defer pv.mu.RUnlock()
 
-	r, ok := pv.rules[symbol]
-	if ok {
-		return r, true
-	}
-
-	r, ok = pv.rules[canonicalizeSymbol(symbol)]
+	r, ok := pv.rules[normalizeSymbol(symbol)]
 
 	return r, ok
 }
@@ -262,7 +257,7 @@ func (pv *PrecisionValidator) validatePrices(order *Order, rules MarketRules) er
 
 func (pv *PrecisionValidator) validateQuantity(order *Order, rules MarketRules) error {
 	if order.Quantity <= 0 {
-		return ErrInvalidLotSize
+		return ErrQuantityPositive
 	}
 	if err := ValidateQuantity(order.Quantity, rules.StepSize); err != nil {
 		return err
@@ -322,14 +317,14 @@ func (pv *PrecisionValidator) formatPrices(order *Order, rules MarketRules) erro
 
 func (pv *PrecisionValidator) formatQuantity(order *Order, rules MarketRules) error {
 	if order.Quantity <= 0 {
-		return ErrInvalidLotSize
+		return ErrQuantityPositive
 	}
 	truncatedQty, err := TruncateQuantity(order.Quantity, rules.StepSize)
 	if err != nil {
 		return err
 	}
 	if truncatedQty <= 0 {
-		return ErrInvalidLotSize
+		return ErrQuantityPositive
 	}
 	order.Quantity = truncatedQty
 

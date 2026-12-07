@@ -91,6 +91,17 @@ the `PositionStore` interface.
   against a local Binance-shaped server, so it needs no network).
 - Troubleshooting section in the README: the frequent first-run
   failures and their fixes.
+- Kill-switch options: `WithLatencyThreshold` and `WithErrorThreshold`
+  on `NewKillSwitch` (defaults 500ms and 3; non-positive keeps the
+  default).
+- Enforcer options: `WithTickInterval` and `WithLiquidationTimeout`
+  on `NewRiskEnforcer` (defaults 1s and 10s; non-positive keeps the
+  default).
+- New error sentinels: `ErrUserIDMismatch` (save under the wrong
+  user), `ErrSettingsNil`, `ErrNoPaperEngine`, `ErrRuleCollision`,
+  `ErrPriceMisaligned`, `ErrQuantityMisaligned`,
+  `ErrReduceOnlyWrongSide`.
+- `HaltTypeCircuitBreaker` constant for the circuit breaker's halt type.
 
 ### Changed
 
@@ -197,6 +208,44 @@ the `PositionStore` interface.
   `ProcessFunding` settles at most one boundary per call. The
   interval is not configurable; making it so is a later feature.
   No API change.
+- Precision rounding now derives its scale from the actual tick/step
+  instead of capping at 8 decimals, so sub-1e-8 ticks round exactly;
+  `ValidatePrice`/`ValidateQuantity` judge alignment in step space.
+- `PrecisionValidator.SetRule` now returns an error: registering a
+  rule for a different spelling of a held symbol returns
+  `ErrRuleCollision` instead of silently overwriting.
+- Symbol normalisation is one shared helper (`normalizeSymbol`):
+  uppercase with `/`, `-`, `_` and whitespace stripped, used by the
+  engine, precision validator, positions rules, queue tracker and
+  funding.
+- The fee order-type constants `OrderTypeLimitPassive` and
+  `OrderTypeMarketableLimit` are typed `OrderType`, like
+  `OrderTypeMarket`/`OrderTypeLimit`.
+- `KillSwitch.RecordLatency`, `RecordError` and `RecordSuccess` drop
+  their ignored arguments (`RecordLatency(d)`, `RecordError(err)`,
+  `RecordSuccess()`); the never-read last-10 latency window is gone.
+- `MarginEngine.SetTiers` validates the table (sorted, contiguous,
+  positive rates); `WithMarginTiers` keeps the current tiers on an
+  invalid table.
+- A `Settings.Slippage` of 0 now means the 0.001 default, matching
+  the enforcer: there is no way to express zero slippage through
+  settings any more. The end-to-end test's pinned total moves from
+  about $14.00 to about $13.48.
+- `Order.Fee` and `Order.Notional` are now populated from fills
+  (filled notional), in the engine and in the adapter's stored order.
+- The queue tracker only fills orders on the opposite side of a
+  trade, and `ApplyDepth` now reports depth drops to it, so quote
+  pulling eats volume ahead.
+- The enforcer's trailing-stop and liquidation state is keyed by
+  `userID:posID` and its prices by `exchange:symbol`; `Start`
+  unsubscribes from position events on exit.
+- `MemSettingsStore` and the cached settings wrapper now copy on
+  save/get, and `SaveSettings(nil)` returns `ErrSettingsNil`.
+- Docs: `Settings.Validate` states the fail-closed symbol-list
+  requirement and the 0–5% fee/slippage validation bands;
+  `CircuitBreaker.Check` states its zero-value semantics and the
+  $0.0001 USD loss epsilon; the settings cache states its
+  no-invalidation contract for v0.1.0.
 
 ### Removed
 
@@ -246,6 +295,8 @@ the `PositionStore` interface.
   `ErrPaperWalletResetUnsupported` when the configured store does
   not implement it. Breaking before v0.1.0, as expected; the API is
   still unstable.
+- `MockExecutionGateway.HandleSettingsUpdate` (test-only): the
+  interface has no such method.
 
 ### Fixed
 
@@ -398,6 +449,32 @@ the `PositionStore` interface.
   base-unit size to quote notional: `size` is already the trade
   notional in quote currency, and `price` does not affect the result.
   The code was already behaving this way; only the doc was wrong.
+- `OpenPosition` rejects an invalid side (`ErrInvalidPositionSide`)
+  and a zero or negative quantity (after the notional fallback).
+- `ExecuteOrderDirect` rejects a non-positive quantity, like
+  `PlaceOrder` already did.
+- `SimulatedAdapter.PlaceOrder` checks the trading halt before the
+  funds check, and prepares the order (assigns its ID) before
+  publishing any rejection event.
+- A wrong-side reduce-only order returns the distinct
+  `ErrReduceOnlyWrongSide` instead of `ErrPositionNotFound`, and the
+  oversize clamp is documented.
+- `ApplyFunding` normalises symbols before matching positions.
+- `ClosePosition` and partial closes now write journal entries, as
+  the `Journaler` doc already promised.
+- SECURITY: `MemPositionStore` now enforces `userID` on `Get`
+  (mismatch reads as not found), `Save` (`ErrUserIDMismatch`) and
+  `Delete` (mismatch returns `ErrPositionNotFound` instead of
+  silently succeeding without deleting); `MemOrderStore.SaveOrder`
+  enforces it too.
+- `WalkMarketOrder` on an unknown side returns `ErrInvalidSide`
+  instead of `ErrInsufficientLiquidity`.
+- `SimulatedAdapter.ApplyDepth` on an adapter with no engine returns
+  `ErrNoPaperEngine` instead of silently dropping the snapshot.
+- Misalignment errors: quantity ≤ 0 returns `ErrQuantityPositive`
+  and price/quantity misalignment return the distinct
+  `ErrPriceMisaligned`/`ErrQuantityMisaligned` instead of
+  `ErrInvalidTickSize`/`ErrInvalidLotSize` for everything.
 - `Balances` now floors `Available` at zero: when committed funds
   exceed initial funds (for example after `InitialFunds` is lowered
   with positions still open) the paper wallet reports 0 available

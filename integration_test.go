@@ -29,7 +29,7 @@ func (r *priceUpdateRecorder) OnPriceUpdate(_ context.Context, p *tradewind.Posi
 	r.updates = append(r.updates, recordedPriceUpdate{price: price, pnl: p.UnrealizedPnL})
 }
 
-// TestPaperFlowEndToEnd drives the full paper-trading lifecycle through the public API only: simulated adapter -> engine -> positions -> risk. Settings zero out slippage and fees so P&L is pure price movement; the market fill still carries sub-cent market impact, so the fill price is asserted within a cent of the ask and P&L expectations derive from the actual fill price.
+// TestPaperFlowEndToEnd drives the full paper-trading lifecycle through the public API only: simulated adapter -> engine -> positions -> risk. Settings zero out fees so P&L is price movement minus exit slippage; slippage stays at the 0.001 default (a Slippage of 0 means the default), so close prices are the slippage-adjusted prices and P&L expectations derive from them. The market fill still carries sub-cent market impact, so the fill price is asserted within a cent of the ask and P&L expectations derive from the actual fill price.
 func TestPaperFlowEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	userID := "user-1"
@@ -154,20 +154,22 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 	require.InDelta(t, 0.0, storedPos.UnrealizedPnL, 1e-12)
 	require.InDelta(t, fillPrice, storedPos.CurrentPrice, 1e-12)
 
-	// Partial close: half the position at 51000, about $4.50 realised.
+	// Partial close: half the position at 51000, about $4.24 realised
+	// after the 0.001 exit slippage (the exit fills at 50949).
+	partialClosePrice := 51000.0 * (1 - 0.001)
 	remaining, err := positions.ClosePartialPosition(ctx, userID, pos.ID, 51000, 0.005, "take-profit")
 	require.NoError(t, err)
 	require.Equal(t, tradewind.PositionStatusOpen, remaining.Status)
 	require.InDelta(t, 0.005, remaining.Quantity, 1e-12)
-	require.InDelta(t, (51000-fillPrice)*0.005, remaining.RealizedPnL, 1e-9)
-	require.InDelta(t, (51000-fillPrice)*0.005, remaining.UnrealizedPnL, 1e-9)
+	require.InDelta(t, (partialClosePrice-fillPrice)*0.005, remaining.RealizedPnL, 1e-9)
+	require.InDelta(t, (partialClosePrice-fillPrice)*0.005, remaining.UnrealizedPnL, 1e-9)
 
 	// The partial close is persisted: a fresh Get shows the same state.
 	storedPos, err = positions.Get(ctx, userID, pos.ID)
 	require.NoError(t, err)
 	require.Equal(t, tradewind.PositionStatusOpen, storedPos.Status)
 	require.InDelta(t, 0.005, storedPos.Quantity, 1e-12)
-	require.InDelta(t, (51000-fillPrice)*0.005, storedPos.RealizedPnL, 1e-9)
+	require.InDelta(t, (partialClosePrice-fillPrice)*0.005, storedPos.RealizedPnL, 1e-9)
 
 	// The closed leg is recorded as its own closed position, so the
 	// circuit breaker and ListPositionsClosedSince see partial closes.
@@ -177,20 +179,22 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 	require.Equal(t, tradewind.PositionStatusClosed, closedSince[0].Status)
 	require.NotEqual(t, pos.ID, closedSince[0].ID)
 	require.InDelta(t, 0.005, closedSince[0].Quantity, 1e-12)
-	require.InDelta(t, (51000-fillPrice)*0.005, closedSince[0].RealizedPnL, 1e-9)
+	require.InDelta(t, (partialClosePrice-fillPrice)*0.005, closedSince[0].RealizedPnL, 1e-9)
 	require.Equal(t, "take-profit", closedSince[0].CloseReason)
 
-	// Full close of the rest at 52000, about $9.50 for the remaining
-	// 0.005 BTC. RealizedPnL accumulates across closes, so the returned
-	// position holds the trade total: about $14.00 ($4.50 from the
-	// partial close plus $9.50 from this close). The stored record
-	// carries only this close's fraction (asserted below).
+	// Full close of the rest at 52000, about $9.24 for the remaining
+	// 0.005 BTC after exit slippage (the exit fills at 51948).
+	// RealizedPnL accumulates across closes, so the returned position
+	// holds the trade total: about $13.48 ($4.24 from the partial close
+	// plus $9.24 from this close). The stored record carries only this
+	// close's fraction (asserted below).
+	finalClosePrice := 52000.0 * (1 - 0.001)
 	closed, err := positions.ClosePosition(ctx, userID, pos.ID, 52000, "take-profit")
 	require.NoError(t, err)
 	require.Equal(t, tradewind.PositionStatusClosed, closed.Status)
-	require.InDelta(t, 52000.0, closed.CurrentPrice, 1e-12)
-	require.InDelta(t, (52000-fillPrice)*0.005, closed.GrossPnL, 1e-9)
-	require.InDelta(t, (51000-fillPrice)*0.005+(52000-fillPrice)*0.005, closed.RealizedPnL, 1e-9)
+	require.InDelta(t, finalClosePrice, closed.CurrentPrice, 1e-12)
+	require.InDelta(t, (finalClosePrice-fillPrice)*0.005, closed.GrossPnL, 1e-9)
+	require.InDelta(t, (partialClosePrice-fillPrice)*0.005+(finalClosePrice-fillPrice)*0.005, closed.RealizedPnL, 1e-9)
 	require.InDelta(t, 0.0, closed.UnrealizedPnL, 1e-12)
 
 	// The final close adds a second closed record; the partial leg is still there.
@@ -199,13 +203,13 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 	require.Len(t, closedSince, 2)
 
 	// Each stored record carries only its own fraction: the partial leg
-	// $4.50 and the final close $9.50, so the listing sums to the
-	// $14.00 trade total without double-counting the leg.
+	// $4.24 and the final close $9.24, so the listing sums to the
+	// $13.48 trade total without double-counting the leg.
 	for _, c := range closedSince {
 		if c.ID == pos.ID {
-			require.InDelta(t, (52000-fillPrice)*0.005, c.RealizedPnL, 1e-9)
+			require.InDelta(t, (finalClosePrice-fillPrice)*0.005, c.RealizedPnL, 1e-9)
 		} else {
-			require.InDelta(t, (51000-fillPrice)*0.005, c.RealizedPnL, 1e-9)
+			require.InDelta(t, (partialClosePrice-fillPrice)*0.005, c.RealizedPnL, 1e-9)
 		}
 	}
 

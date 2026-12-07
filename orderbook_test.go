@@ -274,7 +274,7 @@ func TestOrderBook_WalkMarketOrder_InvalidInputs(t *testing.T) {
 	}
 	require.NoError(t, ob.ApplyDepth(depth))
 	_, _, _, err = ob.WalkMarketOrder("INVALID_SIDE", 1.0)
-	assert.ErrorIs(t, err, ErrInsufficientLiquidity)
+	assert.ErrorIs(t, err, ErrInvalidSide)
 }
 
 func TestOrderBook_ConcurrentAccess(t *testing.T) {

@@ -31,8 +31,8 @@ type OpenPositionParams struct {
 	Notional     float64
 	StopLoss     float64
 	TakeProfit   float64
-	OrderType    string  // OrderTypeLimitPassive or OrderTypeMarketableLimit
-	ContextPrice float64 // 0 skips the price-sanity check
+	OrderType    OrderType // OrderTypeLimitPassive or OrderTypeMarketableLimit
+	ContextPrice float64   // 0 skips the price-sanity check
 }
 
 // PositionService is the interface the simulated adapter uses to manage
@@ -64,8 +64,9 @@ type FeeProvider interface {
 	GetFeeRates(ctx context.Context, userID, exchange, symbol string) (FeeRates, error)
 }
 
-// Journaler records position lifecycle entries. Implementations are
-// host-provided; the library ships none.
+// Journaler records position lifecycle entries: LogEntry is called on
+// open, close and partial close (for a partial close, the closed leg).
+// Implementations are host-provided; the library ships none.
 type Journaler interface {
 	LogEntry(ctx context.Context, pos *Position) error
 }

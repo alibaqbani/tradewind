@@ -76,21 +76,21 @@ func NewPositions(store PositionStore, bus Bus, journaler Journaler) *Positions 
 	}
 }
 
-// SetPrecisionRules stores rule under its Symbol, replacing any rule already held for that symbol; positions opened afterwards are clamped and validated against it.
+// SetPrecisionRules stores rule under its normalised symbol, replacing any rule already held for that symbol; positions opened afterwards are clamped and validated against it.
 func (m *Positions) SetPrecisionRules(rule MarketRules) {
 	m.rulesMu.Lock()
 	defer m.rulesMu.Unlock()
 	if m.rules == nil {
 		m.rules = make(map[string]MarketRules)
 	}
-	m.rules[rule.Symbol] = rule
+	m.rules[normalizeSymbol(rule.Symbol)] = rule
 }
 
-// PrecisionRule returns the rules stored for symbol and whether any were stored; without a rule the caller gets a zero MarketRules and false.
+// PrecisionRule returns the rules stored for symbol, looked up by its normalised form, and whether any were stored; without a rule the caller gets a zero MarketRules and false.
 func (m *Positions) PrecisionRule(symbol string) (MarketRules, bool) {
 	m.rulesMu.RLock()
 	defer m.rulesMu.RUnlock()
-	rule, exists := m.rules[symbol]
+	rule, exists := m.rules[normalizeSymbol(symbol)]
 
 	return rule, exists
 }
@@ -106,7 +106,12 @@ func clampValueToIncrement(val, increment float64, isRound bool) float64 {
 		steps = math.Floor(val/increment + 1e-12)
 	}
 	res := steps * increment
-	res = math.Round(res*1e8) / 1e8
+	// Round at the increment's own scale, so increments finer than
+	// 1e-8 clamp correctly instead of collapsing to zero.
+	if decimals := getDecimalPlaces(increment); decimals > 0 {
+		scale := math.Pow10(decimals)
+		res = math.Round(res*scale) / scale
+	}
 
 	return res
 }
@@ -232,7 +237,14 @@ func (m *Positions) saveNewPosition(ctx context.Context, params OpenPositionPara
 }
 
 // OpenPosition creates and persists a new position from order parameters.
+// The side must be LONG or SHORT, and the quantity must be positive after
+// the notional fallback (a zero or negative quantity, including one a
+// precision rule clamps to zero, is rejected with ErrQuantityPositive).
 func (m *Positions) OpenPosition(ctx context.Context, params OpenPositionParams) (*Position, error) {
+	if params.Side != PositionSideLong && params.Side != PositionSideShort {
+		return nil, fmt.Errorf("%w: %q", ErrInvalidPositionSide, params.Side)
+	}
+
 	rawEntryPrice := params.EntryPrice
 	rawQuantity := params.Quantity
 	if rawQuantity <= 0 && rawEntryPrice > 0 {
@@ -242,6 +254,10 @@ func (m *Positions) OpenPosition(ctx context.Context, params OpenPositionParams)
 	entryPrice, quantity, err := m.clampEntryAndQuantity(params.Symbol, rawEntryPrice, rawQuantity)
 	if err != nil {
 		return nil, err
+	}
+
+	if quantity <= 0 {
+		return nil, ErrQuantityPositive
 	}
 
 	if err := validatePriceSanity(params.ContextPrice, entryPrice); err != nil {
@@ -303,7 +319,7 @@ func (m *Positions) resolveFeeFromProvider(ctx context.Context, userID, exchange
 // settings first, then the fee provider, then the documented default
 // maker/taker rates. Only a passive limit order earns the maker rate;
 // every other order type pays the taker rate.
-func (m *Positions) resolveFeeRate(ctx context.Context, userID, exchange, symbol, orderType string) float64 {
+func (m *Positions) resolveFeeRate(ctx context.Context, userID, exchange, symbol string, orderType OrderType) float64 {
 	isMaker := orderType == OrderTypeLimitPassive
 
 	if rate, ok := m.resolveFeeFromSettings(ctx, userID, isMaker); ok {
@@ -348,6 +364,11 @@ func (m *Positions) resolveExitFeeRate(ctx context.Context, p *Position, reason 
 }
 
 // ClosePosition marks a position as closed and calculates realized P&L.
+// The close price is moved adversely by the user's Slippage before P&L
+// is calculated: a long exit fills below the given price, a short exit
+// above it. A Slippage of 0 in settings means the 0.001 default, not no
+// slippage — the same zero-means-default rule the engine and the
+// enforcer use.
 // Realized P&L accumulates across partial closes, so the returned
 // position holds the trade's total realised P&L, not just the last
 // fraction's. The stored closed record carries only this close's
@@ -379,6 +400,12 @@ func (m *Positions) ClosePosition(ctx context.Context, userID, id string, price 
 			return fmt.Errorf("failed to save closed position: %w", err)
 		}
 
+		if m.journaler != nil {
+			if err := m.journaler.LogEntry(txCtx, p); err != nil {
+				return fmt.Errorf("failed to log trade exit in journal: %w", err)
+			}
+		}
+
 		return nil
 	})
 	if err != nil {
@@ -400,7 +427,7 @@ func (m *Positions) resolveClosePrice(ctx context.Context, p *Position, price fl
 	resolvedPrice := price
 	if resolvedPrice == 0 {
 		m.priceMu.RLock()
-		lp, ok := m.latestPrices[p.Symbol]
+		lp, ok := m.latestPrices[normalizeSymbol(p.Symbol)]
 		m.priceMu.RUnlock()
 
 		if ok {
@@ -414,10 +441,11 @@ func (m *Positions) resolveClosePrice(ctx context.Context, p *Position, price fl
 }
 
 func (m *Positions) applyAdverseExitSlippage(ctx context.Context, p *Position, price float64) float64 {
-	// Paper-only library: slippage always applies.
+	// Paper-only library: slippage always applies. A Slippage of 0 in
+	// settings means the default, not no slippage.
 	slippage := 0.001
 	if m.settingsStore != nil {
-		if set, err := m.settingsStore.GetSettings(ctx, p.UserID); err == nil && set != nil {
+		if set, err := m.settingsStore.GetSettings(ctx, p.UserID); err == nil && set != nil && set.Slippage > 0 {
 			slippage = set.Slippage
 		}
 	}
@@ -493,7 +521,7 @@ func (m *Positions) UpdatePrice(ctx context.Context, symbol string, price float6
 	if m.latestPrices == nil {
 		m.latestPrices = make(map[string]float64)
 	}
-	m.latestPrices[symbol] = price
+	m.latestPrices[normalizeSymbol(symbol)] = price
 	m.priceMu.Unlock()
 
 	// Multi-Tenancy: Use empty string as userID to list open positions across all users for global price update.
@@ -568,9 +596,9 @@ func (m *Positions) ListOpen(ctx context.Context, userID string) ([]*Position, e
 	return list, nil
 }
 
-// ListOpenBySymbol returns only the user's open positions for symbol.
+// ListOpenBySymbol returns only the user's open positions for symbol, matching either spelling of the symbol.
 func (m *Positions) ListOpenBySymbol(ctx context.Context, userID, symbol string) ([]*Position, error) {
-	list, err := m.ensureStore().ListOpenBySymbol(ctx, userID, symbol)
+	list, err := m.ensureStore().ListOpenBySymbol(ctx, userID, normalizeSymbol(symbol))
 	if err != nil {
 		return nil, err
 	}
@@ -738,6 +766,13 @@ func (m *Positions) savePartialClose(ctx context.Context, userID string, p, part
 		}
 		if err := store.Save(txCtx, userID, partialPos); err != nil {
 			return fmt.Errorf("failed to save closed leg of partial close: %w", err)
+		}
+
+		// The closed leg is the lifecycle entry: the remainder stays open.
+		if m.journaler != nil {
+			if err := m.journaler.LogEntry(txCtx, partialPos); err != nil {
+				return fmt.Errorf("failed to log partial close in journal: %w", err)
+			}
 		}
 
 		return nil

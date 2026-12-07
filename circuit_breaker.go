@@ -44,8 +44,13 @@ func NewCircuitBreaker(store PositionStore, publisher EventPublisher) *CircuitBr
 	}
 }
 
-// Check reports whether the user's daily-loss or consecutive-loss limit has tripped, judging only positions closed today, and returns haltType "CIRCUIT_BREAKER" when tripped;
-// sub-dollar P&L noise below $0.0001 is ignored, and a store error is returned with tripped false.
+// HaltTypeCircuitBreaker is the halt type Check reports when a limit trips.
+const HaltTypeCircuitBreaker = "CIRCUIT_BREAKER"
+
+// Check reports whether the user's daily-loss or consecutive-loss limit has tripped, judging only positions closed today, and returns haltType HaltTypeCircuitBreaker when tripped;
+// a store error is returned with tripped false.
+// Zero values: a dailyLossLimit of 0 or a portfolioValue of 0 makes the daily limit 0, so any daily P&L below the -$0.0001 noise epsilon trips — 0 means "any loss trips", not "disabled";
+// a consecutiveLossLimit of 0 or less disables the consecutive-loss check.
 func (cb *CircuitBreaker) Check(
 	ctx context.Context,
 	userID string,
@@ -64,11 +69,11 @@ func (cb *CircuitBreaker) Check(
 	}
 
 	if tripped, reason := cb.checkDailyLossLimit(ctx, userID, portfolioValue, dailyLossLimit, closedToday, now); tripped {
-		return true, reason, "CIRCUIT_BREAKER", nil
+		return true, reason, HaltTypeCircuitBreaker, nil
 	}
 
 	if tripped, reason := cb.checkConsecutiveLossLimit(ctx, userID, consecutiveLossLimit, closedToday, now); tripped {
-		return true, reason, "CIRCUIT_BREAKER", nil
+		return true, reason, HaltTypeCircuitBreaker, nil
 	}
 
 	return false, "", "", nil
@@ -90,8 +95,8 @@ func (cb *CircuitBreaker) autoResetNewDay(ctx context.Context, now time.Time) {
 	}
 }
 
-// subDollarLossEpsilon is the minimum threshold (e.g. $0.0001) for considering a loss non-negligible
-// so that micro sub-dollar / sub-quote noise does not trip circuit breakers prematurely.
+// subDollarLossEpsilon is the minimum loss (in USD — P&L here is denominated in dollars, so the epsilon is an absolute dollar amount, not a relative fraction)
+// for considering a loss non-negligible, so that micro sub-dollar noise does not trip circuit breakers prematurely.
 const subDollarLossEpsilon = 1e-4
 
 func (cb *CircuitBreaker) checkDailyLossLimit(
