@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"sync"
 	"time"
 )
 
@@ -14,6 +15,13 @@ const keyLossStreak = "loss_streak"
 type Throttler struct {
 	positionStore PositionStore
 	shadowEngine  *ShadowRecoveryEngine
+
+	mu sync.Mutex
+	// shadowReportedWinID is the ID of the newest store win already
+	// reported to the shadow engine. The engine counts every
+	// RecordShadowOutcome call, so replaying a win twice would verify
+	// recovery on a single real win.
+	shadowReportedWinID string
 }
 
 func (t *Throttler) ensureStore() PositionStore {
@@ -69,7 +77,7 @@ func (t *Throttler) CalculateThrottles(ctx context.Context, userID string, s *Se
 }
 
 func (t *Throttler) applySmartDrawdown(ctx context.Context, winStreak, lossStreak int, lastLossTime time.Time, s *Settings, closed []*Position) (multiplier float64, halted bool, haltUntil time.Time, reason string, err error) {
-	if active, m, r := t.checkShadowRecoveryState(ctx, s); active {
+	if active, m, r := t.checkShadowRecoveryState(ctx, s, closed); active {
 		return m, false, time.Time{}, r, nil
 	}
 
@@ -93,7 +101,7 @@ func (t *Throttler) applySmartDrawdown(ctx context.Context, winStreak, lossStrea
 	return 1.0, false, time.Time{}, "", nil
 }
 
-func (t *Throttler) checkShadowRecoveryState(ctx context.Context, s *Settings) (active bool, multiplier float64, reason string) {
+func (t *Throttler) checkShadowRecoveryState(ctx context.Context, s *Settings, closed []*Position) (active bool, multiplier float64, reason string) {
 	if !s.ShadowRecoveryEnabled || t.shadowEngine == nil {
 		return false, 1.0, ""
 	}
@@ -105,10 +113,87 @@ func (t *Throttler) checkShadowRecoveryState(ctx context.Context, s *Settings) (
 
 	status, err := t.shadowEngine.RiskStatus(ctx)
 	if err == nil && status == RiskStatusShadowVerification {
+		// The throttler already reads the closed positions: the trailing
+		// paper wins in the store are the shadow outcomes, so report
+		// them to the engine. Only wins newer than the loss streak
+		// count — a win is a position with PnL above the noise
+		// epsilon, and the first loss ends the run, so wins recorded
+		// before the streak never replay. Feed oldest first so the
+		// engine counts consecutive wins in order.
+		wins := trailingShadowWins(closed)
+		if len(wins) == 0 {
+			// The run broke. Report the loss so the engine's win
+			// count resets instead of going stale — but only if the
+			// throttler built that count: a host reporting wins
+			// manually owns its own count, and the throttler must
+			// not wipe it. Reporting the same loss on every
+			// evaluation is idempotent (it only zeroes the count).
+			t.mu.Lock()
+			reportedID := t.shadowReportedWinID
+			t.mu.Unlock()
+			if reportedID != "" {
+				for _, p := range closed {
+					if p.RealizedPnL < -throttleNoiseEpsilon {
+						_, _ = t.shadowEngine.RecordShadowOutcome(ctx, p.RealizedPnL)
+						break
+					}
+				}
+				t.mu.Lock()
+				t.shadowReportedWinID = ""
+				t.mu.Unlock()
+			}
+			return true, 0.0, "Shadow recovery mode active: trading paused until 2 consecutive paper wins"
+		}
+		// Report only wins the throttler has not reported yet: the
+		// engine counts every call, so replaying an old win would
+		// verify recovery on a single real win after two evaluations.
+		t.mu.Lock()
+		reportedID := t.shadowReportedWinID
+		t.mu.Unlock()
+		fresh := wins
+		for i, w := range wins {
+			if w.ID == reportedID {
+				fresh = wins[i+1:]
+				break
+			}
+		}
+		for _, w := range fresh {
+			verified, _ = t.shadowEngine.RecordShadowOutcome(ctx, w.RealizedPnL)
+			if verified {
+				break
+			}
+		}
+		t.mu.Lock()
+		t.shadowReportedWinID = wins[len(wins)-1].ID
+		t.mu.Unlock()
+		if verified {
+			return true, 1.0, "Shadow recovery verified: Trading resumed"
+		}
 		return true, 0.0, "Shadow recovery mode active: trading paused until 2 consecutive paper wins"
 	}
 
 	return false, 1.0, ""
+}
+
+// trailingShadowWins returns the trailing consecutive win positions
+// from the closed list, oldest first. A win is a position with PnL
+// above the noise epsilon; noise (|PnL| <= epsilon) neither counts nor
+// breaks the run; the first loss ends it.
+func trailingShadowWins(closed []*Position) []*Position {
+	wins := make([]*Position, 0, 2)
+	for _, p := range closed {
+		if p.RealizedPnL > throttleNoiseEpsilon {
+			wins = append(wins, p)
+			continue
+		}
+		if p.RealizedPnL < -throttleNoiseEpsilon {
+			break
+		}
+	}
+	for i, j := 0, len(wins)-1; i < j; i, j = i+1, j-1 {
+		wins[i], wins[j] = wins[j], wins[i]
+	}
+	return wins
 }
 
 func (t *Throttler) handlePauseStreak(ctx context.Context, lossStreak int, s *Settings, closed []*Position) (multiplier float64, halted bool, haltUntil time.Time, reason string, err error) {
