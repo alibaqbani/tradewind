@@ -2,6 +2,7 @@ package tradewind
 
 import (
 	"context"
+	"fmt"
 	"math"
 )
 
@@ -65,15 +66,15 @@ func (g *SimulatedAdapter) Name() string {
 }
 
 // Balances returns the paper wallet for a user: a single USDT balance.
-// Available is the initial funds minus the notional committed to open
-// positions and open orders, floored at zero, so it never goes negative
-// when committed exceeds initial funds (for example after InitialFunds
-// is lowered with positions still open); Frozen is that committed
-// notional; Total is the initial funds, so when the floor applies Total
-// is less than Available plus Frozen. The wallet is USDT-only because
-// the traded pairs are USDT pairs; a configurable quote asset is a
-// later feature. A store error is returned instead of a balance
-// computed from incomplete data.
+// Total is the initial funds plus realised P&L net of fees; Available
+// is that total minus the notional committed to open positions and open
+// orders, floored at zero, so it never goes negative when committed
+// exceeds the total (for example after InitialFunds is lowered with
+// positions still open); Frozen is that committed notional. When the
+// floor applies Total is less than Available plus Frozen. The wallet is
+// USDT-only because the traded pairs are USDT pairs; a configurable
+// quote asset is a later feature. A store error is returned instead of
+// a balance computed from incomplete data.
 func (g *SimulatedAdapter) Balances(ctx context.Context, userID string) ([]Balance, error) {
 	initial, err := g.initialFunds(ctx, userID)
 	if err != nil {
@@ -83,12 +84,38 @@ func (g *SimulatedAdapter) Balances(ctx context.Context, userID string) ([]Balan
 	if err != nil {
 		return nil, err
 	}
+	realised, err := g.realisedPnL(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	total := initial + realised
 	return []Balance{{
 		Asset:     "USDT",
-		Available: math.Max(0, initial-committed),
+		Available: math.Max(0, total-committed),
 		Frozen:    committed,
-		Total:     initial,
+		Total:     total,
 	}}, nil
+}
+
+// realisedPnL returns the user's realised P&L net of fees, summed over
+// every closed position. Each closed record carries only its own
+// fraction's net P&L (GrossPnL minus TotalFees), so the sum is the
+// trade totals without double-counting partial legs; it also equals
+// gross realised P&L minus total fees. Unrealised P&L on open positions
+// is not included. A store error is returned instead of a total computed
+// from incomplete data.
+func (g *SimulatedAdapter) realisedPnL(ctx context.Context, userID string) (float64, error) {
+	all, err := g.posService.List(ctx, userID)
+	if err != nil {
+		return 0, fmt.Errorf("failed to list positions for realised P&L: %w", err)
+	}
+	total := 0.0
+	for _, p := range all {
+		if p.Status == PositionStatusClosed {
+			total += p.RealizedPnL
+		}
+	}
+	return total, nil
 }
 
 // bookPrice returns the reference price for an open order with no price

@@ -195,11 +195,82 @@ func TestExchangeBalances(t *testing.T) {
 	_, err = positions.ClosePosition(ctx, userID, pos.ID, 50000, "test")
 	require.NoError(t, err)
 
+	// Closing realises a small loss: the exit slips to 49950 and both
+	// legs pay the taker fee, so the wallet total drops by 0.99975.
 	balances, err = venue.Balances(ctx, userID)
 	require.NoError(t, err)
-	assert.InDelta(t, 10000, balances[0].Available, 1e-9)
+	assert.InDelta(t, 9999.00025, balances[0].Available, 1e-9)
 	assert.InDelta(t, 0, balances[0].Frozen, 1e-9)
-	assert.InDelta(t, 10000, balances[0].Total, 1e-9)
+	assert.InDelta(t, 9999.00025, balances[0].Total, 1e-9)
+}
+
+func TestExchangeBalancesRealisedPnL(t *testing.T) {
+	ctx := context.Background()
+	userID := "user-1"
+	adapter, positions := newExchangeTestAdapter(t, ctx)
+
+	var venue tradewind.Exchange = adapter
+
+	// A winning close raises the wallet total by the net realised P&L:
+	// entry fee 0.25 (taker), exit fee 0.101898 (maker, take-profit),
+	// gross 9.49, net realised 9.138102.
+	pos, err := positions.OpenPosition(ctx, tradewind.OpenPositionParams{
+		UserID:     userID,
+		Exchange:   "binance",
+		Symbol:     "BTCUSDT",
+		Side:       tradewind.PositionSideLong,
+		EntryPrice: 50000,
+		Quantity:   0.01,
+	})
+	require.NoError(t, err)
+
+	_, err = positions.ClosePosition(ctx, userID, pos.ID, 51000, "take-profit")
+	require.NoError(t, err)
+
+	balances, err := venue.Balances(ctx, userID)
+	require.NoError(t, err)
+	require.Len(t, balances, 1)
+	assert.InDelta(t, 10009.138102, balances[0].Total, 1e-6)
+	assert.InDelta(t, 10009.138102, balances[0].Available, 1e-6)
+	assert.InDelta(t, 0, balances[0].Frozen, 1e-9)
+}
+
+func TestExchangeBalancesAvailableFlooredAtZeroOverCommitted(t *testing.T) {
+	ctx := context.Background()
+	userID := "user-1"
+
+	posStore := tradewind.NewMemPositionStore()
+	settingsStore := tradewind.NewMemSettingsStore()
+	settings := tradewind.NewDefaultSettings(userID)
+	settings.InitialFunds = 100
+	require.NoError(t, settingsStore.SaveSettings(ctx, settings))
+
+	positions := tradewind.NewPositions(posStore, nil, nil)
+	risk := tradewind.NewRisk(posStore, settingsStore, nil)
+
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = adapter.Close() })
+
+	// Opened directly: OpenPosition runs no funds check, so 1 BTC at
+	// 50000 commits 50000 against 100 funds.
+	_, err = positions.OpenPosition(ctx, tradewind.OpenPositionParams{
+		UserID:     userID,
+		Exchange:   "binance",
+		Symbol:     "BTCUSDT",
+		Side:       tradewind.PositionSideLong,
+		EntryPrice: 50000,
+		Quantity:   1,
+	})
+	require.NoError(t, err)
+
+	var venue tradewind.Exchange = adapter
+	balances, err := venue.Balances(ctx, userID)
+	require.NoError(t, err)
+	require.Len(t, balances, 1)
+	assert.InDelta(t, 0, balances[0].Available, 1e-9)
+	assert.InDelta(t, 50000, balances[0].Frozen, 1e-9)
+	assert.InDelta(t, 100, balances[0].Total, 1e-9)
 }
 
 func TestExchangeBalancesAvailableFlooredAtZero(t *testing.T) {

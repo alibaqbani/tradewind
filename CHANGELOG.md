@@ -60,8 +60,9 @@ the `PositionStore` interface.
   `feed` subpackage dials the public Binance streams). The simulated adapter
   implements `Exchange` against the paper engine, so one code path
   serves paper and live; its `Balances` reports the paper wallet as a
-  single USDT balance (available = initial funds minus the notional
-  committed to open positions and open orders, frozen = that committed
+  single USDT balance (total = initial funds plus realised P&L net of
+  fees, available = that total minus the notional committed to open
+  positions and open orders, floored at zero, frozen = that committed
   notional). Market data, connection lifecycle, positions and symbol
   rules stay out of the interface: market data arrives through the
   `feed` subpackage, positions live in the `PositionStore`, and
@@ -248,6 +249,13 @@ the `PositionStore` interface.
 
 ### Fixed
 
+- `Balances` now folds realised P&L and fees into the paper wallet:
+  Total is the initial funds plus realised P&L net of fees (each closed
+  record's `RealizedPnL`, already gross P&L minus fees), and Available
+  is that total minus committed notional, floored at zero. The total
+  used to stay at the initial funds after any close, so closed trades
+  never showed up. The wallet stays USDT-only; a configurable quote
+  asset is a later feature.
 - The final close of a multi-part trade no longer carries the trade's
   total realised P&L in its stored record: the record now carries only
   the final fraction, so listings of closed positions sum without
