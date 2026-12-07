@@ -3,6 +3,7 @@ package tradewind
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"sync"
@@ -14,6 +15,9 @@ var (
 	ErrPostOnlyWouldCross = errors.New("post-only order would cross order book; use a limit price that does not cross the book or drop the post-only flag")
 	ErrOrderFOKFailed     = errors.New("fok order cannot be fully filled")
 	ErrEngineClosed       = errors.New("paper matching engine is closed")
+
+	// ErrUnsupportedOrderType is returned by PlaceOrder and matchOrder for an order type the engine cannot match. v1 supports market, limit and post-only orders only.
+	ErrUnsupportedOrderType = errors.New("unsupported order type: v1 supports market, limit and post-only orders")
 )
 
 // FeeType represents the role in execution (Maker vs Taker).
@@ -391,6 +395,10 @@ func (pme *PaperMatchingEngine) PlaceOrder(ctx context.Context, order *Order) (*
 		return nil, ErrInvalidQuantity
 	}
 
+	if err := validateOrderType(formattedOrder.Type); err != nil {
+		return nil, err
+	}
+
 	// 2. ReduceOnly Enforcement
 	if formattedOrder.ReduceOnly {
 		if err := pme.enforceReduceOnly(formattedOrder); err != nil {
@@ -497,6 +505,17 @@ func (pme *PaperMatchingEngine) processOutboundOrders() {
 	}
 }
 
+// validateOrderType rejects order types the engine cannot match.
+// v1 supports market, limit and post-only orders only.
+func validateOrderType(orderType OrderType) error {
+	switch orderType {
+	case OrderTypeMarket, OrderTypeLimit, OrderTypePostOnly:
+		return nil
+	default:
+		return fmt.Errorf("%w: %q", ErrUnsupportedOrderType, orderType)
+	}
+}
+
 func (pme *PaperMatchingEngine) matchOrder(ord *Order) (*Order, error) {
 	ob := pme.getOrderBook(ord.Symbol)
 	depth := pme.getDepth(ord.Symbol)
@@ -504,10 +523,13 @@ func (pme *PaperMatchingEngine) matchOrder(ord *Order) (*Order, error) {
 	switch ord.Type {
 	case OrderTypeMarket:
 		return pme.matchMarketOrder(ord, depth, ob)
-	case OrderTypeLimit:
+	case OrderTypeLimit, OrderTypePostOnly:
 		return pme.matchLimitOrder(ord, depth, ob)
 	default:
-		return pme.matchLimitOrder(ord, depth, ob)
+		ord.Status = OrderStatusRejected
+		ord.UpdatedAt = time.Now()
+
+		return ord, validateOrderType(ord.Type)
 	}
 }
 
