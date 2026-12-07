@@ -638,6 +638,71 @@ func TestPositions_UpdatePosition(t *testing.T) {
 	assert.Equal(t, 500.0, updated.UnrealizedPnL)
 }
 
+func TestPositions_UpdatePosition_RejectsInvertedBrackets(t *testing.T) {
+	ctx := context.Background()
+
+	// Each case starts from a valid stored position; the in-memory
+	// copy is then given the bracket under test.
+	cases := []struct {
+		name       string
+		side       PositionSide
+		stop       float64
+		takeProfit float64
+		breakeven  bool
+		wantErr    bool
+	}{
+		{"Long stop above entry", PositionSideLong, 51000, 0, false, true},
+		{"Long take-profit below entry", PositionSideLong, 0, 49000, false, true},
+		{"Short stop below entry", PositionSideShort, 49000, 0, false, true},
+		{"Short take-profit above entry", PositionSideShort, 0, 51000, false, true},
+		{"Valid brackets", PositionSideLong, 49000, 51000, false, false},
+		{"Breakeven-protected stop above entry", PositionSideLong, 50100, 51000, true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := NewMemPositionStore()
+			positions := NewPositions(store, nil, nil)
+			p := &Position{
+				ID:         "pos-bracket",
+				UserID:     testUserID,
+				Symbol:     "BTCUSDT",
+				Side:       tc.side,
+				Status:     PositionStatusOpen,
+				EntryPrice: 50000,
+				StopLoss:   49000,
+				TakeProfit: 51000,
+			}
+			if tc.side == PositionSideShort {
+				p.StopLoss = 51000
+				p.TakeProfit = 49000
+			}
+			_ = store.Save(ctx, testUserID, p)
+
+			p.StopLoss = tc.stop
+			p.TakeProfit = tc.takeProfit
+			p.IsBreakevenProtected = tc.breakeven
+
+			err := positions.UpdatePosition(ctx, p)
+			if tc.wantErr {
+				assert.ErrorIs(t, err, ErrInvalidBracketPrices)
+
+				// The rejected save left the stored brackets untouched.
+				updated, err := store.Get(ctx, testUserID, p.ID)
+				assert.NoError(t, err)
+				if tc.side == PositionSideLong {
+					assert.Equal(t, 49000.0, updated.StopLoss)
+					assert.Equal(t, 51000.0, updated.TakeProfit)
+				} else {
+					assert.Equal(t, 51000.0, updated.StopLoss)
+					assert.Equal(t, 49000.0, updated.TakeProfit)
+				}
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
 func TestPositions_UpdatePrice(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
@@ -1110,6 +1175,83 @@ func TestPositions_UpdateStopLoss(t *testing.T) {
 		_, err := positions.UpdateStopLoss(ctx, userID, pos.ID, 51500.0, "")
 		assert.ErrorIs(t, err, ErrInvalidStopLoss)
 		assert.Contains(t, err.Error(), "must be < current stop")
+	})
+
+	t.Run("Long_Position_Inverted_Stop_Rejected", func(t *testing.T) {
+		store := NewMemPositionStore()
+		positions := NewPositions(store, nil, nil)
+		userID := testUserID
+
+		pos := &Position{
+			ID:         "pos-long-inverted",
+			UserID:     userID,
+			Symbol:     "BTCUSDT",
+			Side:       PositionSideLong,
+			Status:     PositionStatusOpen,
+			EntryPrice: 50000.0,
+			StopLoss:   49000.0,
+		}
+		_ = store.Save(ctx, userID, pos)
+
+		// A long stop above entry would never trigger, so the
+		// position would lose its protection silently.
+		_, err := positions.UpdateStopLoss(ctx, userID, pos.ID, 51000.0, "")
+		assert.ErrorIs(t, err, ErrInvalidBracketPrices)
+
+		updated, err := store.Get(ctx, userID, pos.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, 49000.0, updated.StopLoss)
+	})
+
+	t.Run("Short_Position_Inverted_Stop_Rejected", func(t *testing.T) {
+		store := NewMemPositionStore()
+		positions := NewPositions(store, nil, nil)
+		userID := testUserID
+
+		pos := &Position{
+			ID:         "pos-short-inverted",
+			UserID:     userID,
+			Symbol:     "BTCUSDT",
+			Side:       PositionSideShort,
+			Status:     PositionStatusOpen,
+			EntryPrice: 50000.0,
+			StopLoss:   51000.0,
+		}
+		_ = store.Save(ctx, userID, pos)
+
+		_, err := positions.UpdateStopLoss(ctx, userID, pos.ID, 49000.0, "")
+		assert.ErrorIs(t, err, ErrInvalidBracketPrices)
+	})
+
+	t.Run("Breakeven_Stop_Above_Entry_Allowed", func(t *testing.T) {
+		store := NewMemPositionStore()
+		publisher := new(MockBus)
+		positions := NewPositions(store, publisher, nil)
+		userID := testUserID
+
+		pos := &Position{
+			ID:         "pos-long-be",
+			UserID:     userID,
+			Symbol:     "BTCUSDT",
+			Side:       PositionSideLong,
+			Status:     PositionStatusOpen,
+			EntryPrice: 50000.0,
+			StopLoss:   49000.0,
+		}
+		_ = store.Save(ctx, userID, pos)
+
+		// A breakeven stop sits above entry for a long by design.
+		publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeUpdated).Return(nil)
+
+		_, err := positions.UpdateStopLoss(ctx, userID, pos.ID, 50100.0, "BREAKEVEN")
+		assert.NoError(t, err)
+
+		updated, err := store.Get(ctx, userID, pos.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, 50100.0, updated.StopLoss)
+		assert.True(t, updated.IsBreakevenProtected)
+
+		publisher.AssertExpectations(t)
 	})
 
 	t.Run("Invalid_StopLoss_Zero_Or_Negative", func(t *testing.T) {

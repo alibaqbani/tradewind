@@ -611,6 +611,9 @@ func validateStopLossMonotonicity(p *Position, newStop float64) error {
 }
 
 // UpdateStopLoss updates position's stop loss ensuring non-widening risk monotonicity.
+// The new stop must also sit on the correct side of entry, except for
+// the enforcer's breakeven and trailing stops, which sit on the far
+// side by design.
 // A reason of "BREAKEVEN" marks the position as breakeven-protected.
 func (m *Positions) UpdateStopLoss(ctx context.Context, userID, id string, newStop float64, reason string) (*Position, error) {
 	if newStop <= 0 {
@@ -629,6 +632,19 @@ func (m *Positions) UpdateStopLoss(ctx context.Context, userID, id string, newSt
 
 	if err := validateStopLossMonotonicity(p, newStop); err != nil {
 		return nil, err
+	}
+
+	// The new stop must sit on the correct side of entry: a long stop
+	// above entry (or a short stop below it) would never trigger, so
+	// the position would lose its protection silently. The enforcer's
+	// own protective stops are the exception: a breakeven stop sits
+	// above entry for a long (below for a short) by design, and so does
+	// a trailing stop on a profitable trade; both are recognised by the
+	// enforcer as valid.
+	if reason != "BREAKEVEN" && reason != "TRAILING_STOP" {
+		if err := validateBracketSanity(p.Side, p.EntryPrice, newStop, p.TakeProfit); err != nil {
+			return nil, err
+		}
 	}
 
 	p.StopLoss = newStop
@@ -784,9 +800,22 @@ func (m *Positions) ClosePartialPosition(ctx context.Context, userID, id string,
 }
 
 // UpdatePosition updates a position's current price and P&L, then persists it.
+// An inverted bracket is rejected, not stored: a long whose stop is
+// above entry or take-profit below entry (and the mirror for a short)
+// would never liquidate on that bracket. A breakeven-protected
+// position is the exception: its stop sits above entry for a long
+// (below for a short) by design, so only its take-profit is checked.
 func (m *Positions) UpdatePosition(ctx context.Context, p *Position) error {
 	if p == nil {
 		return ErrPositionNil
+	}
+
+	stop := p.StopLoss
+	if p.IsBreakevenProtected {
+		stop = 0
+	}
+	if err := validateBracketSanity(p.Side, p.EntryPrice, stop, p.TakeProfit); err != nil {
+		return err
 	}
 
 	p.UpdatedAt = time.Now()

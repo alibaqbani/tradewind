@@ -249,6 +249,15 @@ the `PositionStore` interface.
 
 ### Fixed
 
+- Inverted stop-loss / take-profit brackets are now rejected everywhere
+  they can be set, instead of silently ignored: `UpdatePosition` and
+  `UpdateStopLoss` return `ErrInvalidBracketPrices` for a long whose
+  stop is above entry or take-profit below entry (and the mirror for a
+  short); `OpenPosition` already did. The enforcer's breakeven and
+  trailing stops sit on the far side of entry by design and stay
+  allowed, as does saving a breakeven-protected position. The
+  enforcer keeps its guard for positions loaded from a store with an
+  inverted bracket: it never liquidates on one.
 - The market-impact calculator no longer defaults an unknown side to
   buy, and never prices off the opposite side's depth: `ApplyImpact`
   returns `ErrInvalidSide` for any side other than BUY or SELL, and a
