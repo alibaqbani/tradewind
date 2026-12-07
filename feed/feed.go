@@ -44,7 +44,7 @@ const DefaultURL = "wss://stream.binance.com:9443/stream"
 var (
 	// ErrNotConnected is returned when a subscription is attempted
 	// before Connect, or after the client has shut down.
-	ErrNotConnected = errors.New("feed: client is not connected")
+	ErrNotConnected = errors.New("feed: client is not connected; call Connect first")
 	// ErrAlreadyConnected is returned when Connect is called on a
 	// client that already has a live connection.
 	ErrAlreadyConnected = errors.New("feed: client is already connected")

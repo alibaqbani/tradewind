@@ -11,7 +11,7 @@ import (
 
 // Standard paper-trading engine error definitions.
 var (
-	ErrPostOnlyWouldCross = errors.New("post-only order would cross order book")
+	ErrPostOnlyWouldCross = errors.New("post-only order would cross order book; use a limit price that does not cross the book or drop the post-only flag")
 	ErrOrderFOKFailed     = errors.New("fok order cannot be fully filled")
 	ErrEngineClosed       = errors.New("paper matching engine is closed")
 	ErrInvalidOrder       = errors.New("invalid order")
@@ -91,6 +91,8 @@ type PaperMatchingEngine struct {
 }
 
 // NewPaperMatchingEngine creates and initializes a PaperMatchingEngine instance.
+// cfg may be nil, in which case the defaults apply: the standard maker
+// and taker fee rates, no latency, and the default impact config.
 func NewPaperMatchingEngine(ctx context.Context, cfg *PaperEngineConfig) *PaperMatchingEngine {
 	subCtx, cancel := context.WithCancel(ctx)
 

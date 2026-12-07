@@ -27,18 +27,23 @@ func main() {
 	orderStore := tradewind.NewMemOrderStore()
 	settingsStore := tradewind.NewMemSettingsStore()
 
+	// The nils mean "no publishing, no journaling": positions are
+	// tracked in memory either way, and no events leave the library.
 	positions := tradewind.NewPositions(posStore, nil, nil)
 	risk := tradewind.NewRisk(posStore, settingsStore, nil)
 
-	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore)
+	// The nil is the event bus: with no bus the adapter publishes
+	// nothing. The order store goes in as an option.
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, settingsStore,
+		tradewind.WithOrderStore(orderStore))
 	if err != nil {
 		panic(err)
 	}
 	defer func() { _ = adapter.Close() }()
-	adapter.SetOrderStore(orderStore)
 
-	// Feed the book first: without market data a market order has
-	// nothing to fill against.
+	// Feed the book first: the fill price comes from the book. Without
+	// depth a market order with a price still fills, at its own price
+	// (a fallback); with Price 0 it fails with ErrInsufficientLiquidity.
 	_ = adapter.ApplyDepth(&tradewind.Depth{
 		Symbol:    "BTCUSDT",
 		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},

@@ -35,6 +35,16 @@ func WithPaperEngineConfig(cfg *PaperEngineConfig) Option {
 	}
 }
 
+// WithOrderStore supplies the order store. Without one the adapter
+// still fills and cancels orders, but it persists none of them: GetOrder
+// and GetOrderStatus cannot find them afterwards. Prefer passing the
+// store here over calling SetOrderStore after construction.
+func WithOrderStore(store OrderStore) Option {
+	return func(g *SimulatedAdapter) {
+		g.orderStore = store
+	}
+}
+
 // SimulatedAdapter implements a high-fidelity simulated execution
 // environment using PaperMatchingEngine. It is paper-only: it never
 // places a real order on any exchange. It is safe for concurrent use.
@@ -65,10 +75,10 @@ func NewSimulatedAdapter(
 	opts ...Option,
 ) (*SimulatedAdapter, error) {
 	if posService == nil {
-		return nil, errors.New("simulated adapter: posService is nil")
+		return nil, errors.New("simulated adapter: posService is nil; pass a non-nil PositionService to NewSimulatedAdapter")
 	}
 	if riskManager == nil {
-		return nil, errors.New("simulated adapter: riskManager is nil")
+		return nil, errors.New("simulated adapter: riskManager is nil; pass a non-nil *Risk to NewSimulatedAdapter")
 	}
 
 	adapter := &SimulatedAdapter{

@@ -13,12 +13,12 @@ import (
 // Errors returned by Replay.
 var (
 	// ErrStoreNil is returned when the engine was built with a nil store.
-	ErrStoreNil = errors.New("backtest: history store is nil")
+	ErrStoreNil = errors.New("backtest: history store is nil; pass a non-nil HistoryStore to backtest.NewEngine")
 	// ErrNoStrategy is returned when the request carries no strategy.
-	ErrNoStrategy = errors.New("backtest: strategy is nil")
+	ErrNoStrategy = errors.New("backtest: strategy is nil; set Request.Strategy")
 	// ErrNoCandles is returned when the store has no candles in the
 	// requested range.
-	ErrNoCandles = errors.New("backtest: no candles found for the given range")
+	ErrNoCandles = errors.New("backtest: no candles found for the given range; add candles to the store or widen the requested range")
 )
 
 // userID is the single paper user the harness trades as.
