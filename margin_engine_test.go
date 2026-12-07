@@ -1,6 +1,7 @@
 package tradewind_test
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -140,6 +141,85 @@ func TestMarginTierLookupAndRequirement(t *testing.T) {
 	emptyEngine := &tradewind.MarginEngine{}
 	defaultTier := emptyEngine.Tier(5000)
 	assert.Equal(t, 1, defaultTier.Tier)
+}
+
+func TestMarginEngine_SetTiers_Validation(t *testing.T) {
+	valid := func() []tradewind.MarginTier {
+		return []tradewind.MarginTier{
+			{Tier: 1, MinNotional: 0, MaxNotional: 10000, MaintenanceMarginRate: 0.01, MaxLeverage: 100.0},
+			{Tier: 2, MinNotional: 10000, MaxNotional: 100000, MaintenanceMarginRate: 0.05, MaxLeverage: 20.0},
+		}
+	}
+
+	cases := map[string]func([]tradewind.MarginTier) []tradewind.MarginTier{
+		"unsorted MinNotional": func(tiers []tradewind.MarginTier) []tradewind.MarginTier {
+			tiers[0], tiers[1] = tiers[1], tiers[0]
+
+			return tiers
+		},
+		"gap between bands": func(tiers []tradewind.MarginTier) []tradewind.MarginTier {
+			tiers[1].MinNotional = 20000
+
+			return tiers
+		},
+		"overlapping bands": func(tiers []tradewind.MarginTier) []tradewind.MarginTier {
+			tiers[1].MinNotional = 5000
+
+			return tiers
+		},
+		"unbounded non-last tier": func(tiers []tradewind.MarginTier) []tradewind.MarginTier {
+			tiers[0].MaxNotional = 0
+
+			return tiers
+		},
+		"non-positive maintenance rate": func(tiers []tradewind.MarginTier) []tradewind.MarginTier {
+			tiers[1].MaintenanceMarginRate = 0
+
+			return tiers
+		},
+		"non-positive max leverage": func(tiers []tradewind.MarginTier) []tradewind.MarginTier {
+			tiers[0].MaxLeverage = -5
+
+			return tiers
+		},
+		"negative MinNotional": func(tiers []tradewind.MarginTier) []tradewind.MarginTier {
+			tiers[0].MinNotional = -100
+
+			return tiers
+		},
+		"MaxNotional not above MinNotional": func(tiers []tradewind.MarginTier) []tradewind.MarginTier {
+			tiers[1].MaxNotional = 10000
+
+			return tiers
+		},
+	}
+
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			engine := tradewind.NewMarginEngine()
+			require.NoError(t, engine.SetTiers(valid()))
+
+			err := engine.SetTiers(mutate(valid()))
+			assert.ErrorIs(t, err, tradewind.ErrInvalidTiers)
+
+			// A rejected table changes nothing.
+			assert.Equal(t, 2, engine.Tier(50000).Tier)
+		})
+	}
+
+	t.Run("bounded last tier is valid and Tier falls back to it", func(t *testing.T) {
+		engine := tradewind.NewMarginEngine()
+		require.NoError(t, engine.SetTiers(valid()))
+		assert.Equal(t, 2, engine.Tier(500000).Tier)
+	})
+
+	t.Run("unbounded last tier via MaxFloat64 is valid", func(t *testing.T) {
+		tiers := valid()
+		tiers[1].MaxNotional = math.MaxFloat64
+		engine := tradewind.NewMarginEngine()
+		require.NoError(t, engine.SetTiers(tiers))
+		assert.Equal(t, 2, engine.Tier(500000).Tier)
+	})
 }
 
 func TestCalculateLiquidationPrice(t *testing.T) {
