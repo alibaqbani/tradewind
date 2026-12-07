@@ -78,7 +78,9 @@ func TestPaperFlowEndToEnd(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NotEmpty(t, order.ID)
-	require.Equal(t, tradewind.OrderStatusFilled, order.Status)
+
+	// Market orders fill asynchronously through the latency buffer.
+	order = waitForOrderStatus(t, adapter, order.ID, tradewind.OrderStatusFilled)
 	require.InDelta(t, 0.01, order.FilledQty, 1e-12)
 	require.InDelta(t, 50100.0, order.AvgFillPrice, 0.01)
 	fillPrice := order.AvgFillPrice

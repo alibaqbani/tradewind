@@ -166,8 +166,7 @@ func main() {
 	defer func() { _ = adapter.Close() }()
 
 	// Feed the book first: the fill price comes from the book. Without
-	// depth a market order cannot fill and fails with
-	// ErrInsufficientLiquidity.
+	// depth a market order cannot fill: it stays NEW and never fills.
 	_ = adapter.ApplyDepth(&tradewind.Depth{
 		Symbol:    "BTCUSDT",
 		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
@@ -187,6 +186,21 @@ func main() {
 	})
 	if err != nil {
 		panic(err)
+	}
+
+	// Market orders fill asynchronously through the latency buffer:
+	// wait for the fill before opening the position from it.
+	deadline := time.Now().Add(5 * time.Second)
+	for order.Status != tradewind.OrderStatusFilled {
+		if time.Now().After(deadline) {
+			panic("quickstart: market order did not fill in time")
+		}
+		time.Sleep(10 * time.Millisecond)
+		stored, err := adapter.GetOrderStatus(ctx, order.ID)
+		if err != nil {
+			panic(err)
+		}
+		order = stored
 	}
 	fmt.Printf("order %s: %s, filled %.4f @ %.2f\n", order.ID, order.Status, order.FilledQty, order.AvgFillPrice)
 
@@ -475,9 +489,11 @@ func main() {
 	}
 
 	posStore := tradewind.NewMemPositionStore()
+	orderStore := tradewind.NewMemOrderStore()
 	positions := tradewind.NewPositions(posStore, nil, nil)
 	risk := tradewind.NewRisk(posStore, store, nil)
-	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, store)
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, positions, risk, nil, store,
+		tradewind.WithOrderStore(orderStore))
 	if err != nil {
 		panic(err)
 	}
@@ -505,6 +521,21 @@ func main() {
 	})
 	if err != nil {
 		panic(err)
+	}
+
+	// Market orders fill asynchronously through the latency buffer:
+	// wait for the fill before reading the filled quantity.
+	deadline := time.Now().Add(5 * time.Second)
+	for order.Status != tradewind.OrderStatusFilled {
+		if time.Now().After(deadline) {
+			panic("tutorial 4: market order did not fill in time")
+		}
+		time.Sleep(10 * time.Millisecond)
+		stored, err := adapter.GetOrderStatus(ctx, order.ID)
+		if err != nil {
+			panic(err)
+		}
+		order = stored
 	}
 	fmt.Printf("order: %s, filled %.4f @ %.2f\n", order.Status, order.FilledQty, order.AvgFillPrice)
 }
@@ -916,10 +947,12 @@ github.com/alibaqbani/tradewind` works as documented in
 **`go` complains the module requires Go 1.27.** Install Go 1.27.4+.
 The module declares `go 1.27` and CI tests only that version.
 
-**A market order fails with `ErrInsufficientLiquidity`.** With no
-depth in the book a market order has nothing to fill against, so it
-fails instead of filling at its own price. Feed the book with
-`ApplyDepth` first.
+**A market order stays `NEW`.** Market orders return `NEW` right away
+and are matched after the simulated latency delay, like limit orders.
+With no depth in the book a market order has nothing to fill against,
+so it stays `NEW` and never fills instead of failing: feed the book
+with `ApplyDepth` first. With only partial depth it fills what the
+book has and the unfilled remainder is cancelled.
 
 **A market order ends `CANCELLED` after a partial fill.** A market
 order does not rest on the book: it fills what the book has and the

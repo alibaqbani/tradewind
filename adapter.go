@@ -143,8 +143,12 @@ func (g *SimulatedAdapter) getStores() (OrderStore, Bus) {
 	return g.orderStore, g.bus
 }
 
-// PlaceOrder checks the order against the user's paper funds and the kill switch, saves and publishes it, then executes market orders at once and rests limit orders in the engine;
-// a nil order returns ErrOrderNil.
+// PlaceOrder checks the order against the user's paper funds and the kill switch, saves and publishes it, then hands it to the engine;
+// market and limit orders alike enter the latency buffer and fill
+// asynchronously, so a nil error means the order was accepted, not
+// matched: wait for the fill via GetOrderStatus. A market order that
+// cannot fill (no depth, no crossing liquidity) stays NEW and never
+// fills instead of failing synchronously. A nil order returns ErrOrderNil.
 func (g *SimulatedAdapter) PlaceOrder(ctx context.Context, order *Order) (*Order, error) {
 	if order == nil {
 		return nil, ErrOrderNil
@@ -329,7 +333,10 @@ func (g *SimulatedAdapter) saveAndPublishNewOrder(ctx context.Context, order *Or
 }
 
 func (g *SimulatedAdapter) executeMarketOrder(ctx context.Context, newOrder *Order) (*Order, error) {
-	resOrder, err := g.paperEngine.ExecuteOrderDirect(ctx, newOrder)
+	// Market orders go through the same latency buffer as limit
+	// orders, so they fill asynchronously after the configured delay
+	// instead of instantly. A nil error means accepted, not matched.
+	resOrder, err := g.paperEngine.PlaceOrder(ctx, newOrder)
 	if err != nil {
 		g.rejectOrder(ctx, newOrder)
 

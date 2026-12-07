@@ -41,8 +41,7 @@ func main() {
 	defer func() { _ = adapter.Close() }()
 
 	// Feed the book first: the fill price comes from the book. Without
-	// depth a market order cannot fill and fails with
-	// ErrInsufficientLiquidity.
+	// depth a market order cannot fill: it stays NEW and never fills.
 	_ = adapter.ApplyDepth(&tradewind.Depth{
 		Symbol:    "BTCUSDT",
 		Bids:      []tradewind.Level{{Price: 50000, Quantity: 10}},
@@ -62,6 +61,21 @@ func main() {
 	})
 	if err != nil {
 		panic(err)
+	}
+
+	// Market orders fill asynchronously through the latency buffer:
+	// wait for the fill before opening the position from it.
+	deadline := time.Now().Add(5 * time.Second)
+	for order.Status != tradewind.OrderStatusFilled {
+		if time.Now().After(deadline) {
+			panic("quickstart: market order did not fill in time")
+		}
+		time.Sleep(10 * time.Millisecond)
+		stored, err := adapter.GetOrderStatus(ctx, order.ID)
+		if err != nil {
+			panic(err)
+		}
+		order = stored
 	}
 	fmt.Printf("order %s: %s, filled %.4f @ %.2f\n", order.ID, order.Status, order.FilledQty, order.AvgFillPrice)
 

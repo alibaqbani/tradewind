@@ -249,6 +249,15 @@ the `PositionStore` interface.
 
 ### Fixed
 
+- Market orders now go through the latency buffer like limit orders:
+  `PlaceOrder` returns `NEW` on acceptance and the fill arrives
+  asynchronously, so callers must wait for it via `GetOrderStatus`
+  (the quick start, tutorial 4, and the backtest harness do). A market
+  order with no depth stays `NEW` and never fills instead of failing
+  synchronously with `ErrInsufficientLiquidity`; with partial depth it
+  fills what the book has and the remainder is cancelled. The funds
+  check, the halt check, and the synchronous reduce-only rejection are
+  unchanged.
 - An IOC/FOK limit order that only partially fills now shows as
   cancelled in the store, not partially filled: the engine already
   cancelled the remainder, and the store now agrees, the same way the

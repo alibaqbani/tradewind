@@ -59,7 +59,8 @@ func TestExchangePlaceOrder(t *testing.T) {
 		TimeInForce: tradewind.TimeInForceGTC,
 	})
 	require.NoError(t, err)
-	require.Equal(t, tradewind.OrderStatusFilled, order.Status)
+	// Market orders fill asynchronously through the latency buffer.
+	order = waitForOrderStatus(t, adapter, order.ID, tradewind.OrderStatusFilled)
 	require.InDelta(t, 0.01, order.FilledQty, 1e-12)
 
 	// The same order through the concrete adapter fills the same way.
@@ -74,6 +75,7 @@ func TestExchangePlaceOrder(t *testing.T) {
 		TimeInForce: tradewind.TimeInForceGTC,
 	})
 	require.NoError(t, err)
+	same = waitForOrderStatus(t, adapter, same.ID, tradewind.OrderStatusFilled)
 	assert.Equal(t, order.Status, same.Status)
 	assert.InDelta(t, order.FilledQty, same.FilledQty, 1e-12)
 	assert.InDelta(t, order.AvgFillPrice, same.AvgFillPrice, 1e-12)
@@ -123,11 +125,11 @@ func TestExchangeGetOrderStatus(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	status, err := venue.GetOrderStatus(ctx, order.ID)
-	require.NoError(t, err)
+	// Market orders fill asynchronously through the latency buffer.
+	status := waitForOrderStatus(t, adapter, order.ID, tradewind.OrderStatusFilled)
 	assert.Equal(t, order.ID, status.ID)
 	assert.Equal(t, tradewind.OrderStatusFilled, status.Status)
-	assert.InDelta(t, order.AvgFillPrice, status.AvgFillPrice, 1e-12)
+	assert.InDelta(t, 50100.0, status.AvgFillPrice, 0.01)
 }
 
 func TestExchangeBalances(t *testing.T) {
