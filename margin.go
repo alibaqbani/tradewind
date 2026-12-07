@@ -205,6 +205,7 @@ func CalculateMarkPrice(indexPrice, fundingRate float64, tSettle time.Duration) 
 }
 
 // CalculateMarkPriceWithRatio calculates fair mark price using a direct T_settle / 8h ratio.
+// A non-positive result is floored at 1e-8 rather than returned as zero or negative.
 func CalculateMarkPriceWithRatio(indexPrice, fundingRate, tSettleRatio float64) (float64, error) {
 	if indexPrice <= 0 {
 		return 0, ErrInvalidPrice
