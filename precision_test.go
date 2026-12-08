@@ -496,6 +496,8 @@ func TestGetDecimalPlaces(t *testing.T) {
 	assert.Equal(t, 8, getDecimalPlaces(0.00000001))
 }
 
+// TestLotClamping_BTC_ETH_XRP uses Binance's lot table as fixtures:
+// BTC tick 0.1/step 0.0001, ETH 0.01/0.001, XRP 0.0001/1.0, min notional 5.0.
 func TestLotClamping_BTC_ETH_XRP(t *testing.T) {
 	pv := NewPrecisionValidator(
 		MarketRules{Symbol: "BTCUSDT", TickSize: 0.1, StepSize: 0.0001, MinNotional: 5.0},

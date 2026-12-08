@@ -509,14 +509,14 @@ func (m *Positions) ResetPaperWallet(ctx context.Context, userID string) error {
 	return resetter.ResetPaperWallet(ctx, userID)
 }
 
-// UpdatePrice records price as the latest for symbol, refreshes unrealised P&L on every open position, and notifies watchers and subscribers at most once per second per position;
-// it is a no-op on a nil receiver and never persists the per-tick P&L.
+// UpdatePrice records price as the latest for symbol, refreshes unrealised P&L on the in-memory copies of every open position, and notifies watchers and subscribers at most once per second per position;
+// it never persists the per-tick P&L, so a later Get still shows open-time P&L. It is a no-op on a nil receiver.
 func (m *Positions) UpdatePrice(ctx context.Context, symbol string, price float64) error {
 	if m == nil {
 		return nil
 	}
 
-	// Store latest price for future ClosePosition calls (Gateway purification)
+	// Keep the latest price so a close without an explicit price can use it.
 	m.priceMu.Lock()
 	if m.latestPrices == nil {
 		m.latestPrices = make(map[string]float64)

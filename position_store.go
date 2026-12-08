@@ -71,7 +71,7 @@ func (s *MemPositionStore) Get(_ context.Context, userID, id string) (*Position,
 	return &pos, nil
 }
 
-// List returns copies of all positions in the store for a specific user.
+// List returns copies of all positions in the store for a specific user, in no particular order: the store ranges over a map.
 // If userID is empty, it returns all positions for all users.
 func (s *MemPositionStore) List(_ context.Context, userID string) ([]*Position, error) {
 	s.mu.RLock()
@@ -88,7 +88,7 @@ func (s *MemPositionStore) List(_ context.Context, userID string) ([]*Position, 
 	return list, nil
 }
 
-// ListPositionsClosedSince returns copies of all positions closed since the given time for a specific user.
+// ListPositionsClosedSince returns copies of all positions closed since the given time for a specific user, in no particular order: the store ranges over a map.
 // If userID is empty, it returns positions for all users.
 func (s *MemPositionStore) ListPositionsClosedSince(_ context.Context, userID string, since time.Time) ([]*Position, error) {
 	s.mu.RLock()
@@ -106,7 +106,7 @@ func (s *MemPositionStore) ListPositionsClosedSince(_ context.Context, userID st
 	return list, nil
 }
 
-// ListOpen returns copies of all open positions for a specific user.
+// ListOpen returns copies of all open positions for a specific user, in no particular order: the store ranges over a map.
 // If userID is empty, it returns all open positions for all users.
 func (s *MemPositionStore) ListOpen(_ context.Context, userID string) ([]*Position, error) {
 	s.mu.RLock()
@@ -123,7 +123,7 @@ func (s *MemPositionStore) ListOpen(_ context.Context, userID string) ([]*Positi
 	return list, nil
 }
 
-// ListOpenBySymbol returns copies of all open positions for a specific symbol and user, matching either spelling of the symbol.
+// ListOpenBySymbol returns copies of all open positions for a specific symbol and user, matching either spelling of the symbol, in no particular order: the store ranges over a map.
 // If userID is empty, it returns all open positions for the symbol across all users.
 func (s *MemPositionStore) ListOpenBySymbol(_ context.Context, userID, symbol string) ([]*Position, error) {
 	s.mu.RLock()

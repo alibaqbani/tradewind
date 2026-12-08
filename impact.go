@@ -52,6 +52,7 @@ func ApplyImpact(
 // An unknown side is an error, never a silent default to buy. Only the
 // side's own depth counts: when it is empty the impact is zero, never
 // priced off the opposite side's depth.
+// An effective price at or below zero is floored at 1e-8 rather than returned as zero or negative.
 func (c *ImpactConfig) ApplyImpact(
 	basePrice float64,
 	size float64,

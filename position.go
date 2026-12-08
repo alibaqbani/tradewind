@@ -65,6 +65,7 @@ func normalizeQuantity(p *Position) {
 }
 
 // CalculateBreakevenStop calculates the cost-covered breakeven stop price including fees and slippage.
+// It assumes a maker entry and a taker exit: friction is makerFee + takerFee + slippage.
 func (p *Position) CalculateBreakevenStop(makerFee, takerFee, slippage float64) float64 {
 	friction := makerFee + takerFee + slippage
 	if p.Side == PositionSideShort {
@@ -106,7 +107,9 @@ func (p *Position) UpdateExtremes(currentPrice float64) {
 // UpdatePnL updates the position's current price and recalculates unrealized P&L.
 // The estimated exit fee uses the entry fee rate; the actual exit fee
 // depends on how the position closes (maker for a take-profit exit,
-// taker otherwise).
+// taker otherwise). Closes resolve the exit rate with resolveExitFeeRate,
+// which can differ from the entry rate, so the unrealized P&L is an
+// estimate until the position closes.
 func (p *Position) UpdatePnL(currentPrice float64) {
 	p.UpdateExtremes(currentPrice)
 	p.CurrentPrice = currentPrice
