@@ -17,8 +17,8 @@ var (
 )
 
 const (
-	// DefaultClearancePenaltyRate is the 1.5% of notional deducted as a clearance penalty when EvaluatePosition finds a position liquidated.
-	DefaultClearancePenaltyRate = 0.015
+	// DefaultLiquidationFeeRate is the 1.5% of notional deducted as a liquidation fee when EvaluatePosition finds a position liquidated (Binance's Insurance Clearance Fee).
+	DefaultLiquidationFeeRate = 0.015
 	// DefaultFundingInterval is the 8-hour window between funding settlements, used as the denominator when CalculateMarkPrice scales the funding rate by the time remaining.
 	// The schedule is Binance's: funding settles every 8 hours at 00:00, 08:00 and 16:00 UTC. The interval is not configurable; venues with a different funding schedule cannot use it as-is.
 	DefaultFundingInterval = 8 * time.Hour
@@ -95,7 +95,7 @@ type MarginPosition struct {
 	LastFundingTime time.Time    `json:"last_funding_time"`
 }
 
-// LiquidationStatus reports the margin engine's verdict on a position at a mark price: whether equity fell below the maintenance margin requirement, with the equity, margin ratio, liquidation price, and the clearance penalty and remaining collateral when liquidated.
+// LiquidationStatus reports the margin engine's verdict on a position at a mark price: whether equity fell below the maintenance margin requirement, with the equity, margin ratio, liquidation price, and the liquidation fee and remaining collateral when liquidated.
 type LiquidationStatus struct {
 	IsLiquidated                 bool    `json:"is_liquidated"`
 	MarkPrice                    float64 `json:"mark_price"`
@@ -105,12 +105,12 @@ type LiquidationStatus struct {
 	MaintenanceMarginRequirement float64 `json:"maintenance_margin_requirement"`
 	MaintenanceMarginRate        float64 `json:"maintenance_margin_rate"`
 	MarginRatio                  float64 `json:"margin_ratio"`
-	ClearancePenalty             float64 `json:"clearance_penalty"`
+	LiquidationFee               float64 `json:"liquidation_fee"`
 	RemainingCollateral          float64 `json:"remaining_collateral"`
 	LiquidationPrice             float64 `json:"liquidation_price"`
 }
 
-// EngineOption is a functional option passed to NewMarginEngine, for example WithMarginTiers to replace the default tiers or WithClearancePenaltyRate to change the liquidation penalty.
+// EngineOption is a functional option passed to NewMarginEngine, for example WithMarginTiers to replace the default tiers or WithLiquidationFeeRate to change the liquidation fee.
 type EngineOption func(*MarginEngine)
 
 // WithMarginTiers replaces the engine's tiers when NewMarginEngine applies the option, and silently keeps the current tiers when the slice is empty or fails validation.
@@ -163,27 +163,27 @@ func validateTiers(tiers []MarginTier) error {
 	return nil
 }
 
-// WithClearancePenaltyRate replaces the engine's liquidation penalty rate when NewMarginEngine applies the option, and silently keeps the current rate for a negative value.
-func WithClearancePenaltyRate(rate float64) EngineOption {
+// WithLiquidationFeeRate replaces the engine's liquidation fee rate when NewMarginEngine applies the option, and silently keeps the current rate for a negative value.
+func WithLiquidationFeeRate(rate float64) EngineOption {
 	return func(e *MarginEngine) {
 		if rate >= 0 {
-			e.penaltyRate = rate
+			e.liquidationFeeRate = rate
 		}
 	}
 }
 
-// MarginEngine evaluates perpetual-futures margin: it derives mark prices from index prices and funding rates, picks the maintenance tier by notional, reports liquidation status, and settles 8-hour funding. It is safe for concurrent use and starts with the default tiers and a 1.5% clearance penalty.
+// MarginEngine evaluates perpetual-futures margin: it derives mark prices from index prices and funding rates, picks the maintenance tier by notional, reports liquidation status, and settles 8-hour funding. It is safe for concurrent use and starts with the default tiers and a 1.5% liquidation fee.
 type MarginEngine struct {
-	mu          sync.RWMutex
-	tiers       []MarginTier
-	penaltyRate float64
+	mu                 sync.RWMutex
+	tiers              []MarginTier
+	liquidationFeeRate float64
 }
 
-// NewMarginEngine returns an engine using the default tiers and the 1.5% clearance penalty, with each option applied in order; with no options the defaults stand.
+// NewMarginEngine returns an engine using the default tiers and the 1.5% liquidation fee, with each option applied in order; with no options the defaults stand.
 func NewMarginEngine(opts ...EngineOption) *MarginEngine {
 	e := &MarginEngine{
-		tiers:       DefaultMarginTiers(),
-		penaltyRate: DefaultClearancePenaltyRate,
+		tiers:              DefaultMarginTiers(),
+		liquidationFeeRate: DefaultLiquidationFeeRate,
 	}
 	for _, opt := range opts {
 		opt(e)
@@ -358,18 +358,18 @@ func (e *MarginEngine) EvaluatePosition(pos *MarginPosition, markPrice float64) 
 
 	isLiquidated := equity < mmReq
 
-	var clearancePenalty float64
+	var liquidationFee float64
 	var remainingCollateral float64
 
 	e.mu.RLock()
-	penaltyRate := e.penaltyRate
+	liquidationFeeRate := e.liquidationFeeRate
 	e.mu.RUnlock()
 
 	if isLiquidated {
-		clearancePenalty = notional * penaltyRate
-		remainingCollateral = math.Max(0, equity-clearancePenalty)
+		liquidationFee = notional * liquidationFeeRate
+		remainingCollateral = math.Max(0, equity-liquidationFee)
 	} else {
-		clearancePenalty = 0
+		liquidationFee = 0
 		remainingCollateral = math.Max(0, equity)
 	}
 
@@ -387,7 +387,7 @@ func (e *MarginEngine) EvaluatePosition(pos *MarginPosition, markPrice float64) 
 		MaintenanceMarginRequirement: mmReq,
 		MaintenanceMarginRate:        tier.MaintenanceMarginRate,
 		MarginRatio:                  marginRatio,
-		ClearancePenalty:             clearancePenalty,
+		LiquidationFee:               liquidationFee,
 		RemainingCollateral:          remainingCollateral,
 		LiquidationPrice:             liqPrice,
 	}, nil

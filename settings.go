@@ -55,13 +55,13 @@ type Settings struct {
 	LossStreakPauseThreshold    int               `json:"loss_streak_pause_threshold"`
 	WinStreakReductionPct       float64           `json:"win_streak_reduction_pct"`
 	LossStreakReductionPct      float64           `json:"loss_streak_reduction_pct"`
-	BehavioralPauseDurationMin  int               `json:"behavioral_pause_duration_min"`
+	LossStreakPauseDurationMin  int               `json:"loss_streak_pause_duration_min"`
 	MaxPositionsPerSymbol       int               `json:"max_positions_per_symbol"`
 	MaxSymbolExposurePct        float64           `json:"max_symbol_exposure_pct"`
 	PyramidingAllowed           bool              `json:"pyramiding_allowed"`
 	PyramidingMinRMultiple      float64           `json:"pyramiding_min_r_multiple"`
 	MaxDirectionalClusterPct    float64           `json:"max_directional_cluster_pct"`
-	SmartDrawdownDefenseEnabled bool              `json:"smart_drawdown_defense_enabled"`
+	DrawdownDefenseEnabled      bool              `json:"drawdown_defense_enabled"`
 	LossStreakConfidenceCeiling float64           `json:"loss_streak_confidence_ceiling"`
 	LossStreakDecayRate         float64           `json:"loss_streak_decay_rate"`
 	PerSymbolQuarantineEnabled  bool              `json:"per_symbol_quarantine_enabled"`
@@ -173,7 +173,7 @@ func (s *Settings) validateOperationalLimits(limits Limits) []string {
 
 	details = append(details, s.validateBasicOperationalLimits(limits)...)
 	details = append(details, s.validateExchangeSettings()...)
-	details = append(details, s.validateBehavioralThrottles()...)
+	details = append(details, s.validateStreakThrottles()...)
 
 	if s.MinRiskRewardRatio != 0 && (s.MinRiskRewardRatio < 1.0 || s.MinRiskRewardRatio > 10.0) {
 		details = append(details, "min_risk_reward_ratio must be between 1.0 and 10.0")
@@ -243,7 +243,7 @@ func (s *Settings) validateExchangeSettings() []string {
 	return details
 }
 
-func (s *Settings) validateBehavioralThrottles() []string {
+func (s *Settings) validateStreakThrottles() []string {
 	var details []string
 
 	if s.WinStreakSizeThreshold < 0 {
@@ -266,8 +266,8 @@ func (s *Settings) validateBehavioralThrottles() []string {
 		details = append(details, "loss_streak_reduction_pct must be between 0 and 100")
 	}
 
-	if s.BehavioralPauseDurationMin < 0 {
-		details = append(details, "behavioral_pause_duration_min must be non-negative")
+	if s.LossStreakPauseDurationMin < 0 {
+		details = append(details, "loss_streak_pause_duration_min must be non-negative")
 	}
 
 	if s.LossStreakConfidenceCeiling != 0 && (s.LossStreakConfidenceCeiling < 0.50 || s.LossStreakConfidenceCeiling > 1.0) {
@@ -338,13 +338,13 @@ func NewDefaultSettings(userID ...string) *Settings {
 		// Risk Profile & Operational Parameters
 		RiskProfilePreset:  RiskProfilePresetModerate,
 		MinRiskRewardRatio: 1.50,
-		// Behavioral Throttles
+		// Streak Throttles
 		WinStreakSizeThreshold:     5,
 		LossStreakSizeThreshold:    2,
 		LossStreakPauseThreshold:   3,
 		WinStreakReductionPct:      25.0,
 		LossStreakReductionPct:     50.0,
-		BehavioralPauseDurationMin: 30,
+		LossStreakPauseDurationMin: 30,
 		MaxPositionsPerSymbol:      1,
 		MaxSymbolExposurePct:       25.0,
 		PyramidingAllowed:          false,
@@ -353,8 +353,8 @@ func NewDefaultSettings(userID ...string) *Settings {
 		// Confidence & Sizing Control
 		ConfidenceThreshold:  0.70,
 		SizingRiskMultiplier: 0.35,
-		// Smart Drawdown Defense
-		SmartDrawdownDefenseEnabled: true,
+		// Drawdown Defense
+		DrawdownDefenseEnabled:      true,
 		LossStreakConfidenceCeiling: 0.85,
 		LossStreakDecayRate:         0.65,
 		PerSymbolQuarantineEnabled:  true,
