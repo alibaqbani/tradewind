@@ -633,6 +633,23 @@ func (pme *PaperMatchingEngine) CancelOrder(ctx context.Context, orderID string)
 	}
 	pme.mu.Unlock()
 
+	// A triggered stop never entered the latency buffer: report its
+	// terminal state instead of not-found.
+	pme.mu.RLock()
+	if ord, ok := pme.orders[orderID]; ok && ord.Type == OrderTypeStop {
+		switch ord.Status {
+		case OrderStatusFilled:
+			pme.mu.RUnlock()
+
+			return ErrOrderAlreadyFilled
+		case OrderStatusCancelled:
+			pme.mu.RUnlock()
+
+			return ErrOrderAlreadyCanceled
+		}
+	}
+	pme.mu.RUnlock()
+
 	// 1. LatencyBuffer cancel
 	err := pme.latencyBuffer.CancelOrder(ctx, orderID)
 

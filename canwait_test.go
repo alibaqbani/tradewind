@@ -329,6 +329,96 @@ func TestStopOrder_PartialFillCancelsRemainder(t *testing.T) {
 	}
 }
 
+func TestStopOrder_CancelAfterTrigger(t *testing.T) {
+	ctx := context.Background()
+	engine, fills := canWaitStopEngine(t)
+
+	require.NoError(t, engine.ApplyDepth(canWaitDepth("BTCUSDT", 50000.0, 50100.0)))
+
+	// Full fill on trigger: cancel reports already-filled, not not-found.
+	placed, err := engine.PlaceOrder(ctx, &tradewind.Order{
+		ID:        "stop-8",
+		UserID:    "user-1",
+		Symbol:    "BTCUSDT",
+		Side:      tradewind.SideBuy,
+		Type:      tradewind.OrderTypeStop,
+		Quantity:  1.0,
+		Price:     50200.0,
+		Status:    tradewind.OrderStatusNew,
+		CreatedAt: time.Now(),
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, engine.ApplyDepth(canWaitDepth("BTCUSDT", 50100.0, 50200.0)))
+	assert.Equal(t, tradewind.OrderStatusFilled, placed.Status)
+	assert.ErrorIs(t, engine.CancelOrder(ctx, "stop-8"), tradewind.ErrOrderAlreadyFilled)
+
+	// Partial fill on trigger: the remainder is cancelled, so cancel
+	// reports already-cancelled.
+	placed, err = engine.PlaceOrder(ctx, &tradewind.Order{
+		ID:        "stop-9",
+		UserID:    "user-1",
+		Symbol:    "BTCUSDT",
+		Side:      tradewind.SideBuy,
+		Type:      tradewind.OrderTypeStop,
+		Quantity:  40.0,
+		Price:     50300.0,
+		Status:    tradewind.OrderStatusNew,
+		CreatedAt: time.Now(),
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, engine.ApplyDepth(canWaitDepth("BTCUSDT", 50200.0, 50300.0)))
+	assert.Equal(t, tradewind.OrderStatusCancelled, placed.Status)
+	assert.InDelta(t, 30.0, placed.FilledQty, 1e-9)
+	assert.ErrorIs(t, engine.CancelOrder(ctx, "stop-9"), tradewind.ErrOrderAlreadyCanceled)
+
+	// Both triggers produced their fill events.
+	for range 2 {
+		select {
+		case <-fills:
+		default:
+			t.Fatal("expected a fill event for each triggered stop")
+		}
+	}
+	canWaitNoFill(t, fills)
+}
+
+func TestStopOrder_AdapterCancelAfterTrigger(t *testing.T) {
+	ctx := context.Background()
+
+	posSvc := new(mockPosService)
+	posSvc.On("ListOpen", mock.Anything, "user-1").Return([]*tradewind.Position{}, nil)
+	risk := tradewind.NewRisk(tradewind.NewMemPositionStore(), nil, nil)
+	store := tradewind.NewMemOrderStore()
+	adapter, err := tradewind.NewSimulatedAdapter(ctx, posSvc, risk, nil, nil, tradewind.WithOrderStore(store))
+	require.NoError(t, err)
+	defer func() { _ = adapter.Close() }()
+
+	require.NoError(t, adapter.ApplyDepth(canWaitDepth("BTCUSDT", 50000.0, 50100.0)))
+
+	placed, err := adapter.PlaceOrder(ctx, &tradewind.Order{
+		UserID:   "user-1",
+		Symbol:   "BTCUSDT",
+		Side:     tradewind.SideBuy,
+		Type:     tradewind.OrderTypeStop,
+		Quantity: 0.1,
+		Price:    50200.0,
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, adapter.ApplyDepth(canWaitDepth("BTCUSDT", 50100.0, 50200.0)))
+
+	stored, err := adapter.GetOrderStatus(ctx, placed.ID)
+	require.NoError(t, err)
+	assert.Equal(t, tradewind.OrderStatusFilled, stored.Status)
+
+	_, err = adapter.CancelOrder(ctx, placed.ID)
+	assert.ErrorIs(t, err, tradewind.ErrOrderAlreadyFilled)
+
+	posSvc.AssertExpectations(t)
+}
+
 func TestStopOrder_AdapterFillsOnCross(t *testing.T) {
 	ctx := context.Background()
 
