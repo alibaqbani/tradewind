@@ -595,6 +595,12 @@ order, err := engine.ExecuteOrderDirect(ctx, &tradewind.Order{
 // order.Status == FILLED, order.FilledQty == 2
 ```
 
+A stop order (`OrderTypeStop`, with `Price` as the stop price) rests
+unfilled until a depth update crosses the stop price — the ask at or
+above it for a buy, the bid at or below it for a sell — and then
+executes as a market order. A stop whose price the current book
+already crossed executes at once. Trade prints do not trigger stops.
+
 ### positions — open, close, track PnL
 
 ```go
@@ -612,6 +618,12 @@ pos, err := positions.OpenPosition(ctx, tradewind.OpenPositionParams{
 closed, err := positions.ClosePosition(ctx, "user-1", pos.ID, 51000, "take-profit")
 // closed.Status == CLOSED, closed.RealizedPnL holds the result
 ```
+
+Opening a position rejects an entry price more than 10% from the
+context market price; pass `WithPriceSanityBand` to `NewPositions`
+to change the band. Moving a stop loss further from entry (widening
+it) is rejected by default; pass `WithAllowStopWidening(true)` to
+allow it — the stop must still sit on the correct side of entry.
 
 ### risk — ask before you trade
 
@@ -903,9 +915,10 @@ share the one logger installed with `SetLogger`.
 
 ## Rules that shape v1
 
-- **No stop orders in v1.** `STOP_MARKET` / `STOP_LIMIT` types and the
-  `StopPrice` field are not in the library. Use take-profit and
-  stop-loss fields on positions instead.
+- **Stop orders trigger on depth.** A `STOP` order rests until a
+  depth update crosses its stop price, then executes as a market
+  order. There is no `STOP_LIMIT` type and no separate `StopPrice`
+  field: `Price` carries the stop price.
 - **No setups executed.** The library sizes a minimal `Setup` for risk
   checks but never executes one; `ExecuteSetup` stays in the host
   application.
@@ -913,7 +926,14 @@ share the one logger installed with `SetLogger`.
   `MemSettingsStore` are provided. Bring your own store by implementing
   `PositionStore`, `OrderStore` or `SettingsStore`.
 - **Logging is host-provided.** Call `SetLogger` with your `Logger`
-  implementation; with none set the library is silent.
+  implementation for the process-global default; with none set the
+  library is silent. A component also takes its own logger through its
+  `With*Logger` option (`WithPositionsLogger`, `WithRiskLogger`,
+  `WithEnforcerLogger`, `WithKillSwitchLogger`,
+  `WithCircuitBreakerLogger`, `WithShadowLogger`, `Throttler.SetLogger`,
+  `feed.Config.Logger`), so a host running two adapters can separate
+  their logs; without one the component falls back to the global
+  logger.
 - **A fill does not open a position.** The adapter fills orders and
   publishes fill events; the host opens positions from fills (see the
   quick start).

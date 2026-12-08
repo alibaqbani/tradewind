@@ -354,7 +354,7 @@ func TestSimulatedAdapter_PlaceOrder(t *testing.T) {
 			UserID:   "user-1",
 			Symbol:   "BTCUSDT",
 			Side:     tradewind.SideBuy,
-			Type:     "STOP",
+			Type:     "STOP_LIMIT",
 			Quantity: 0.1,
 			Price:    50000.0,
 		}

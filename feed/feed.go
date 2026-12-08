@@ -18,9 +18,10 @@
 // drop is counted (see Dropped). A slow host never blocks the read
 // loop.
 //
-// Reconnects are reported through the library logger installed with
-// tradewind.SetLogger; with none set the client is silent. Dropped
-// events are not logged, only counted (see Dropped).
+// Reconnects are reported through the logger set in Config, or the
+// library logger installed with tradewind.SetLogger when none was
+// set; with neither set the client is silent. Dropped events are not
+// logged, only counted (see Dropped).
 package feed
 
 import (
@@ -106,6 +107,10 @@ type Config struct {
 	// treats the connection as dead and reconnects. The server pings
 	// every 20 seconds, so this must stay above that. Default 60s.
 	PongWait time.Duration
+	// Logger is the logger the client writes reconnect warnings to.
+	// Without one it writes to the process-global logger installed
+	// with tradewind.SetLogger, and with neither set it is silent.
+	Logger tradewind.Logger
 }
 
 func (c Config) withDefaults() Config {
@@ -177,6 +182,18 @@ func NewClient(cfg Config) *Client {
 		pending: make(map[int64]chan subscribeResult),
 		events:  make(chan Event, cfg.EventBuffer),
 	}
+}
+
+// logWarn writes a reconnect warning to the logger set in Config, or
+// to the process-global logger installed with tradewind.SetLogger
+// when none was set; with neither set the entry is dropped.
+func (c *Client) logWarn(ctx context.Context, msg string, args ...any) {
+	if c.cfg.Logger != nil {
+		c.cfg.Logger.Warn(ctx, msg, args...)
+
+		return
+	}
+	tradewind.LogWarn(ctx, msg, args...)
 }
 
 // Events returns the channel the client delivers events on. The

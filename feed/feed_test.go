@@ -13,6 +13,7 @@ import (
 	"github.com/alibaqbani/tradewind"
 	"github.com/alibaqbani/tradewind/feed"
 	"github.com/gorilla/websocket"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -469,6 +470,69 @@ func TestReconnectBackoff(t *testing.T) {
 	require.Eventually(t, func() bool {
 		return logger.saw("feed: reconnect failed")
 	}, 5*time.Second, 10*time.Millisecond, "the client did not log a failed reconnect")
+
+	// Close must still return promptly while the reconnect loop is
+	// backing off.
+	done := make(chan struct{})
+	go func() {
+		_ = c.Close()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close hung while the reconnect loop was backing off")
+	}
+}
+
+// TestReconnectBackoffPerInstanceLogger kills the server after a
+// successful connect and verifies the reconnect warnings go to the
+// logger set in Config, not to the process-global logger.
+func TestReconnectBackoffPerInstanceLogger(t *testing.T) {
+	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	var connMu sync.Mutex
+	var serverConn *websocket.Conn
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		require.NoError(t, err)
+		connMu.Lock()
+		serverConn = conn
+		connMu.Unlock()
+		for {
+			var req map[string]any
+			if err := conn.ReadJSON(&req); err != nil {
+				return
+			}
+			if req["method"] == "SUBSCRIBE" {
+				_ = conn.WriteJSON(map[string]any{"result": nil, "id": req["id"]})
+			}
+		}
+	}))
+
+	global := &recordingLogger{}
+	tradewind.SetLogger(global)
+	t.Cleanup(func() { tradewind.SetLogger(nil) })
+
+	instance := &recordingLogger{}
+	c := feed.NewClient(feed.Config{
+		URL:            "ws://" + strings.TrimPrefix(srv.URL, "http://"),
+		InitialBackoff: 10 * time.Millisecond,
+		MaxBackoff:     50 * time.Millisecond,
+		Logger:         instance,
+	})
+	require.NoError(t, c.Connect(ctx(t)))
+	require.NoError(t, c.SubscribeTrade(ctx(t), "BTCUSDT"))
+
+	srv.Close()
+	connMu.Lock()
+	if serverConn != nil {
+		_ = serverConn.Close()
+	}
+	connMu.Unlock()
+	require.Eventually(t, func() bool {
+		return instance.saw("feed: reconnect failed")
+	}, 5*time.Second, 10*time.Millisecond, "the client did not log a failed reconnect to its own logger")
+	assert.False(t, global.saw("feed: reconnect failed"), "the warning leaked to the global logger")
 
 	// Close must still return promptly while the reconnect loop is
 	// backing off.
