@@ -15,6 +15,7 @@ const keyLossStreak = "loss_streak"
 type Throttler struct {
 	positionStore PositionStore
 	shadowEngine  *ShadowRecoveryEngine
+	logger        Logger
 
 	mu sync.Mutex
 	// shadowReportedWinID is the ID of the newest store win already
@@ -49,6 +50,17 @@ func NewThrottler(store PositionStore, shadowEngine ...*ShadowRecoveryEngine) *T
 	return &Throttler{
 		positionStore: store,
 		shadowEngine:  se,
+	}
+}
+
+// SetLogger supplies the logger the throttler writes to; without one
+// it writes to the process-global logger installed with SetLogger,
+// and with neither set it is silent. A nil logger is ignored. It is
+// a method rather than an option because NewThrottler already takes a
+// variadic argument for the shadow engine.
+func (t *Throttler) SetLogger(l Logger) {
+	if l != nil {
+		t.logger = l
 	}
 }
 
@@ -201,7 +213,7 @@ func (t *Throttler) handlePauseStreak(ctx context.Context, lossStreak int, s *Se
 		singleSymbol, sym := t.isLossStreakSingleSymbol(closed, lossStreak)
 		if singleSymbol {
 			msg := fmt.Sprintf("Drawdown defense active: symbol %s quarantined (%d losses); unaffected pairs remain active", sym, lossStreak)
-			LogActivity(ctx, "RISK", "WARN", msg, sym, map[string]any{keyLossStreak: lossStreak})
+			logActivityTo(t.logger, ctx, "RISK", "WARN", msg, sym, map[string]any{keyLossStreak: lossStreak})
 
 			return 1.0, false, time.Time{}, msg, nil
 		}
@@ -210,7 +222,7 @@ func (t *Throttler) handlePauseStreak(ctx context.Context, lossStreak int, s *Se
 	if s.ShadowRecoveryEnabled && t.shadowEngine != nil {
 		_, _ = t.shadowEngine.UpdateLossStreak(ctx, lossStreak)
 		msg := fmt.Sprintf("Drawdown defense: %d consecutive losses shifted system to shadow recovery mode", lossStreak)
-		LogActivity(ctx, "RISK", "WARN", msg, "", map[string]any{keyLossStreak: lossStreak})
+		logActivityTo(t.logger, ctx, "RISK", "WARN", msg, "", map[string]any{keyLossStreak: lossStreak})
 
 		return 0.0, false, time.Time{}, msg, nil
 	}
@@ -226,7 +238,7 @@ func (t *Throttler) handleLossStreakDecay(ctx context.Context, lossStreak int, s
 	multiplier = math.Pow(decayRate, float64(lossStreak))
 	reason = fmt.Sprintf("Size reduced %.0f%% due to %d consecutive losses (drawdown defense)", (1.0-multiplier)*100.0, lossStreak)
 
-	LogActivity(ctx, "RISK", "WARN", fmt.Sprintf("Drawdown defense activated: Position size reduced due to %d consecutive losses", lossStreak), "", map[string]any{keyLossStreak: lossStreak, "multiplier": multiplier})
+	logActivityTo(t.logger, ctx, "RISK", "WARN", fmt.Sprintf("Drawdown defense activated: Position size reduced due to %d consecutive losses", lossStreak), "", map[string]any{keyLossStreak: lossStreak, "multiplier": multiplier})
 
 	return multiplier, false, time.Time{}, reason, nil
 }

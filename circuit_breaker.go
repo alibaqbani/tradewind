@@ -14,6 +14,7 @@ type CircuitBreaker struct {
 	mu            sync.RWMutex
 	positionStore PositionStore
 	publisher     EventPublisher
+	logger        Logger
 
 	lastReset time.Time
 }
@@ -32,15 +33,37 @@ func (cb *CircuitBreaker) ensureStore() PositionStore {
 }
 
 // NewCircuitBreaker returns a breaker backed by store, or by a fresh in-memory position store when store is nil; its daily counters start from the current day.
-func NewCircuitBreaker(store PositionStore, publisher EventPublisher) *CircuitBreaker {
+func NewCircuitBreaker(store PositionStore, publisher EventPublisher, opts ...CircuitBreakerOption) *CircuitBreaker {
 	if store == nil || isNilStore(store) {
 		store = NewMemPositionStore()
 	}
 
-	return &CircuitBreaker{
+	cb := &CircuitBreaker{
 		positionStore: store,
 		publisher:     publisher,
 		lastReset:     time.Now().UTC(),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(cb)
+		}
+	}
+
+	return cb
+}
+
+// CircuitBreakerOption is a functional option passed to NewCircuitBreaker; a nil option is ignored.
+type CircuitBreakerOption func(*CircuitBreaker)
+
+// WithCircuitBreakerLogger supplies the logger the breaker writes to;
+// without one it writes to the process-global logger installed with
+// SetLogger, and with neither set it is silent. A nil logger is
+// ignored.
+func WithCircuitBreakerLogger(l Logger) CircuitBreakerOption {
+	return func(cb *CircuitBreaker) {
+		if l != nil {
+			cb.logger = l
+		}
 	}
 }
 
@@ -88,8 +111,8 @@ func (cb *CircuitBreaker) autoResetNewDay(ctx context.Context, now time.Time) {
 		cb.mu.Lock()
 		if now.Year() != cb.lastReset.Year() || now.YearDay() != cb.lastReset.YearDay() {
 			cb.lastReset = now
-			LogInfo(ctx, "Circuit Breaker reset for new day")
-			LogActivity(ctx, "RISK", "INFO", "Circuit breaker risk counters reset for new trading day", "", nil)
+			logInfoTo(cb.logger, ctx, "Circuit Breaker reset for new day")
+			logActivityTo(cb.logger, ctx, "RISK", "INFO", "Circuit breaker risk counters reset for new trading day", "", nil)
 		}
 		cb.mu.Unlock()
 	}
@@ -116,7 +139,7 @@ func (cb *CircuitBreaker) checkDailyLossLimit(
 	if dailyPnL < limit-subDollarLossEpsilon {
 		reason := fmt.Sprintf("Daily loss limit reached: %.2f (Limit: %.2f)", dailyPnL, limit)
 		cb.emitRiskEvent(ctx, userID, "DAILY_LOSS", dailyPnL, limit, reason, now)
-		LogActivity(ctx, "RISK", "WARN", reason, "", map[string]any{"pnl": dailyPnL, "limit": limit})
+		logActivityTo(cb.logger, ctx, "RISK", "WARN", reason, "", map[string]any{"pnl": dailyPnL, "limit": limit})
 
 		return true, reason
 	}
@@ -154,7 +177,7 @@ func (cb *CircuitBreaker) checkConsecutiveLossLimit(
 					reason,
 					now,
 				)
-				LogActivity(ctx, "RISK", "WARN", reason, "", map[string]any{"consecutive_losses": consecutiveLosses})
+				logActivityTo(cb.logger, ctx, "RISK", "WARN", reason, "", map[string]any{"consecutive_losses": consecutiveLosses})
 
 				return true, reason
 			}
@@ -188,6 +211,6 @@ func (cb *CircuitBreaker) emitRiskEvent(
 	}
 
 	if err := cb.publisher.PublishRiskEvent(ctx, event); err != nil {
-		LogError(ctx, "Failed to publish risk event", "error", err)
+		logErrorTo(cb.logger, ctx, "Failed to publish risk event", "error", err)
 	}
 }

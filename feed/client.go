@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alibaqbani/tradewind"
 	"github.com/gorilla/websocket"
 )
 
@@ -157,7 +156,7 @@ func (c *Client) readLoop() {
 			if c.isDone() {
 				return
 			}
-			tradewind.LogWarn(context.Background(),
+			c.logWarn(context.Background(),
 				"feed: connection lost, reconnecting", "error", err.Error())
 			conn = c.reconnect()
 			continue
@@ -188,13 +187,13 @@ func (c *Client) reconnect() *websocket.Conn {
 			c.setupConn(conn)
 			if len(subs) > 0 {
 				if err := c.sendSubscribeOnly(subs); err != nil {
-					tradewind.LogWarn(c.ctx,
+					c.logWarn(c.ctx,
 						"feed: resubscribe after reconnect failed", "error", err.Error())
 				}
 			}
 			return conn
 		}
-		tradewind.LogWarn(c.ctx,
+		c.logWarn(c.ctx,
 			"feed: reconnect failed, retrying", "error", err.Error(), "backoff", backoff.String())
 		if !c.sleepOrDone(backoff) {
 			return nil

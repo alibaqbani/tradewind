@@ -14,6 +14,7 @@ type RiskEnforcer struct {
 	bus           EnforcerBus
 	settingsStore SettingsStore
 	feeProvider   FeeProvider
+	logger        Logger
 	cache         sync.Map // userID:posID -> *Position
 	prices        map[string]float64
 	pricesMu      sync.RWMutex
@@ -43,6 +44,18 @@ func WithLiquidationTimeout(d time.Duration) EnforcerOption {
 	return func(re *RiskEnforcer) {
 		if d > 0 {
 			re.liquidationTimeout = d
+		}
+	}
+}
+
+// WithEnforcerLogger supplies the logger the enforcer writes to;
+// without one it writes to the process-global logger installed with
+// SetLogger, and with neither set it is silent. A nil logger is
+// ignored.
+func WithEnforcerLogger(l Logger) EnforcerOption {
+	return func(re *RiskEnforcer) {
+		if l != nil {
+			re.logger = l
 		}
 	}
 }
@@ -210,9 +223,9 @@ func (re *RiskEnforcer) evaluateBreakevenProtection(ctx context.Context, p *Posi
 		p.StopLoss = beStop
 		p.IsBreakevenProtected = true
 		re.posMu.Unlock()
-		LogActivity(ctx, "EXECUTION", "INFO", fmt.Sprintf("Breakeven stop loss activated for %s", p.Symbol), p.Symbol, map[string]any{"stop_price": beStop})
+		logActivityTo(re.logger, ctx, "EXECUTION", "INFO", fmt.Sprintf("Breakeven stop loss activated for %s", p.Symbol), p.Symbol, map[string]any{"stop_price": beStop})
 	} else {
-		LogError(ctx, "RiskEnforcer: failed to update breakeven stop loss", "error", err, "id", p.ID)
+		logErrorTo(re.logger, ctx, "RiskEnforcer: failed to update breakeven stop loss", "error", err, "id", p.ID)
 	}
 }
 
@@ -261,9 +274,9 @@ func (re *RiskEnforcer) evaluateTrailingStopProtection(ctx context.Context, p *P
 		p.StopLoss = trailingStop
 		re.markTrailingStopActive(positionKey(p.UserID, p.ID))
 		re.posMu.Unlock()
-		LogActivity(ctx, "EXECUTION", "INFO", fmt.Sprintf("Trailing stop updated for %s", p.Symbol), p.Symbol, map[string]any{"stop_price": trailingStop})
+		logActivityTo(re.logger, ctx, "EXECUTION", "INFO", fmt.Sprintf("Trailing stop updated for %s", p.Symbol), p.Symbol, map[string]any{"stop_price": trailingStop})
 	} else {
-		LogError(ctx, "RiskEnforcer: failed to update trailing stop loss", "error", err, "id", p.ID)
+		logErrorTo(re.logger, ctx, "RiskEnforcer: failed to update trailing stop loss", "error", err, "id", p.ID)
 	}
 }
 
@@ -285,25 +298,25 @@ func (re *RiskEnforcer) getPrice(exchange, symbol string) (float64, bool) {
 // initialisation failures are only logged, never returned.
 // Each tick hits the settings store and the fee provider once per cached position (see getProtectionParams), so both must be cheap and side-effect-free.
 func (re *RiskEnforcer) Start(ctx context.Context) error {
-	LogInfo(ctx, "Risk Enforcer Started")
+	logInfoTo(re.logger, ctx, "Risk Enforcer Started")
 
 	// 1. Initialize cache from the position manager
 	// Multi-Tenancy: Use empty string to list all positions across all users for global enforcement.
 	positions, err := re.posManager.ListOpen(ctx, "")
 	if err != nil {
-		LogError(ctx, "RiskEnforcer: failed to initialize cache", "error", err)
+		logErrorTo(re.logger, ctx, "RiskEnforcer: failed to initialize cache", "error", err)
 	} else {
 		for _, p := range positions {
 			re.cache.Store(positionKey(p.UserID, p.ID), p)
 		}
-		LogInfo(ctx, "Risk Enforcer Cache Initialized", "count", len(positions))
+		logInfoTo(re.logger, ctx, "Risk Enforcer Cache Initialized", "count", len(positions))
 	}
 
 	// 2. Subscribe to Position Events to keep cache in sync
 	if re.bus != nil {
 		unsubscribe, err := re.bus.SubscribePositionEvents(ctx, re.handlePositionEvent)
 		if err != nil {
-			LogError(ctx, "RiskEnforcer: failed to subscribe to position events", "error", err)
+			logErrorTo(re.logger, ctx, "RiskEnforcer: failed to subscribe to position events", "error", err)
 		} else if unsubscribe != nil {
 			defer unsubscribe()
 		}
@@ -315,7 +328,7 @@ func (re *RiskEnforcer) Start(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
-			LogInfo(ctx, "Risk Enforcer Stopping, waiting for pending liquidations...")
+			logInfoTo(re.logger, ctx, "Risk Enforcer Stopping, waiting for pending liquidations...")
 			re.wg.Wait()
 
 			return ctx.Err()
@@ -388,9 +401,9 @@ func (re *RiskEnforcer) triggerLiquidation(ctx context.Context, p *Position, pri
 	re.posMu.Unlock()
 
 	re.wg.Add(1)
-	LogWarn(ctx, "RiskEnforcer: Triggering automated liquidation",
+	logWarnTo(re.logger, ctx, "RiskEnforcer: Triggering automated liquidation",
 		"symbol", sym, "id", posID, "user", userID, "price", price, "sl", sl, "tp", tp, "reason", reason)
-	LogActivity(ctx, "EXECUTION", "RISK", fmt.Sprintf("Automated exit triggered for %s: %s", sym, reason), sym, map[string]any{"price": price, "id": posID})
+	logActivityTo(re.logger, ctx, "EXECUTION", "RISK", fmt.Sprintf("Automated exit triggered for %s: %s", sym, reason), sym, map[string]any{"price": price, "id": posID})
 
 	go func(key, posID string, uID string, closePrice float64, exitReason string) {
 		defer re.wg.Done()
@@ -401,7 +414,7 @@ func (re *RiskEnforcer) triggerLiquidation(ctx context.Context, p *Position, pri
 		defer cancel()
 
 		if _, err := re.posManager.ClosePosition(liqCtx, uID, posID, closePrice, exitReason); err != nil {
-			LogError(ctx, "RiskEnforcer: failed to close position", "error", err, "id", posID, "user", uID)
+			logErrorTo(re.logger, ctx, "RiskEnforcer: failed to close position", "error", err, "id", posID, "user", uID)
 		}
 	}(key, posID, userID, price, reason)
 }
@@ -431,7 +444,7 @@ func (re *RiskEnforcer) isStopValid(ctx context.Context, p *Position) bool {
 		if p.IsBreakevenProtected || re.isTrailingStopActive(positionKey(p.UserID, p.ID)) || p.StopLoss < p.EntryPrice {
 			return true
 		}
-		LogWarn(ctx, "RiskEnforcer: Inverted StopLoss bracket detected",
+		logWarnTo(re.logger, ctx, "RiskEnforcer: Inverted StopLoss bracket detected",
 			"id", p.ID, "symbol", p.Symbol, "side", p.Side, "entry", p.EntryPrice, "stop_loss", p.StopLoss)
 
 		return false
@@ -441,7 +454,7 @@ func (re *RiskEnforcer) isStopValid(ctx context.Context, p *Position) bool {
 		if p.IsBreakevenProtected || re.isTrailingStopActive(positionKey(p.UserID, p.ID)) || p.StopLoss > p.EntryPrice {
 			return true
 		}
-		LogWarn(ctx, "RiskEnforcer: Inverted StopLoss bracket detected",
+		logWarnTo(re.logger, ctx, "RiskEnforcer: Inverted StopLoss bracket detected",
 			"id", p.ID, "symbol", p.Symbol, "side", p.Side, "entry", p.EntryPrice, "stop_loss", p.StopLoss)
 
 		return false
@@ -470,7 +483,7 @@ func (re *RiskEnforcer) isProfitValid(ctx context.Context, p *Position) bool {
 		if p.TakeProfit > p.EntryPrice {
 			return true
 		}
-		LogWarn(ctx, "RiskEnforcer: Inverted TakeProfit bracket detected",
+		logWarnTo(re.logger, ctx, "RiskEnforcer: Inverted TakeProfit bracket detected",
 			"id", p.ID, "symbol", p.Symbol, "side", p.Side, "entry", p.EntryPrice, "take_profit", p.TakeProfit)
 
 		return false
@@ -480,7 +493,7 @@ func (re *RiskEnforcer) isProfitValid(ctx context.Context, p *Position) bool {
 		if p.TakeProfit < p.EntryPrice {
 			return true
 		}
-		LogWarn(ctx, "RiskEnforcer: Inverted TakeProfit bracket detected",
+		logWarnTo(re.logger, ctx, "RiskEnforcer: Inverted TakeProfit bracket detected",
 			"id", p.ID, "symbol", p.Symbol, "side", p.Side, "entry", p.EntryPrice, "take_profit", p.TakeProfit)
 
 		return false

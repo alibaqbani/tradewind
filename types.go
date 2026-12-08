@@ -23,14 +23,26 @@ const (
 	PositionSideShort PositionSide = "SHORT"
 )
 
-// OrderType is the type of an order. v1 supports market and limit orders
-// only; stop orders are not part of the library.
+// OrderType is the type of an order. v1 supports market, limit,
+// post-only and stop orders; a stop order rests until the reference
+// price crosses its stop price, then executes as a market order.
 type OrderType string
 
 // Order type values.
 const (
 	OrderTypeMarket OrderType = "MARKET"
 	OrderTypeLimit  OrderType = "LIMIT"
+
+	// OrderTypeStop marks a stop order: it rests unfilled until the
+	// reference price crosses Price, the stop price — the ask at or
+	// above Price for a buy, the bid at or below Price for a sell —
+	// and then executes as a market order at the book VWAP. The order
+	// never enters the latency buffer before it triggers, and a
+	// triggered stop executes without the configured latency delay.
+	// Triggering is driven by depth updates (best bid/ask); trade
+	// prints do not trigger stops. TimeInForce post-only does not
+	// apply to stop orders.
+	OrderTypeStop OrderType = "STOP"
 
 	// OrderTypePostOnly marks a limit order that must not cross the
 	// book; it is rejected instead of filling as a taker.

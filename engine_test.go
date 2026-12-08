@@ -339,7 +339,7 @@ func TestPaperMatchingEngine_UnknownOrderTypeRejected(t *testing.T) {
 	err := engine.ApplyDepth(depth)
 	require.NoError(t, err)
 
-	for _, orderType := range []tradewind.OrderType{"STOP", ""} {
+	for _, orderType := range []tradewind.OrderType{""} {
 		order := &tradewind.Order{
 			ID:        "unknown-type-1",
 			UserID:    "user-1",

@@ -147,11 +147,14 @@ func (g *SimulatedAdapter) getStores() (OrderStore, Bus) {
 // the user's paper funds, saves and publishes it, then hands it to the
 // engine; market and limit orders alike enter the latency buffer and
 // fill asynchronously, so a nil error means the order was accepted, not
-// matched: wait for the fill via GetOrderStatus. A market order that
-// cannot fill (no depth, no crossing liquidity) stays NEW and never
-// fills instead of failing synchronously. The order is prepared (its ID
-// assigned) before either check, so a rejection event always carries
-// the order ID. A nil order returns ErrOrderNil.
+// matched: wait for the fill via GetOrderStatus. A stop order rests
+// unfilled until a depth update crosses its stop price, then executes
+// as a market order; a stop whose price the current book already
+// crossed executes at once. A market order that cannot fill (no depth,
+// no crossing liquidity) stays NEW and never fills instead of failing
+// synchronously. The order is prepared (its ID assigned) before either
+// check, so a rejection event always carries the order ID. A nil order
+// returns ErrOrderNil.
 func (g *SimulatedAdapter) PlaceOrder(ctx context.Context, order *Order) (*Order, error) {
 	if order == nil {
 		return nil, ErrOrderNil
@@ -475,9 +478,11 @@ func (g *SimulatedAdapter) handleFillEvent(event *EngineFillEvent) {
 			// A market order does not rest on the book: a partial fill
 			// cancels the remainder, so the stored order ends
 			// cancelled, not partially filled. An IOC/FOK limit order
-			// is the same: the engine cancels its remainder, so the
-			// store must agree instead of keeping PARTIALLY_FILLED.
-			if !event.IsFull && (existing.Type == OrderTypeMarket ||
+			// is the same, and so is a triggered stop order, which
+			// executes as a market order: the engine cancels its
+			// remainder, so the store must agree instead of keeping
+			// PARTIALLY_FILLED.
+			if !event.IsFull && (existing.Type == OrderTypeMarket || existing.Type == OrderTypeStop ||
 				existing.TimeInForce == TimeInForceIOC || existing.TimeInForce == TimeInForceFOK) {
 				status = OrderStatusCancelled
 			}

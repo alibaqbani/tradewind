@@ -9,15 +9,37 @@ All notable changes to this project are documented here, following
 The first tagged release will be `v0.1.0`. Until then the API is
 unstable and may change. Paper only: the library never places a real
 order on any exchange. No live order code, no exchange API keys, no
-strategy or signal code. No stop orders in v1: `STOP_MARKET` /
-`STOP_LIMIT` types and the `StopPrice` field are not in the library;
-use take-profit and stop-loss fields on positions instead. State is in
-memory by default; a restart loses the live order book and open
-orders, and positions survive only if the caller persists them through
-the `PositionStore` interface.
+strategy or signal code. Stop orders are `STOP` only: there is no
+`STOP_LIMIT` type and no separate `StopPrice` field; `Price` carries
+the stop price. State is in memory by default; a restart loses the
+live order book and open orders, and positions survive only if the
+caller persists them through the `PositionStore` interface.
 
 ### Added
 
+- Stop orders (`OrderTypeStop`): a stop order rests unfilled until a
+  depth update crosses its stop price — the ask at or above it for a
+  buy, the bid at or below it for a sell — then executes as a market
+  order at the book VWAP, keeping its `STOP` type. A stop whose price
+  the current book already crossed executes at once; a stop with no
+  stop price is rejected with `ErrStopPriceRequired`. Trade prints do
+  not trigger stops, and a triggered stop executes without the
+  configured latency delay.
+- `WithAllowStopWidening` option on `NewPositions`: widening a stop
+  loss is rejected by default, and accepted when the option is set;
+  the stop must still sit on the correct side of entry.
+- `WithPriceSanityBand` option on `NewPositions`: the entry-price
+  sanity band OpenPosition applies, as a fraction of the context
+  market price; the default is `DefaultPriceSanityBand` (10%). A
+  negative band is ignored.
+- Per-instance loggers: each logging component takes its own logger —
+  `WithPositionsLogger`, `WithRiskLogger` (propagated to the kill
+  switch, circuit breaker, throttler and shadow engine it owns),
+  `WithEnforcerLogger`, `WithKillSwitchLogger`,
+  `WithCircuitBreakerLogger`, `WithShadowLogger`,
+  `Throttler.SetLogger`, and `Logger` in `feed.Config`. Without one
+  the component falls back to the process-global logger installed
+  with `SetLogger`.
 - Paper-trading engine: limit and market orders, VWAP fills, queue
   position tracking, latency simulation, market impact, tiered margin,
   funding payments, precision rules (tick size, step size, min
