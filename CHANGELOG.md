@@ -6,14 +6,16 @@ All notable changes to this project are documented here, following
 
 ## [Unreleased]
 
-The first tagged release will be `v0.1.0`. Until then the API is
-unstable and may change. Paper only: the library never places a real
-order on any exchange. No live order code, no exchange API keys, no
-strategy or signal code. Stop orders are `STOP` only: there is no
-`STOP_LIMIT` type and no separate `StopPrice` field; `Price` carries
-the stop price. State is in memory by default; a restart loses the
-live order book and open orders, and positions survive only if the
-caller persists them through the `PositionStore` interface.
+## [0.2.0] - 2026-12-08
+
+The API is unstable and may change. Paper only: the library never
+places a real order on any exchange. No live order code, no exchange
+API keys, no strategy or signal code. Stop orders are `STOP` only:
+there is no `STOP_LIMIT` type and no separate `StopPrice` field;
+`Price` carries the stop price. State is in memory by default; a
+restart loses the live order book and open orders, and positions
+survive only if the caller persists them through the `PositionStore`
+interface.
 
 ### Added
 
@@ -40,6 +42,21 @@ caller persists them through the `PositionStore` interface.
   `Throttler.SetLogger`, and `Logger` in `feed.Config`. Without one
   the component falls back to the process-global logger installed
   with `SetLogger`.
+
+## [0.1.0] - 2026-12-08
+
+The first tagged release is `v0.1.0`. The API is unstable and may
+change. Paper only: the library never places a real order on any
+exchange. No live order code, no exchange API keys, no strategy or
+signal code. No stop orders in v1: `STOP_MARKET` / `STOP_LIMIT` types
+and the `StopPrice` field are not in the library; use take-profit and
+stop-loss fields on positions instead. State is in memory by default;
+a restart loses the live order book and open orders, and positions
+survive only if the caller persists them through the `PositionStore`
+interface.
+
+### Added
+
 - Paper-trading engine: limit and market orders, VWAP fills, queue
   position tracking, latency simulation, market impact, tiered margin,
   funding payments, precision rules (tick size, step size, min
@@ -124,7 +141,6 @@ caller persists them through the `PositionStore` interface.
   `ErrPriceMisaligned`, `ErrQuantityMisaligned`,
   `ErrReduceOnlyWrongSide`.
 - `HaltTypeCircuitBreaker` constant for the circuit breaker's halt type.
-
 ### Changed
 
 - Flat single package: the `types`, `engine`, `positions`, `risk` and
@@ -577,3 +593,7 @@ caller persists them through the `PositionStore` interface.
   partial-close losses. A trade closed in parts now appears as its
   leg plus its final close in the listing; the final close still
   holds the trade's total realised P&L.
+
+[Unreleased]: https://github.com/alibaqbani/tradewind/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/alibaqbani/tradewind/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/alibaqbani/tradewind/releases/tag/v0.1.0
