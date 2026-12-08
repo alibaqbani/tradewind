@@ -1,8 +1,10 @@
 # tradewind
 
-[![Go Version](https://img.shields.io/badge/Go-1.27.4%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
-[![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/alibaqbani/tradewind)](https://go.dev/)
+[![License](https://img.shields.io/github/license/alibaqbani/tradewind)](./LICENSE)
 [![CI](https://github.com/alibaqbani/tradewind/actions/workflows/ci.yml/badge.svg)](https://github.com/alibaqbani/tradewind/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/alibaqbani/tradewind.svg)](https://pkg.go.dev/github.com/alibaqbani/tradewind)
+[![Go Report Card](https://goreportcard.com/badge/github.com/alibaqbani/tradewind)](https://goreportcard.com/report/github.com/alibaqbani/tradewind)
 
 tradewind is a paper-trading library for Go. It simulates orders,
 positions, and risk against a local order book. You use it when your
