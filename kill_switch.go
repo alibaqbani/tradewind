@@ -19,30 +19,51 @@ type KillSwitch struct {
 	haltReason        string
 	haltType          string
 	consecutiveErrors int
-	lastLatencies     []time.Duration
 
 	publisher EventPublisher
 }
 
-// NewKillSwitch returns a switch that halts on a single latency over 500ms or 3 consecutive errors, keeping only the last 10 latency samples; a nil publisher simply means halt status is never broadcast.
-func NewKillSwitch(publisher EventPublisher) *KillSwitch {
-	return &KillSwitch{
-		latencyThreshold: 500 * time.Millisecond,
-		errorThreshold:   3,
-		publisher:        publisher,
-		lastLatencies:    make([]time.Duration, 0, 10),
+// KillSwitchOption configures a KillSwitch; a nil option is ignored.
+type KillSwitchOption func(*KillSwitch)
+
+// WithLatencyThreshold sets the single-latency halt threshold; a non-positive duration keeps the 500ms default.
+func WithLatencyThreshold(d time.Duration) KillSwitchOption {
+	return func(ks *KillSwitch) {
+		if d > 0 {
+			ks.latencyThreshold = d
+		}
 	}
 }
 
-// RecordLatency appends d to the last-10 latency window and halts with type TECHNICAL when d exceeds the 500ms threshold; its first argument is ignored.
-func (ks *KillSwitch) RecordLatency(_ string, d time.Duration) {
+// WithErrorThreshold sets how many consecutive errors halt trading; a non-positive count keeps the default of 3.
+func WithErrorThreshold(n int) KillSwitchOption {
+	return func(ks *KillSwitch) {
+		if n > 0 {
+			ks.errorThreshold = n
+		}
+	}
+}
+
+// NewKillSwitch returns a switch that halts on a single latency over the latency threshold (default 500ms) or errorThreshold consecutive errors (default 3); a nil publisher simply means halt status is never broadcast.
+func NewKillSwitch(publisher EventPublisher, opts ...KillSwitchOption) *KillSwitch {
+	ks := &KillSwitch{
+		latencyThreshold: 500 * time.Millisecond,
+		errorThreshold:   3,
+		publisher:        publisher,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(ks)
+		}
+	}
+
+	return ks
+}
+
+// RecordLatency halts with type TECHNICAL when d exceeds the latency threshold.
+func (ks *KillSwitch) RecordLatency(d time.Duration) {
 	ks.mu.Lock()
 	defer ks.mu.Unlock()
-
-	ks.lastLatencies = append(ks.lastLatencies, d)
-	if len(ks.lastLatencies) > 10 {
-		ks.lastLatencies = ks.lastLatencies[1:]
-	}
 
 	if d > ks.latencyThreshold {
 		ks.halt(
@@ -53,23 +74,27 @@ func (ks *KillSwitch) RecordLatency(_ string, d time.Duration) {
 	}
 }
 
-// RecordError increments the consecutive-error count and halts with type TECHNICAL once it reaches 3; both arguments are ignored, and only RecordSuccess resets the count.
-func (ks *KillSwitch) RecordError(_ string, _ error) {
+// RecordError increments the consecutive-error count and halts with type TECHNICAL once it reaches the error threshold; the error itself is only reported in the halt reason, and only RecordSuccess resets the count.
+func (ks *KillSwitch) RecordError(err error) {
 	ks.mu.Lock()
 	defer ks.mu.Unlock()
 
 	ks.consecutiveErrors++
 	if ks.consecutiveErrors >= ks.errorThreshold {
+		reason := fmt.Sprintf("Consecutive connection errors: %d", ks.consecutiveErrors)
+		if err != nil {
+			reason = fmt.Sprintf("%s (last: %v)", reason, err)
+		}
 		ks.halt(
 			context.Background(),
-			fmt.Sprintf("Consecutive connection errors: %d", ks.consecutiveErrors),
+			reason,
 			"TECHNICAL",
 		)
 	}
 }
 
 // RecordSuccess resets the consecutive error counter.
-func (ks *KillSwitch) RecordSuccess(_ string) {
+func (ks *KillSwitch) RecordSuccess() {
 	ks.mu.Lock()
 	defer ks.mu.Unlock()
 	ks.consecutiveErrors = 0

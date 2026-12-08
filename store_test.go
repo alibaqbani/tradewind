@@ -8,6 +8,7 @@ import (
 
 	"github.com/alibaqbani/tradewind"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMemStore_CRUD(t *testing.T) {
@@ -44,6 +45,44 @@ func TestMemStore_CRUD(t *testing.T) {
 
 	_, err = store.Get(ctx, userID, "pos1")
 	assert.Error(t, err)
+}
+
+func TestMemStore_UserIDEnforcement(t *testing.T) {
+	ctx := context.Background()
+	store := tradewind.NewMemPositionStore()
+
+	p := &tradewind.Position{
+		ID:         "pos1",
+		UserID:     "user1",
+		Symbol:     "BTCUSDT",
+		Side:       tradewind.PositionSideLong,
+		Status:     tradewind.PositionStatusOpen,
+		Size:       1.0,
+		EntryPrice: 50000,
+	}
+	require.NoError(t, store.Save(ctx, "user1", p))
+
+	// Get under another user looks like absence: it must not leak
+	// that the position exists.
+	_, err := store.Get(ctx, "user2", "pos1")
+	assert.ErrorIs(t, err, tradewind.ErrPositionNotFound)
+
+	// Saving the same record under another user is rejected outright.
+	assert.ErrorIs(t, store.Save(ctx, "user2", p), tradewind.ErrUserIDMismatch)
+
+	// Delete under another user is rejected and leaves the position
+	// in place: it must never report success without deleting.
+	assert.ErrorIs(t, store.Delete(ctx, "user2", "pos1"), tradewind.ErrPositionNotFound)
+	_, err = store.Get(ctx, "user1", "pos1")
+	assert.NoError(t, err)
+
+	// An empty userID still matches any user, as before.
+	_, err = store.Get(ctx, "", "pos1")
+	assert.NoError(t, err)
+	assert.NoError(t, store.Save(ctx, "", p))
+	assert.NoError(t, store.Delete(ctx, "", "pos1"))
+	_, err = store.Get(ctx, "user1", "pos1")
+	assert.ErrorIs(t, err, tradewind.ErrPositionNotFound)
 }
 
 func TestMemStore_ThreadSafety_And_Immutability(t *testing.T) {

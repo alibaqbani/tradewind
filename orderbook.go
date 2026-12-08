@@ -13,6 +13,8 @@ var (
 	ErrCrossedBook = errors.New("crossed order book anomaly detected")
 	// ErrInvalidDepth is returned when a nil depth is provided.
 	ErrInvalidDepth = errors.New("invalid depth: depth must not be nil")
+	// ErrNoPaperEngine is returned when an adapter method needs the paper engine and the adapter has none.
+	ErrNoPaperEngine = errors.New("no paper engine: adapter was not created with NewSimulatedAdapter")
 )
 
 // OrderBook maintains a thread-safe L2 order book with sorted bids and asks.
@@ -40,6 +42,8 @@ func NewOrderBook() *OrderBook {
 // It ensures thread safety and detects crossed order book anomalies
 // (BestBid >= BestAsk). The shared Depth type carries no snapshot/delta
 // flag, so incremental updates go through ApplyDepthDelta instead.
+// A snapshot silently drops levels with price <= 0 or quantity <= 0;
+// they are not reported as an error.
 func (ob *OrderBook) ApplyDepth(depth *Depth) error {
 	return ob.applyDepth(depth, true)
 }
@@ -124,6 +128,8 @@ func (ob *OrderBook) commitStagingLevels() {
 }
 
 // WalkMarketOrder consumes available liquidity level by level to execute a market order.
+// It is destructive: consumed levels are permanently removed from the book, so do not
+// call it to quote a market order; the book only recovers when the next ApplyDepth replaces it.
 func (ob *OrderBook) WalkMarketOrder(side Side, qty float64) (vwap, filledQty, remainingQty float64, err error) {
 	if qty <= 0 {
 		return 0, 0, qty, ErrInvalidQuantity
@@ -154,7 +160,7 @@ func (ob *OrderBook) WalkMarketOrder(side Side, qty float64) (vwap, filledQty, r
 		return totalCost / filled, filled, remaining, nil
 
 	default:
-		return 0, 0, qty, ErrInsufficientLiquidity
+		return 0, 0, qty, ErrInvalidSide
 	}
 }
 

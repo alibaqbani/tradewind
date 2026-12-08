@@ -57,6 +57,14 @@ func TestRoundAndTruncatePrice(t *testing.T) {
 			expectedErr:      nil,
 		},
 		{
+			name:             "Tick finer than 1e-8 (1e-9)",
+			price:            0.0000000015,
+			tickSize:         0.000000001,
+			expectedRound:    0.000000002,
+			expectedTruncate: 0.000000001,
+			expectedErr:      nil,
+		},
+		{
 			name:             "Large number",
 			price:            123456789.128,
 			tickSize:         0.01,
@@ -155,6 +163,14 @@ func TestRoundAndTruncateQuantity(t *testing.T) {
 			expectedErr:      nil,
 		},
 		{
+			name:             "Step finer than 1e-8 (1e-9)",
+			qty:              0.0000000015,
+			stepSize:         0.000000001,
+			expectedRound:    0.000000002,
+			expectedTruncate: 0.000000001,
+			expectedErr:      nil,
+		},
+		{
 			name:             "Large number",
 			qty:              987654321.9876,
 			stepSize:         0.01,
@@ -214,16 +230,21 @@ func TestRoundAndTruncateQuantity(t *testing.T) {
 func TestValidationHelpers(t *testing.T) {
 	t.Run("ValidatePrice", func(t *testing.T) {
 		assert.NoError(t, ValidatePrice(100.01, 0.01))
-		assert.ErrorIs(t, ValidatePrice(100.015, 0.01), ErrInvalidTickSize)
+		assert.ErrorIs(t, ValidatePrice(100.015, 0.01), ErrPriceMisaligned)
 		assert.ErrorIs(t, ValidatePrice(100.0, 0), ErrInvalidTickSize)
 		assert.Error(t, ValidatePrice(-10.0, 0.01))
+		// A 1e-9 tick rounds and validates at its own scale.
+		assert.NoError(t, ValidatePrice(0.000000002, 0.000000001))
+		assert.ErrorIs(t, ValidatePrice(0.0000000015, 0.000000001), ErrPriceMisaligned)
 	})
 
 	t.Run("ValidateQuantity", func(t *testing.T) {
 		assert.NoError(t, ValidateQuantity(1.23, 0.01))
-		assert.ErrorIs(t, ValidateQuantity(1.234, 0.01), ErrInvalidLotSize)
+		assert.ErrorIs(t, ValidateQuantity(1.234, 0.01), ErrQuantityMisaligned)
 		assert.ErrorIs(t, ValidateQuantity(1.0, 0), ErrInvalidLotSize)
-		assert.ErrorIs(t, ValidateQuantity(-1.0, 0.01), ErrInvalidLotSize)
+		assert.ErrorIs(t, ValidateQuantity(-1.0, 0.01), ErrQuantityPositive)
+		assert.NoError(t, ValidateQuantity(0.000000002, 0.000000001))
+		assert.ErrorIs(t, ValidateQuantity(0.0000000015, 0.000000001), ErrQuantityMisaligned)
 	})
 
 	t.Run("ValidateNotional", func(t *testing.T) {
@@ -326,7 +347,7 @@ func TestPrecisionValidator_FormatOrder(t *testing.T) {
 		}
 
 		_, err := pv.FormatOrder(order, rules)
-		assert.ErrorIs(t, err, ErrInvalidLotSize)
+		assert.ErrorIs(t, err, ErrQuantityPositive)
 	})
 }
 
@@ -358,7 +379,7 @@ func TestPrecisionValidator_ValidateOrder(t *testing.T) {
 			Price:    3000.505,
 			Quantity: 0.10,
 		}
-		assert.ErrorIs(t, pv.ValidateOrder(order, rules), ErrInvalidTickSize)
+		assert.ErrorIs(t, pv.ValidateOrder(order, rules), ErrPriceMisaligned)
 	})
 
 	t.Run("Invalid quantity alignment", func(t *testing.T) {
@@ -367,7 +388,7 @@ func TestPrecisionValidator_ValidateOrder(t *testing.T) {
 			Price:    3000.50,
 			Quantity: 0.105,
 		}
-		assert.ErrorIs(t, pv.ValidateOrder(order, rules), ErrInvalidLotSize)
+		assert.ErrorIs(t, pv.ValidateOrder(order, rules), ErrQuantityMisaligned)
 	})
 
 	t.Run("Min notional fail", func(t *testing.T) {
@@ -399,6 +420,11 @@ func TestPrecisionValidator_ProcessOrderAndRulesStore(t *testing.T) {
 	assert.True(t, okCan)
 	assert.Equal(t, rule1, rCan)
 
+	// Every spelling normalises to the same rule.
+	rDash, okDash := pv.Rule("btc-usdt")
+	assert.True(t, okDash)
+	assert.Equal(t, rule1, rDash)
+
 	_, ok = pv.Rule("ETHUSDT")
 	assert.False(t, ok)
 
@@ -408,7 +434,7 @@ func TestPrecisionValidator_ProcessOrderAndRulesStore(t *testing.T) {
 		StepSize:    0.1,
 		MinNotional: 5.0,
 	}
-	pv.SetRule(rule2)
+	require.NoError(t, pv.SetRule(rule2))
 
 	r2, ok := pv.Rule("ETH_USDT")
 	assert.True(t, ok)
@@ -417,6 +443,26 @@ func TestPrecisionValidator_ProcessOrderAndRulesStore(t *testing.T) {
 	r2Can, ok := pv.Rule("ETHUSDT")
 	assert.True(t, ok)
 	assert.Equal(t, rule2, r2Can)
+
+	// A different spelling of a held symbol collides instead of overwriting.
+	colliding := MarketRules{
+		Symbol:      "ETHUSDT",
+		TickSize:    0.02,
+		StepSize:    0.2,
+		MinNotional: 5.0,
+	}
+	assert.ErrorIs(t, pv.SetRule(colliding), ErrRuleCollision)
+	unchanged, ok := pv.Rule("ETHUSDT")
+	assert.True(t, ok)
+	assert.Equal(t, rule2, unchanged)
+
+	// Re-registering the same spelling replaces the rule.
+	updated := rule2
+	updated.TickSize = 0.02
+	require.NoError(t, pv.SetRule(updated))
+	rUpdated, ok := pv.Rule("ETHUSDT")
+	assert.True(t, ok)
+	assert.Equal(t, 0.02, rUpdated.TickSize)
 
 	order := &Order{
 		Symbol:   "BTCUSDT",
@@ -450,6 +496,8 @@ func TestGetDecimalPlaces(t *testing.T) {
 	assert.Equal(t, 8, getDecimalPlaces(0.00000001))
 }
 
+// TestLotClamping_BTC_ETH_XRP uses Binance's lot table as fixtures:
+// BTC tick 0.1/step 0.0001, ETH 0.01/0.001, XRP 0.0001/1.0, min notional 5.0.
 func TestLotClamping_BTC_ETH_XRP(t *testing.T) {
 	pv := NewPrecisionValidator(
 		MarketRules{Symbol: "BTCUSDT", TickSize: 0.1, StepSize: 0.0001, MinNotional: 5.0},

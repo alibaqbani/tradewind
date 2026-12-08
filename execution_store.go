@@ -26,13 +26,16 @@ func NewMemOrderStore() *MemOrderStore {
 	}
 }
 
-// SaveOrder stores a copy of order keyed by its ID, overwriting any order with the same ID; a nil order returns ErrOrderNil, an empty ID is an error, and the userID argument is ignored.
-func (s *MemOrderStore) SaveOrder(_ context.Context, _ string, order *Order) error {
+// SaveOrder stores a copy of order keyed by its ID, overwriting any order with the same ID; a nil order returns ErrOrderNil, an empty ID is an error, and saving under a userID other than order.UserID returns ErrUserIDMismatch; an empty userID matches any order.
+func (s *MemOrderStore) SaveOrder(_ context.Context, userID string, order *Order) error {
 	if order == nil {
 		return ErrOrderNil
 	}
 	if order.ID == "" {
 		return errors.New("order ID cannot be empty")
+	}
+	if userID != "" && order.UserID != userID {
+		return ErrUserIDMismatch
 	}
 
 	s.mu.Lock()
@@ -75,7 +78,7 @@ func (s *MemOrderStore) ListOrders(_ context.Context, userID string) ([]*Order, 
 }
 
 // ListOpenOrders returns copies of the user's orders with status NEW
-// or PARTIALLY_FILLED.
+// or PARTIALLY_FILLED, in no particular order: the store ranges over a map.
 func (s *MemOrderStore) ListOpenOrders(_ context.Context, userID string) ([]*Order, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

@@ -45,7 +45,17 @@ func TestMemOrderStore(t *testing.T) {
 		assert.Equal(t, "user-1", got.UserID)
 	})
 
-	t.Run("Save nil or empty ID", func(t *testing.T) {
+	t.Run("Save with wrong user", func(t *testing.T) {
+		order := &tradewind.Order{ID: "ord-1", UserID: "user-1", Symbol: "BTCUSDT", Status: tradewind.OrderStatusNew, Quantity: 0.5, Price: 50000.0}
+		assert.ErrorIs(t, store.SaveOrder(ctx, "user-2", order), tradewind.ErrUserIDMismatch)
+
+		// The rejected save changed nothing.
+		got, err := store.GetOrder(ctx, "user-1", "ord-1")
+		require.NoError(t, err)
+		assert.Equal(t, tradewind.OrderStatusNew, got.Status)
+	})
+
+	t.Run("Save with empty user matches any user", func(t *testing.T) {
 		assert.ErrorIs(t, store.SaveOrder(ctx, "user-1", nil), tradewind.ErrOrderNil)
 		assert.Error(t, store.SaveOrder(ctx, "user-1", &tradewind.Order{UserID: "user-1"}))
 	})

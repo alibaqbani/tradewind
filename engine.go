@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strings"
 	"sync"
 	"time"
 )
@@ -18,6 +17,10 @@ var (
 
 	// ErrUnsupportedOrderType is returned by PlaceOrder and matchOrder for an order type the engine cannot match. v1 supports market, limit and post-only orders only.
 	ErrUnsupportedOrderType = errors.New("unsupported order type: v1 supports market, limit and post-only orders")
+
+	// ErrReduceOnlyWrongSide is returned by PlaceOrder and ExecuteOrderDirect for a reduce-only order on the same side as
+	// the position: the position exists, but the order would add to it instead of reducing it.
+	ErrReduceOnlyWrongSide = errors.New("reduce-only order is on the same side as the position; a reduce-only order must reduce the position")
 )
 
 // FeeType represents the role in execution (Maker vs Taker).
@@ -49,13 +52,17 @@ type EngineFillEvent struct {
 // FillHandler is a callback the engine invokes with each EngineFillEvent, registered with PaperMatchingEngine.OnFill; the adapter installs one to update the order store and publish order events.
 type FillHandler func(event *EngineFillEvent)
 
-// PaperEngineConfig tunes a PaperMatchingEngine: maker and taker fee rates, simulated latency, market-impact settings, and margin tiers; a nil config takes the defaults of standard fee rates, no latency, and the default impact config.
+// PaperEngineConfig tunes a PaperMatchingEngine: maker and taker fee rates, simulated latency, market-impact settings, and margin tiers; a nil config takes the defaults of standard fee rates, no latency, and the default impact config. When SettingsStore is set, fill fees resolve per order from the user's settings instead of these rates, falling back to them when the store has no settings for the user.
 type PaperEngineConfig struct {
 	MakerFeeRate  float64
 	TakerFeeRate  float64
 	LatencyConfig LatencyConfig
 	ImpactConfig  *ImpactConfig
 	MarginTiers   []MarginTier
+	// SettingsStore is the per-user settings the engine resolves fill
+	// fee rates from; see feeRatesFor. It may be nil, in which case
+	// the MakerFeeRate and TakerFeeRate above apply to every order.
+	SettingsStore SettingsStore
 }
 
 // PaperMatchingEngine coordinates market primitives (OrderBook, QueueTracker, LatencyBuffer, ImpactEngine, MarginEngine).
@@ -65,6 +72,10 @@ type PaperMatchingEngine struct {
 
 	makerFeeRate float64
 	takerFeeRate float64
+
+	// settingsStore resolves per-order fee rates; nil means the
+	// configured maker/taker rates apply to every order.
+	settingsStore SettingsStore
 
 	latencyBuffer *LatencyBuffer
 	orderBook     *OrderBook
@@ -92,7 +103,10 @@ type PaperMatchingEngine struct {
 
 // NewPaperMatchingEngine creates and initializes a PaperMatchingEngine instance.
 // cfg may be nil, in which case the defaults apply: the standard maker
-// and taker fee rates, no latency, and the default impact config.
+// and taker fee rates, no latency, and the default impact config. When
+// cfg carries a SettingsStore, fill fees resolve per order from the
+// user's settings, falling back to the configured rates when the store
+// has no settings for the user; see feeRatesFor.
 func NewPaperMatchingEngine(ctx context.Context, cfg *PaperEngineConfig) *PaperMatchingEngine {
 	subCtx, cancel := context.WithCancel(ctx)
 
@@ -101,6 +115,7 @@ func NewPaperMatchingEngine(ctx context.Context, cfg *PaperEngineConfig) *PaperM
 	var latencyCfg LatencyConfig
 	var impactCfg *ImpactConfig
 	var marginTiers []MarginTier
+	var settingsStore SettingsStore
 
 	if cfg != nil {
 		if cfg.MakerFeeRate > 0 {
@@ -112,6 +127,7 @@ func NewPaperMatchingEngine(ctx context.Context, cfg *PaperEngineConfig) *PaperM
 		latencyCfg = cfg.LatencyConfig
 		impactCfg = cfg.ImpactConfig
 		marginTiers = cfg.MarginTiers
+		settingsStore = cfg.SettingsStore
 	}
 
 	if impactCfg == nil {
@@ -127,6 +143,7 @@ func NewPaperMatchingEngine(ctx context.Context, cfg *PaperEngineConfig) *PaperM
 	engine := &PaperMatchingEngine{
 		makerFeeRate:  makerRate,
 		takerFeeRate:  takerRate,
+		settingsStore: settingsStore,
 		latencyBuffer: lb,
 		orderBook:     ob,
 		orderBooks:    make(map[string]*OrderBook),
@@ -147,18 +164,11 @@ func NewPaperMatchingEngine(ctx context.Context, cfg *PaperEngineConfig) *PaperM
 	return engine
 }
 
-func normalizeSymbolKey(symbol string) string {
-	s := strings.ToUpper(symbol)
-	s = strings.ReplaceAll(s, "/", "")
-
-	return strings.TrimSpace(s)
-}
-
 func (pme *PaperMatchingEngine) getOrderBook(symbol string) *OrderBook {
 	pme.mu.Lock()
 	defer pme.mu.Unlock()
 
-	symKey := normalizeSymbolKey(symbol)
+	symKey := normalizeSymbol(symbol)
 	if symKey == "" {
 		if pme.orderBook == nil {
 			pme.orderBook = NewOrderBook()
@@ -188,7 +198,7 @@ func (pme *PaperMatchingEngine) getDepth(symbol string) *Depth {
 	pme.mu.RLock()
 	defer pme.mu.RUnlock()
 
-	symKey := normalizeSymbolKey(symbol)
+	symKey := normalizeSymbol(symbol)
 	if symKey != "" && pme.currentDepths != nil {
 		if d, exists := pme.currentDepths[symKey]; exists {
 			return d
@@ -200,9 +210,46 @@ func (pme *PaperMatchingEngine) getDepth(symbol string) *Depth {
 	return nil
 }
 
-// SetPrecisionRules installs rule in the engine's precision validator, replacing any rule already held for the same symbol.
-func (pme *PaperMatchingEngine) SetPrecisionRules(rule MarketRules) {
-	pme.validator.SetRule(rule)
+// SetSettingsStore sets the settings store fill fee rates resolve
+// from; see feeRatesFor. The simulated adapter wires its own settings
+// store in at construction.
+func (pme *PaperMatchingEngine) SetSettingsStore(s SettingsStore) {
+	pme.mu.Lock()
+	defer pme.mu.Unlock()
+
+	pme.settingsStore = s
+}
+
+// feeRatesFor resolves the maker and taker fee rates for one user's
+// order from the engine's settings store when one is wired in, so the
+// engine and the positions manager charge from the same settings. Settings
+// saved for the user are authoritative, even at zero: a host that sets
+// both rates to 0 runs fee-free on purpose. Without a store, or when the
+// store has no settings for the user or the lookup fails, the engine's
+// configured rates apply. Only passive limit orders earn the maker rate;
+// every other order type pays the taker rate, and the caller picks which
+// of the two rates applies to its fill.
+func (pme *PaperMatchingEngine) feeRatesFor(ctx context.Context, userID string) (maker, taker float64) {
+	pme.mu.RLock()
+	store := pme.settingsStore
+	makerRate, takerRate := pme.makerFeeRate, pme.takerFeeRate
+	pme.mu.RUnlock()
+
+	if store == nil {
+		return makerRate, takerRate
+	}
+	set, err := store.GetSettings(ctx, userID)
+	if err != nil || set == nil {
+		return makerRate, takerRate
+	}
+
+	return set.MakerFeeRate, set.TakerFeeRate
+}
+
+// SetPrecisionRules installs rule in the engine's precision validator, replacing any rule already held for the same symbol;
+// a different spelling of a symbol already held returns ErrRuleCollision and changes nothing.
+func (pme *PaperMatchingEngine) SetPrecisionRules(rule MarketRules) error {
+	return pme.validator.SetRule(rule)
 }
 
 // BestBidAsk returns the best bid and ask for the first symbol given, or for the default book when none is given; a nil receiver or an unknown symbol yields 0, 0.
@@ -241,7 +288,7 @@ func (pme *PaperMatchingEngine) SetPosition(pos *MarginPosition) {
 	pme.mu.Lock()
 	defer pme.mu.Unlock()
 
-	key := pos.UserID + ":" + pos.Symbol
+	key := pos.UserID + ":" + normalizeSymbol(pos.Symbol)
 	pme.positions[key] = pos
 }
 
@@ -250,7 +297,7 @@ func (pme *PaperMatchingEngine) Position(userID, symbol string) (*MarginPosition
 	pme.mu.RLock()
 	defer pme.mu.RUnlock()
 
-	key := userID + ":" + symbol
+	key := userID + ":" + normalizeSymbol(symbol)
 	pos, ok := pme.positions[key]
 	if !ok {
 		return nil, false
@@ -275,9 +322,10 @@ func (pme *PaperMatchingEngine) ApplyDepth(depth *Depth) error {
 		return err
 	}
 
-	symKey := normalizeSymbolKey(depth.Symbol)
+	symKey := normalizeSymbol(depth.Symbol)
 
 	pme.mu.Lock()
+	prev := pme.currentDepths[symKey]
 	if pme.currentDepths == nil {
 		pme.currentDepths = make(map[string]*Depth)
 	}
@@ -287,7 +335,35 @@ func (pme *PaperMatchingEngine) ApplyDepth(depth *Depth) error {
 	pme.orderBook = ob
 	pme.mu.Unlock()
 
+	pme.applyQueueDepthDeltas(symKey, prev, depth)
+
 	return nil
+}
+
+// applyQueueDepthDeltas reports depth drops between two snapshots to
+// the queue tracker, so resting orders lose volume ahead to quote
+// pulling. A snapshot carries no trade volume, so tradeVolumeAtLevel
+// is 0 and the whole drop counts as cancelled volume.
+func (pme *PaperMatchingEngine) applyQueueDepthDeltas(symKey string, prev, next *Depth) {
+	if prev == nil || next == nil || symKey == "" {
+		return
+	}
+	nextByPrice := make(map[float64]float64, len(next.Bids)+len(next.Asks))
+	for _, lvl := range next.Bids {
+		nextByPrice[lvl.Price] = lvl.Quantity
+	}
+	for _, lvl := range next.Asks {
+		nextByPrice[lvl.Price] = lvl.Quantity
+	}
+	for _, lvl := range append(append([]Level{}, prev.Bids...), prev.Asks...) {
+		now, ok := nextByPrice[lvl.Price]
+		if !ok {
+			now = 0
+		}
+		if delta := now - lvl.Quantity; delta < 0 {
+			pme.queueTracker.OnDepthDelta(next.Symbol, lvl.Price, delta, now, 0)
+		}
+	}
 }
 
 // ApplyTrade ingests incoming public trades and matches against passive limit orders.
@@ -323,7 +399,21 @@ func (pme *PaperMatchingEngine) ApplyTrade(trade *Trade) error {
 		}
 		pme.mu.Unlock()
 
-		feeAmount := fill.FillQty * fill.Price * pme.makerFeeRate
+		// ApplyTrade carries no request context, so the fee resolves
+		// against the engine's lifetime context.
+		makerRate, _ := pme.feeRatesFor(pme.ctx, userID)
+
+		feeAmount := fill.FillQty * fill.Price * makerRate
+
+		// The fee rate needs the user, which only the stored order
+		// knows, so the order's fee and notional are updated under a
+		// second short lock once the rate is resolved.
+		if exists {
+			pme.mu.Lock()
+			ord.Fee += feeAmount
+			ord.Notional += fill.FillQty * fill.Price
+			pme.mu.Unlock()
+		}
 
 		_, _ = pme.latencyBuffer.FillOrder(fill.OrderID, fill.FilledQty, fill.Price)
 
@@ -338,7 +428,7 @@ func (pme *PaperMatchingEngine) ApplyTrade(trade *Trade) error {
 			FilledQty: fill.FilledQty,
 			IsFull:    fill.IsFull,
 			Fee:       feeAmount,
-			FeeRate:   pme.makerFeeRate,
+			FeeRate:   makerRate,
 			FeeType:   FeeTypeMaker,
 			Timestamp: fill.Timestamp,
 		}
@@ -357,7 +447,7 @@ func (pme *PaperMatchingEngine) ApplyFunding(symbol string, markPrice, fundingRa
 	defer pme.mu.Unlock()
 
 	for _, pos := range pme.positions {
-		if pos.Symbol == symbol {
+		if normalizeSymbol(pos.Symbol) == normalizeSymbol(symbol) {
 			if _, _, err := ProcessFunding(pos, markPrice, fundingRate, now); err != nil {
 				return err
 			}
@@ -367,7 +457,10 @@ func (pme *PaperMatchingEngine) ApplyFunding(symbol string, markPrice, fundingRa
 	return nil
 }
 
-// PlaceOrder validates precision, submits order to LatencyBuffer, and matches execution.
+// PlaceOrder validates precision and the order type, enforces reduce-only and post-only rules, then submits the order to the latency buffer and returns it.
+// Matching is asynchronous: processOutboundOrders matches orders as they leave the buffer, so a nil error means the order was accepted into the buffer, not that it matched.
+// A reduce-only order on the wrong side of its position is rejected with ErrReduceOnlyWrongSide; one larger than the
+// position is clamped to the position size instead of rejected.
 // Lock hierarchy: LatencyBuffer -> OrderBook -> QueueTracker
 func (pme *PaperMatchingEngine) PlaceOrder(ctx context.Context, order *Order) (*Order, error) {
 	if order == nil {
@@ -481,13 +574,17 @@ func (pme *PaperMatchingEngine) ExecuteOrderDirect(ctx context.Context, order *O
 		formattedOrder = order
 	}
 
+	if formattedOrder.Quantity <= 0 {
+		return nil, ErrInvalidQuantity
+	}
+
 	if formattedOrder.ReduceOnly {
 		if err := pme.enforceReduceOnly(formattedOrder); err != nil {
 			return nil, err
 		}
 	}
 
-	return pme.matchOrder(formattedOrder)
+	return pme.matchOrder(ctx, formattedOrder)
 }
 
 func (pme *PaperMatchingEngine) processOutboundOrders() {
@@ -501,7 +598,7 @@ func (pme *PaperMatchingEngine) processOutboundOrders() {
 			if !ok {
 				return
 			}
-			_, _ = pme.matchOrder(ord)
+			_, _ = pme.matchOrder(pme.ctx, ord)
 		}
 	}
 }
@@ -517,15 +614,15 @@ func validateOrderType(orderType OrderType) error {
 	}
 }
 
-func (pme *PaperMatchingEngine) matchOrder(ord *Order) (*Order, error) {
+func (pme *PaperMatchingEngine) matchOrder(ctx context.Context, ord *Order) (*Order, error) {
 	ob := pme.getOrderBook(ord.Symbol)
 	depth := pme.getDepth(ord.Symbol)
 
 	switch ord.Type {
 	case OrderTypeMarket:
-		return pme.matchMarketOrder(ord, depth, ob)
+		return pme.matchMarketOrder(ctx, ord, depth, ob)
 	case OrderTypeLimit, OrderTypePostOnly:
-		return pme.matchLimitOrder(ord, depth, ob)
+		return pme.matchLimitOrder(ctx, ord, depth, ob)
 	default:
 		ord.Status = OrderStatusRejected
 		ord.UpdatedAt = time.Now()
@@ -534,7 +631,14 @@ func (pme *PaperMatchingEngine) matchOrder(ord *Order) (*Order, error) {
 	}
 }
 
-func (pme *PaperMatchingEngine) matchMarketOrder(ord *Order, depth *Depth, ob *OrderBook) (*Order, error) {
+func (pme *PaperMatchingEngine) matchMarketOrder(ctx context.Context, ord *Order, depth *Depth, ob *OrderBook) (*Order, error) {
+	if ord.Side != SideBuy && ord.Side != SideSell {
+		ord.Status = OrderStatusRejected
+		ord.UpdatedAt = time.Now()
+
+		return ord, fmt.Errorf("%w: %q", ErrInvalidSide, ord.Side)
+	}
+
 	vwap, filledQty, _, err := ob.WalkMarketOrder(ord.Side, ord.Quantity)
 	if err != nil && !errors.Is(err, ErrInsufficientLiquidity) {
 		return nil, err
@@ -547,13 +651,24 @@ func (pme *PaperMatchingEngine) matchMarketOrder(ord *Order, depth *Depth, ob *O
 		return ord, ErrInsufficientLiquidity
 	}
 
-	effectivePrice, _, _ := pme.impactConfig.ApplyImpact(vwap, filledQty, ord.Side, depth)
+	effectivePrice, _, err := pme.impactConfig.ApplyImpact(vwap, filledQty, ord.Side, depth)
+	if err != nil {
+		ord.Status = OrderStatusRejected
+		ord.UpdatedAt = time.Now()
 
-	feeAmount := filledQty * effectivePrice * pme.takerFeeRate
+		return ord, err
+	}
+
+	_, takerRate := pme.feeRatesFor(ctx, ord.UserID)
+	feeAmount := filledQty * effectivePrice * takerRate
 
 	isFull := (ord.Quantity - filledQty) < 1e-9
 	ord.FilledQty = filledQty
 	ord.AvgFillPrice = effectivePrice
+	// Fee and Notional accumulate on the order itself, not just on the
+	// fill event: a filled order reports what it paid and filled for.
+	ord.Fee += feeAmount
+	ord.Notional += filledQty * effectivePrice
 	if isFull {
 		ord.Status = OrderStatusFilled
 	} else {
@@ -579,7 +694,7 @@ func (pme *PaperMatchingEngine) matchMarketOrder(ord *Order, depth *Depth, ob *O
 		FilledQty: filledQty,
 		IsFull:    isFull,
 		Fee:       feeAmount,
-		FeeRate:   pme.takerFeeRate,
+		FeeRate:   takerRate,
 		FeeType:   FeeTypeTaker,
 		Timestamp: time.Now(),
 	})
@@ -587,7 +702,7 @@ func (pme *PaperMatchingEngine) matchMarketOrder(ord *Order, depth *Depth, ob *O
 	return ord, nil
 }
 
-func (pme *PaperMatchingEngine) matchLimitOrder(ord *Order, depth *Depth, ob *OrderBook) (*Order, error) {
+func (pme *PaperMatchingEngine) matchLimitOrder(ctx context.Context, ord *Order, depth *Depth, ob *OrderBook) (*Order, error) {
 	isPostOnly := ord.TimeInForce == TimeInForcePostOnly || ord.Type == OrderTypePostOnly
 	wouldCross := pme.wouldCrossOrderBook(ord, ob)
 
@@ -606,7 +721,7 @@ func (pme *PaperMatchingEngine) matchLimitOrder(ord *Order, depth *Depth, ob *Or
 	}
 
 	if wouldCross {
-		return pme.executeCrossingLimit(ord, depth, ob)
+		return pme.executeCrossingLimit(ctx, ord, depth, ob)
 	}
 
 	if ord.TimeInForce == TimeInForceIOC || ord.TimeInForce == TimeInForceFOK {
@@ -621,7 +736,7 @@ func (pme *PaperMatchingEngine) matchLimitOrder(ord *Order, depth *Depth, ob *Or
 	return ord, nil
 }
 
-func (pme *PaperMatchingEngine) executeCrossingLimit(ord *Order, depth *Depth, ob *OrderBook) (*Order, error) {
+func (pme *PaperMatchingEngine) executeCrossingLimit(ctx context.Context, ord *Order, depth *Depth, ob *OrderBook) (*Order, error) {
 	vwap, filledQty, remainingQty, err := ob.WalkMarketOrder(ord.Side, ord.Quantity)
 	if err != nil || filledQty == 0 {
 		if ord.TimeInForce == TimeInForceIOC || ord.TimeInForce == TimeInForceFOK {
@@ -635,11 +750,14 @@ func (pme *PaperMatchingEngine) executeCrossingLimit(ord *Order, depth *Depth, o
 		return ord, nil
 	}
 
-	feeAmount := filledQty * vwap * pme.takerFeeRate
+	_, takerRate := pme.feeRatesFor(ctx, ord.UserID)
+	feeAmount := filledQty * vwap * takerRate
 	isFull := remainingQty <= 1e-9
 
 	ord.FilledQty = filledQty
 	ord.AvgFillPrice = vwap
+	ord.Fee += feeAmount
+	ord.Notional += filledQty * vwap
 	if isFull {
 		ord.Status = OrderStatusFilled
 	} else {
@@ -664,7 +782,7 @@ func (pme *PaperMatchingEngine) executeCrossingLimit(ord *Order, depth *Depth, o
 		FilledQty: filledQty,
 		IsFull:    isFull,
 		Fee:       feeAmount,
-		FeeRate:   pme.takerFeeRate,
+		FeeRate:   takerRate,
 		FeeType:   FeeTypeTaker,
 		Timestamp: time.Now(),
 	})
@@ -755,11 +873,15 @@ func (pme *PaperMatchingEngine) canFulfillFOK(ord *Order, ob *OrderBook) bool {
 	return false
 }
 
+// enforceReduceOnly rejects a reduce-only order with no position to
+// reduce and one on the wrong side of its position, and clamps an
+// oversized reduce-only order to the position size (documented, not
+// rejected: the host asked to close, and closing less is safe).
 func (pme *PaperMatchingEngine) enforceReduceOnly(ord *Order) error {
 	pme.mu.Lock()
 	defer pme.mu.Unlock()
 
-	key := ord.UserID + ":" + ord.Symbol
+	key := ord.UserID + ":" + normalizeSymbol(ord.Symbol)
 	pos, exists := pme.positions[key]
 	if !exists || pos.Quantity <= 0 {
 		return ErrPositionNotFound
@@ -768,7 +890,7 @@ func (pme *PaperMatchingEngine) enforceReduceOnly(ord *Order) error {
 	// ReduceOnly must be in opposite side of position
 	if (pos.Side == PositionSideLong && ord.Side != SideSell) ||
 		(pos.Side == PositionSideShort && ord.Side != SideBuy) {
-		return ErrPositionNotFound
+		return ErrReduceOnlyWrongSide
 	}
 
 	if ord.Quantity > pos.Quantity {

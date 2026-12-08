@@ -37,7 +37,9 @@ type EquityPoint struct {
 // timeframe. It assumes a zero risk-free rate, uses the population
 // standard deviation of per-period returns, and annualises over a
 // 365-day year. ProfitFactor is gross profit over gross loss: 99.99 when
-// there is profit and no loss, 0 when there is neither. TotalFees is
+// there is profit and no loss, 0 when there is neither. WinRate is wins
+// over wins plus losses: a breakeven trade counts in TotalTrades but is
+// neither a win nor a loss. TotalFees is
 // every fee paid: entry fees on all positions plus exit fees on closed ones.
 type Result struct {
 	Exchange     string

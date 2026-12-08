@@ -62,7 +62,9 @@ type SimulatedAdapter struct {
 
 // NewSimulatedAdapter returns an error (not a nil-wired adapter)
 // when posService or riskManager is nil; bus and settingsStore are
-// optional and may be nil.
+// optional and may be nil. When settingsStore is set it is wired into
+// the engine too, so fill fees resolve from the same settings the
+// positions manager uses.
 //
 //nolint:contextcheck // paperEngine is long-lived and initialized with background context if nil
 func NewSimulatedAdapter(
@@ -100,6 +102,14 @@ func NewSimulatedAdapter(
 		adapter.ownsEngine = true
 	}
 
+	// The engine resolves fill fees from the same settings store the
+	// positions manager uses, so a host that customises fee rates gets
+	// one fee table everywhere; without a settings store the engine
+	// keeps its configured rates.
+	if adapter.settingsStore != nil {
+		adapter.paperEngine.SetSettingsStore(adapter.settingsStore)
+	}
+
 	adapter.paperEngine.OnFill(adapter.handleFillEvent)
 
 	return adapter, nil
@@ -117,10 +127,10 @@ func (g *SimulatedAdapter) PaperEngine() *PaperMatchingEngine {
 	return g.paperEngine
 }
 
-// ApplyDepth forwards the depth snapshot to the paper engine's order book, and silently returns nil when the adapter has no engine.
+// ApplyDepth forwards the depth snapshot to the paper engine's order book, and returns ErrNoPaperEngine when the adapter has no engine instead of silently dropping the snapshot.
 func (g *SimulatedAdapter) ApplyDepth(depth *Depth) error {
 	if g.paperEngine == nil {
-		return nil
+		return ErrNoPaperEngine
 	}
 
 	return g.paperEngine.ApplyDepth(depth)
@@ -133,23 +143,30 @@ func (g *SimulatedAdapter) getStores() (OrderStore, Bus) {
 	return g.orderStore, g.bus
 }
 
-// PlaceOrder checks the order against the user's paper funds and the kill switch, saves and publishes it, then executes market orders at once and rests limit orders in the engine;
-// a nil order returns ErrOrderNil.
+// PlaceOrder checks the order against the kill switch first and then
+// the user's paper funds, saves and publishes it, then hands it to the
+// engine; market and limit orders alike enter the latency buffer and
+// fill asynchronously, so a nil error means the order was accepted, not
+// matched: wait for the fill via GetOrderStatus. A market order that
+// cannot fill (no depth, no crossing liquidity) stays NEW and never
+// fills instead of failing synchronously. The order is prepared (its ID
+// assigned) before either check, so a rejection event always carries
+// the order ID. A nil order returns ErrOrderNil.
 func (g *SimulatedAdapter) PlaceOrder(ctx context.Context, order *Order) (*Order, error) {
 	if order == nil {
 		return nil, ErrOrderNil
 	}
 
-	if err := g.checkSufficientFunds(ctx, order); err != nil {
-		return nil, err
-	}
-
 	now := time.Now().UTC()
-	if err := g.checkTradingHalted(ctx, order, now); err != nil {
+	newOrder := g.prepareOrder(order, now)
+	if err := g.checkTradingHalted(ctx, &newOrder, now); err != nil {
 		return nil, err
 	}
 
-	newOrder := g.prepareOrder(order, now)
+	if err := g.checkSufficientFunds(ctx, &newOrder); err != nil {
+		return nil, err
+	}
+
 	g.saveAndPublishNewOrder(ctx, &newOrder)
 
 	if newOrder.Type == OrderTypeMarket {
@@ -319,7 +336,10 @@ func (g *SimulatedAdapter) saveAndPublishNewOrder(ctx context.Context, order *Or
 }
 
 func (g *SimulatedAdapter) executeMarketOrder(ctx context.Context, newOrder *Order) (*Order, error) {
-	resOrder, err := g.paperEngine.ExecuteOrderDirect(ctx, newOrder)
+	// Market orders go through the same latency buffer as limit
+	// orders, so they fill asynchronously after the configured delay
+	// instead of instantly. A nil error means accepted, not matched.
+	resOrder, err := g.paperEngine.PlaceOrder(ctx, newOrder)
 	if err != nil {
 		g.rejectOrder(ctx, newOrder)
 
@@ -444,6 +464,8 @@ func (g *SimulatedAdapter) handleFillEvent(event *EngineFillEvent) {
 		Quantity:     event.TotalQty,
 		FilledQty:    event.FilledQty,
 		AvgFillPrice: event.Price,
+		Fee:          event.Fee,
+		Notional:     event.FillQty * event.Price,
 		Status:       status,
 		UpdatedAt:    event.Timestamp,
 	}
@@ -452,13 +474,18 @@ func (g *SimulatedAdapter) handleFillEvent(event *EngineFillEvent) {
 		if existing, err := store.GetOrder(ctx, event.UserID, event.OrderID); err == nil && existing != nil {
 			// A market order does not rest on the book: a partial fill
 			// cancels the remainder, so the stored order ends
-			// cancelled, not partially filled.
-			if !event.IsFull && existing.Type == OrderTypeMarket {
+			// cancelled, not partially filled. An IOC/FOK limit order
+			// is the same: the engine cancels its remainder, so the
+			// store must agree instead of keeping PARTIALLY_FILLED.
+			if !event.IsFull && (existing.Type == OrderTypeMarket ||
+				existing.TimeInForce == TimeInForceIOC || existing.TimeInForce == TimeInForceFOK) {
 				status = OrderStatusCancelled
 			}
 			order = existing
 			order.FilledQty = event.FilledQty
 			order.AvgFillPrice = event.Price
+			order.Fee += event.Fee
+			order.Notional += event.FillQty * event.Price
 			order.Status = status
 			order.UpdatedAt = event.Timestamp
 		}
