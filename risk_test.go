@@ -606,6 +606,57 @@ func TestRisk_Resume_ClearsUserStates(t *testing.T) {
 	assert.True(t, canTradeAfterResume)
 }
 
+func TestCircuitBreaker_Check_ZeroValueSemantics(t *testing.T) {
+	ctx := context.Background()
+	userID := "user-cb-zero"
+
+	// No positions: nothing trips, even with zero limits.
+	cb := NewCircuitBreaker(NewMemPositionStore(), nil)
+	tripped, _, haltType, err := cb.Check(ctx, userID, 0, 0, 0)
+	require.NoError(t, err)
+	assert.False(t, tripped)
+	assert.Empty(t, haltType)
+
+	// A loss trips when the daily limit is 0: zero means "any loss
+	// trips", not "disabled".
+	store := NewMemPositionStore()
+	cb = NewCircuitBreaker(store, nil)
+	require.NoError(t, store.Save(ctx, userID, &Position{
+		ID: "p1", UserID: userID, Status: PositionStatusClosed,
+		RealizedPnL: -1.0, UpdatedAt: time.Now().UTC(),
+	}))
+	tripped, _, haltType, err = cb.Check(ctx, userID, 10000, 0, 0)
+	require.NoError(t, err)
+	assert.True(t, tripped)
+	assert.Equal(t, HaltTypeCircuitBreaker, haltType)
+
+	// A sub-epsilon loss does not trip: $0.0001 of noise is ignored.
+	store2 := NewMemPositionStore()
+	cb2 := NewCircuitBreaker(store2, nil)
+	require.NoError(t, store2.Save(ctx, userID, &Position{
+		ID: "p1", UserID: userID, Status: PositionStatusClosed,
+		RealizedPnL: -0.00005, UpdatedAt: time.Now().UTC(),
+	}))
+	tripped, _, _, err = cb2.Check(ctx, userID, 10000, 0, 0)
+	require.NoError(t, err)
+	assert.False(t, tripped)
+
+	// A zero consecutive-loss limit disables that check: three losses
+	// in a row do not trip it (daily limit 100% of 10000 is not
+	// reached by -300 either).
+	store3 := NewMemPositionStore()
+	cb3 := NewCircuitBreaker(store3, nil)
+	for i := 0; i < 3; i++ {
+		require.NoError(t, store3.Save(ctx, userID, &Position{
+			ID: fmt.Sprintf("p%d", i), UserID: userID, Status: PositionStatusClosed,
+			RealizedPnL: -100.0, UpdatedAt: time.Now().UTC(),
+		}))
+	}
+	tripped, _, _, err = cb3.Check(ctx, userID, 10000, 1.0, 0)
+	require.NoError(t, err)
+	assert.False(t, tripped)
+}
+
 func TestRisk_ResetUserState(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()

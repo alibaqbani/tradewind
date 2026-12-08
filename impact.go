@@ -2,6 +2,7 @@ package tradewind
 
 import (
 	"errors"
+	"fmt"
 	"math"
 )
 
@@ -9,6 +10,9 @@ import (
 var (
 	ErrInvalidBasePrice = errors.New("base price must be positive")
 	ErrInvalidSize      = errors.New("size cannot be negative")
+	// ErrInvalidSide is returned when the side is neither BUY nor SELL:
+	// an unknown side never defaults to buy.
+	ErrInvalidSide = errors.New("invalid side: must be BUY or SELL")
 )
 
 // ImpactConfig holds configurable coefficients for Almgren-Chriss market impact calculations.
@@ -45,6 +49,9 @@ func ApplyImpact(
 // Permanent impact: \u0394P_perm = \u03b3 * sgn(side) * (Q / TotalDepth)
 //
 // effectivePrice is basePrice + \u0394P_temp + \u0394P_perm; residualShift is \u0394P_perm, the price shift to persist for subsequent executions.
+// An unknown side is an error, never a silent default to buy. Only the
+// side's own depth counts: when it is empty the impact is zero, never
+// priced off the opposite side's depth.
 // An effective price at or below zero is floored at 1e-8 rather than returned as zero or negative.
 func (c *ImpactConfig) ApplyImpact(
 	basePrice float64,
@@ -86,8 +93,7 @@ func (c *ImpactConfig) ApplyImpact(
 	case SideSell:
 		sgn = -1.0
 	default:
-		// Default to buy if unknown
-		sgn = 1.0
+		return 0, 0, fmt.Errorf("%w: %q", ErrInvalidSide, side)
 	}
 
 	topDepth, totalDepth := extractDepth(side, depth)
@@ -114,23 +120,17 @@ func (c *ImpactConfig) ApplyImpact(
 	return effectivePrice, residualShift, nil
 }
 
+// extractDepth returns the top and total quantity on the side's own
+// levels: asks for a buy, bids for a sell. When that side is empty the
+// impact is zero; the opposite side's depth is never used.
 func extractDepth(side Side, depth *Depth) (topDepth, totalDepth float64) {
 	if depth == nil {
 		return 0, 0
 	}
 
-	var primaryLevels, secondaryLevels []Level
-	if side == SideBuy {
-		primaryLevels = depth.Asks
-		secondaryLevels = depth.Bids
-	} else {
-		primaryLevels = depth.Bids
-		secondaryLevels = depth.Asks
-	}
-
-	levels := primaryLevels
-	if len(levels) == 0 {
-		levels = secondaryLevels
+	levels := depth.Asks
+	if side == SideSell {
+		levels = depth.Bids
 	}
 
 	if len(levels) == 0 {

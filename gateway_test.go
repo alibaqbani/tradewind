@@ -62,12 +62,6 @@ func (m *MockExecutionGateway) Execute(ctx context.Context, order *tradewind.Ord
 	return args.Get(0).(*tradewind.Order), args.Error(1)
 }
 
-func (m *MockExecutionGateway) HandleSettingsUpdate(ctx context.Context, settings *tradewind.Settings) error {
-	args := m.Called(ctx, settings)
-
-	return args.Error(0)
-}
-
 func TestExecutionGatewayInterface(t *testing.T) {
 	mockGateway := new(MockExecutionGateway)
 	ctx := context.Background()
@@ -157,16 +151,6 @@ func TestExecutionGatewayInterface(t *testing.T) {
 
 		assert.NoError(t, err)
 		assert.Equal(t, expected, result)
-		mockGateway.AssertExpectations(t)
-	})
-
-	t.Run("HandleSettingsUpdate", func(t *testing.T) {
-		settings := tradewind.NewDefaultSettings("")
-		mockGateway.On("HandleSettingsUpdate", ctx, settings).Return(nil)
-
-		err := mockGateway.HandleSettingsUpdate(ctx, settings)
-
-		assert.NoError(t, err)
 		mockGateway.AssertExpectations(t)
 	})
 }

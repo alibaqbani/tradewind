@@ -402,6 +402,65 @@ func TestPositions_OpenPosition(t *testing.T) {
 	bus.AssertExpectations(t)
 }
 
+func TestPositions_OpenPosition_InvalidSideAndQuantity(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemPositionStore()
+	positions := NewPositions(store, nil, nil)
+
+	base := OpenPositionParams{
+		UserID:     testUserID,
+		Symbol:     "BTCUSDT",
+		Side:       PositionSideLong,
+		EntryPrice: 50000,
+		Quantity:   1.0,
+	}
+
+	t.Run("Empty side", func(t *testing.T) {
+		params := base
+		params.Side = ""
+		_, err := positions.OpenPosition(ctx, params)
+		assert.ErrorIs(t, err, ErrInvalidPositionSide)
+	})
+
+	t.Run("Unknown side", func(t *testing.T) {
+		params := base
+		params.Side = "SIDEWAYS"
+		_, err := positions.OpenPosition(ctx, params)
+		assert.ErrorIs(t, err, ErrInvalidPositionSide)
+	})
+
+	t.Run("Zero quantity with no notional", func(t *testing.T) {
+		params := base
+		params.Quantity = 0
+		_, err := positions.OpenPosition(ctx, params)
+		assert.ErrorIs(t, err, ErrQuantityPositive)
+	})
+
+	t.Run("Negative quantity", func(t *testing.T) {
+		params := base
+		params.Quantity = -1.0
+		_, err := positions.OpenPosition(ctx, params)
+		assert.ErrorIs(t, err, ErrQuantityPositive)
+	})
+
+	t.Run("Notional fallback still opens", func(t *testing.T) {
+		params := base
+		params.Quantity = 0
+		params.Notional = 50000.0
+		p, err := positions.OpenPosition(ctx, params)
+		require.NoError(t, err)
+		assert.Equal(t, 1.0, p.Quantity)
+	})
+
+	t.Run("Quantity clamped to zero by the step rule", func(t *testing.T) {
+		positions.SetPrecisionRules(MarketRules{Symbol: "BTCUSDT", TickSize: 0.1, StepSize: 0.001})
+		params := base
+		params.Quantity = 0.0001
+		_, err := positions.OpenPosition(ctx, params)
+		assert.ErrorIs(t, err, ErrQuantityPositive)
+	})
+}
+
 func TestPositions_UpdatePrice_Throttling(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
@@ -554,6 +613,60 @@ func TestPositions_AdverseExitSlippage(t *testing.T) {
 		assert.NoError(t, err)
 		assert.InDelta(t, 1001.0, closed.CurrentPrice, 0.0001)
 	})
+
+	t.Run("Zero slippage in settings means the default", func(t *testing.T) {
+		settingsStore := NewMemSettingsStore()
+		set := NewDefaultSettings(userID)
+		set.Slippage = 0
+		require.NoError(t, settingsStore.SaveSettings(ctx, set))
+		positions.SetSettingsStore(settingsStore)
+
+		p := &Position{
+			ID:         "long-slippage-zero",
+			UserID:     userID,
+			Symbol:     "BTCUSDT",
+			Side:       PositionSideLong,
+			Status:     PositionStatusOpen,
+			Quantity:   1.0,
+			Notional:   1000.0,
+			EntryPrice: 1000.0,
+		}
+		_ = store.Save(ctx, userID, p)
+
+		_, err := positions.ClosePosition(ctx, userID, p.ID, 1000.0, "TP")
+		assert.NoError(t, err)
+
+		closed, err := store.Get(ctx, userID, p.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, 999.0, closed.CurrentPrice)
+	})
+
+	t.Run("Explicit slippage in settings overrides the default", func(t *testing.T) {
+		settingsStore := NewMemSettingsStore()
+		set := NewDefaultSettings(userID)
+		set.Slippage = 0.002
+		require.NoError(t, settingsStore.SaveSettings(ctx, set))
+		positions.SetSettingsStore(settingsStore)
+
+		p := &Position{
+			ID:         "long-slippage-explicit",
+			UserID:     userID,
+			Symbol:     "BTCUSDT",
+			Side:       PositionSideLong,
+			Status:     PositionStatusOpen,
+			Quantity:   1.0,
+			Notional:   1000.0,
+			EntryPrice: 1000.0,
+		}
+		_ = store.Save(ctx, userID, p)
+
+		_, err := positions.ClosePosition(ctx, userID, p.ID, 1000.0, "TP")
+		assert.NoError(t, err)
+
+		closed, err := store.Get(ctx, userID, p.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, 998.0, closed.CurrentPrice)
+	})
 }
 
 func TestPositions_ClosePosition_Short(t *testing.T) {
@@ -638,6 +751,71 @@ func TestPositions_UpdatePosition(t *testing.T) {
 	assert.Equal(t, 500.0, updated.UnrealizedPnL)
 }
 
+func TestPositions_UpdatePosition_RejectsInvertedBrackets(t *testing.T) {
+	ctx := context.Background()
+
+	// Each case starts from a valid stored position; the in-memory
+	// copy is then given the bracket under test.
+	cases := []struct {
+		name       string
+		side       PositionSide
+		stop       float64
+		takeProfit float64
+		breakeven  bool
+		wantErr    bool
+	}{
+		{"Long stop above entry", PositionSideLong, 51000, 0, false, true},
+		{"Long take-profit below entry", PositionSideLong, 0, 49000, false, true},
+		{"Short stop below entry", PositionSideShort, 49000, 0, false, true},
+		{"Short take-profit above entry", PositionSideShort, 0, 51000, false, true},
+		{"Valid brackets", PositionSideLong, 49000, 51000, false, false},
+		{"Breakeven-protected stop above entry", PositionSideLong, 50100, 51000, true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := NewMemPositionStore()
+			positions := NewPositions(store, nil, nil)
+			p := &Position{
+				ID:         "pos-bracket",
+				UserID:     testUserID,
+				Symbol:     "BTCUSDT",
+				Side:       tc.side,
+				Status:     PositionStatusOpen,
+				EntryPrice: 50000,
+				StopLoss:   49000,
+				TakeProfit: 51000,
+			}
+			if tc.side == PositionSideShort {
+				p.StopLoss = 51000
+				p.TakeProfit = 49000
+			}
+			_ = store.Save(ctx, testUserID, p)
+
+			p.StopLoss = tc.stop
+			p.TakeProfit = tc.takeProfit
+			p.IsBreakevenProtected = tc.breakeven
+
+			err := positions.UpdatePosition(ctx, p)
+			if tc.wantErr {
+				assert.ErrorIs(t, err, ErrInvalidBracketPrices)
+
+				// The rejected save left the stored brackets untouched.
+				updated, err := store.Get(ctx, testUserID, p.ID)
+				assert.NoError(t, err)
+				if tc.side == PositionSideLong {
+					assert.Equal(t, 49000.0, updated.StopLoss)
+					assert.Equal(t, 51000.0, updated.TakeProfit)
+				} else {
+					assert.Equal(t, 51000.0, updated.StopLoss)
+					assert.Equal(t, 49000.0, updated.TakeProfit)
+				}
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
 func TestPositions_UpdatePrice(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemPositionStore()
@@ -711,10 +889,37 @@ func TestPositions_Journaling(t *testing.T) {
 	}
 
 	bus.On("PublishPositionEvent", ctx, mock.Anything, mock.Anything).Return(nil)
-	journaler.On("LogEntry", ctx, mock.Anything).Return(nil)
+	journaler.On("LogEntry", ctx, mock.Anything).Return(nil).Times(2)
 
 	p, _ := positions.OpenPosition(ctx, params)
 	_, _ = positions.ClosePosition(ctx, testUserID, p.ID, 51000.0, "")
+
+	journaler.AssertExpectations(t)
+}
+
+func TestPositions_Journaling_PartialClose(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemPositionStore()
+	bus := new(MockBus)
+	journaler := new(MockJournaler)
+	positions := NewPositions(store, bus, journaler)
+
+	params := OpenPositionParams{
+		UserID:     testUserID,
+		Symbol:     "BTCUSDT",
+		Side:       PositionSideLong,
+		EntryPrice: 50000,
+		Quantity:   2.0,
+	}
+
+	bus.On("PublishPositionEvent", ctx, mock.Anything, mock.Anything).Return(nil)
+	// One entry for the open, one for the closed leg.
+	journaler.On("LogEntry", ctx, mock.Anything).Return(nil).Times(2)
+
+	p, err := positions.OpenPosition(ctx, params)
+	require.NoError(t, err)
+	_, err = positions.ClosePartialPosition(ctx, testUserID, p.ID, 51000.0, 1.0, "TP1")
+	require.NoError(t, err)
 
 	journaler.AssertExpectations(t)
 }
@@ -842,19 +1047,64 @@ func TestPositions_FeeSettlement_OpenAndCloseTypes(t *testing.T) {
 		assert.Equal(t, 10.0, p.EntryFee) // 50000 * 0.0002
 
 		// Close via Take Profit (resting limit order -> Maker rate).
-		// The mock settings carry Slippage 0, so no exit slippage applies.
+		// The mock settings carry Slippage 0, which means the 0.001
+		// default, so the exit fills at 52000 * (1 - 0.001).
+		closePrice := 52000.0 * (1 - 0.001)
 		_, err = positions.ClosePosition(ctx, testUserID, p.ID, 52000.0, "TAKE_PROFIT")
 		assert.NoError(t, err)
 
 		closed, err := store.Get(ctx, testUserID, p.ID)
 		assert.NoError(t, err)
-		assert.Equal(t, 10.4, closed.ExitFee) // 52000 * 1.0 * 0.0002
-		assert.Equal(t, 20.4, closed.TotalFees)
-		assert.Equal(t, 2000.0, closed.GrossPnL)
-		assert.Equal(t, 1979.6, closed.RealizedPnL)
+		assert.InDelta(t, closePrice*1.0*0.0002, closed.ExitFee, 1e-9)
+		assert.InDelta(t, 10.0+closePrice*1.0*0.0002, closed.TotalFees, 1e-9)
+		assert.InDelta(t, (closePrice-50000.0)*1.0, closed.GrossPnL, 1e-9)
+		assert.InDelta(t, (closePrice-50000.0)*1.0-(10.0+closePrice*1.0*0.0002), closed.RealizedPnL, 1e-9)
 
 		bus.AssertExpectations(t)
 		mockSettings.AssertExpectations(t)
+	})
+
+	t.Run("Take-profit reason spellings all pay maker on exit", func(t *testing.T) {
+		for _, reason := range []string{"take-profit", "take_profit", "Take-Profit"} {
+			store := NewMemPositionStore()
+			publisher := new(MockBus)
+			mockSettings := new(MockSettingsStore)
+			positions := NewPositions(store, publisher, nil)
+			positions.SetSettingsStore(mockSettings)
+
+			userSet := &Settings{
+				UserID:       testUserID,
+				MakerFeeRate: 0.0002,
+				TakerFeeRate: 0.0006,
+			}
+			mockSettings.On("GetSettings", ctx, testUserID).Return(userSet, nil)
+
+			publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeOpened).Return(nil)
+			publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeClosed).Return(nil)
+
+			p, err := positions.OpenPosition(ctx, OpenPositionParams{
+				UserID:     testUserID,
+				Symbol:     "BTCUSDT",
+				Side:       PositionSideLong,
+				OrderType:  OrderTypeLimitPassive,
+				EntryPrice: 50000,
+				Notional:   50000.0,
+			})
+			require.NoError(t, err)
+
+			// The mock settings carry Slippage 0, which means the 0.001
+			// default, so the exit fills at 52000 * (1 - 0.001).
+			closePrice := 52000.0 * (1 - 0.001)
+			_, err = positions.ClosePosition(ctx, testUserID, p.ID, 52000.0, reason)
+			require.NoError(t, err)
+
+			closed, err := store.Get(ctx, testUserID, p.ID)
+			require.NoError(t, err)
+			assert.InDelta(t, closePrice*1.0*0.0002, closed.ExitFee, 1e-9, "reason %q", reason)
+
+			publisher.AssertExpectations(t)
+			mockSettings.AssertExpectations(t)
+		}
 	})
 
 	t.Run("Marketable Limit Entry and Stop Loss Exit", func(t *testing.T) {
@@ -889,16 +1139,18 @@ func TestPositions_FeeSettlement_OpenAndCloseTypes(t *testing.T) {
 		assert.InDelta(t, 30.0, p.EntryFee, 1e-6) // 50000 * 0.0006
 
 		// Close via Stop Loss (aggressive market stop -> Taker rate).
-		// The mock settings carry Slippage 0, so no exit slippage applies.
+		// The mock settings carry Slippage 0, which means the 0.001
+		// default, so the exit fills at 49000 * (1 - 0.001).
+		closePrice := 49000.0 * (1 - 0.001)
 		_, err = positions.ClosePosition(ctx, testUserID, p.ID, 49000.0, "STOP_LOSS")
 		assert.NoError(t, err)
 
 		closed, err := store.Get(ctx, testUserID, p.ID)
 		assert.NoError(t, err)
-		assert.InDelta(t, 29.4, closed.ExitFee, 1e-6) // 49000 * 1.0 * 0.0006
-		assert.InDelta(t, 59.4, closed.TotalFees, 1e-6)
-		assert.InDelta(t, -1000.0, closed.GrossPnL, 1e-6)
-		assert.InDelta(t, -1059.4, closed.RealizedPnL, 1e-6)
+		assert.InDelta(t, closePrice*1.0*0.0006, closed.ExitFee, 1e-6)
+		assert.InDelta(t, 30.0+closePrice*1.0*0.0006, closed.TotalFees, 1e-6)
+		assert.InDelta(t, (closePrice-50000.0)*1.0, closed.GrossPnL, 1e-6)
+		assert.InDelta(t, (closePrice-50000.0)*1.0-(30.0+closePrice*1.0*0.0006), closed.RealizedPnL, 1e-6)
 
 		bus.AssertExpectations(t)
 		mockSettings.AssertExpectations(t)
@@ -1069,6 +1321,83 @@ func TestPositions_UpdateStopLoss(t *testing.T) {
 		_, err := positions.UpdateStopLoss(ctx, userID, pos.ID, 51500.0, "")
 		assert.ErrorIs(t, err, ErrInvalidStopLoss)
 		assert.Contains(t, err.Error(), "must be < current stop")
+	})
+
+	t.Run("Long_Position_Inverted_Stop_Rejected", func(t *testing.T) {
+		store := NewMemPositionStore()
+		positions := NewPositions(store, nil, nil)
+		userID := testUserID
+
+		pos := &Position{
+			ID:         "pos-long-inverted",
+			UserID:     userID,
+			Symbol:     "BTCUSDT",
+			Side:       PositionSideLong,
+			Status:     PositionStatusOpen,
+			EntryPrice: 50000.0,
+			StopLoss:   49000.0,
+		}
+		_ = store.Save(ctx, userID, pos)
+
+		// A long stop above entry would never trigger, so the
+		// position would lose its protection silently.
+		_, err := positions.UpdateStopLoss(ctx, userID, pos.ID, 51000.0, "")
+		assert.ErrorIs(t, err, ErrInvalidBracketPrices)
+
+		updated, err := store.Get(ctx, userID, pos.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, 49000.0, updated.StopLoss)
+	})
+
+	t.Run("Short_Position_Inverted_Stop_Rejected", func(t *testing.T) {
+		store := NewMemPositionStore()
+		positions := NewPositions(store, nil, nil)
+		userID := testUserID
+
+		pos := &Position{
+			ID:         "pos-short-inverted",
+			UserID:     userID,
+			Symbol:     "BTCUSDT",
+			Side:       PositionSideShort,
+			Status:     PositionStatusOpen,
+			EntryPrice: 50000.0,
+			StopLoss:   51000.0,
+		}
+		_ = store.Save(ctx, userID, pos)
+
+		_, err := positions.UpdateStopLoss(ctx, userID, pos.ID, 49000.0, "")
+		assert.ErrorIs(t, err, ErrInvalidBracketPrices)
+	})
+
+	t.Run("Breakeven_Stop_Above_Entry_Allowed", func(t *testing.T) {
+		store := NewMemPositionStore()
+		publisher := new(MockBus)
+		positions := NewPositions(store, publisher, nil)
+		userID := testUserID
+
+		pos := &Position{
+			ID:         "pos-long-be",
+			UserID:     userID,
+			Symbol:     "BTCUSDT",
+			Side:       PositionSideLong,
+			Status:     PositionStatusOpen,
+			EntryPrice: 50000.0,
+			StopLoss:   49000.0,
+		}
+		_ = store.Save(ctx, userID, pos)
+
+		// A breakeven stop sits above entry for a long by design.
+		publisher.On("PublishPositionEvent", ctx, mock.Anything, EventTypeUpdated).Return(nil)
+
+		_, err := positions.UpdateStopLoss(ctx, userID, pos.ID, 50100.0, "BREAKEVEN")
+		assert.NoError(t, err)
+
+		updated, err := store.Get(ctx, userID, pos.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, 50100.0, updated.StopLoss)
+		assert.True(t, updated.IsBreakevenProtected)
+
+		publisher.AssertExpectations(t)
 	})
 
 	t.Run("Invalid_StopLoss_Zero_Or_Negative", func(t *testing.T) {
@@ -1266,8 +1595,9 @@ func TestPositions_ClosePosition_AccumulatesRealizedPnL(t *testing.T) {
 	assert.InDelta(t, 1872.026, remaining.RealizedPnL, 1e-6)
 
 	// Full close of the remaining 1.0 BTC at 52000: the final
-	// fraction's realised P&L is again 1872.026, so the closed
-	// position must hold the total, 3744.052.
+	// fraction's realised P&L is again 1872.026, so the returned
+	// position holds the total, 3744.052. The stored record carries
+	// only this close's fraction, 1872.026.
 	closed, err := positions.ClosePosition(ctx, userID, pos.ID, 52000.0, "TP2")
 	assert.NoError(t, err)
 	assert.Equal(t, PositionStatusClosed, closed.Status)
@@ -1275,6 +1605,10 @@ func TestPositions_ClosePosition_AccumulatesRealizedPnL(t *testing.T) {
 	assert.InDelta(t, 1948.0, closed.GrossPnL, 1e-6)
 	assert.InDelta(t, 3744.052, closed.RealizedPnL, 1e-6)
 	assert.InDelta(t, 0.0, closed.UnrealizedPnL, 1e-12)
+
+	stored, err := store.Get(ctx, userID, pos.ID)
+	assert.NoError(t, err)
+	assert.InDelta(t, 1872.026, stored.RealizedPnL, 1e-6)
 }
 
 func TestPositions_ListPositionsClosedSince(t *testing.T) {

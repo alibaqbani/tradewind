@@ -89,6 +89,172 @@ func TestPaperMatchingEngine_MarketOrderExecution(t *testing.T) {
 	assert.InDelta(t, expectedFee, fillEvent.Fee, 1e-6)
 }
 
+func TestPaperMatchingEngine_FeeRatesFromSettings(t *testing.T) {
+	placeMarketBuy := func(t *testing.T, engine *tradewind.PaperMatchingEngine, ctx context.Context) tradewind.EngineFillEvent {
+		t.Helper()
+
+		fillChan := make(chan tradewind.EngineFillEvent, 1)
+		engine.OnFill(func(event *tradewind.EngineFillEvent) {
+			if event != nil {
+				fillChan <- *event
+			}
+		})
+
+		order := &tradewind.Order{
+			ID:        "mkt-fee",
+			UserID:    "user-1",
+			Symbol:    "BTCUSDT",
+			Side:      tradewind.SideBuy,
+			Type:      tradewind.OrderTypeMarket,
+			Quantity:  2.0,
+			Status:    tradewind.OrderStatusNew,
+			CreatedAt: time.Now(),
+		}
+		executed, err := engine.ExecuteOrderDirect(ctx, order)
+		require.NoError(t, err)
+		require.Equal(t, tradewind.OrderStatusFilled, executed.Status)
+
+		select {
+		case fillEvent := <-fillChan:
+			return fillEvent
+		case <-time.After(2 * time.Second):
+			t.Fatal("expected fill event timed out")
+			return tradewind.EngineFillEvent{}
+		}
+	}
+
+	newEngine := func(t *testing.T, store tradewind.SettingsStore) *tradewind.PaperMatchingEngine {
+		t.Helper()
+
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		engine := tradewind.NewPaperMatchingEngine(ctx, &tradewind.PaperEngineConfig{
+			MakerFeeRate: 0.0002,
+			TakerFeeRate: 0.0005,
+			LatencyConfig: tradewind.LatencyConfig{
+				LatencyFunc: func() time.Duration { return 0 },
+			},
+			SettingsStore: store,
+		})
+		t.Cleanup(func() { _ = engine.Close() })
+		require.NoError(t, engine.ApplyDepth(createTestDepth("BTCUSDT", 50000.0, 50100.0)))
+		return engine
+	}
+
+	t.Run("Custom settings rates apply to fills", func(t *testing.T) {
+		ctx := context.Background()
+		store := tradewind.NewMemSettingsStore()
+		settings := tradewind.NewDefaultSettings("user-1")
+		settings.MakerFeeRate = 0.001
+		settings.TakerFeeRate = 0.002
+		require.NoError(t, store.SaveSettings(ctx, settings))
+
+		fillEvent := placeMarketBuy(t, newEngine(t, store), ctx)
+		assert.Equal(t, tradewind.FeeTypeTaker, fillEvent.FeeType)
+		assert.Equal(t, 0.002, fillEvent.FeeRate)
+		assert.InDelta(t, 2.0*fillEvent.Price*0.002, fillEvent.Fee, 1e-6)
+	})
+
+	t.Run("Zero settings rates are authoritative", func(t *testing.T) {
+		ctx := context.Background()
+		store := tradewind.NewMemSettingsStore()
+		settings := tradewind.NewDefaultSettings("user-1")
+		settings.MakerFeeRate = 0
+		settings.TakerFeeRate = 0
+		require.NoError(t, store.SaveSettings(ctx, settings))
+
+		fillEvent := placeMarketBuy(t, newEngine(t, store), ctx)
+		assert.Equal(t, 0.0, fillEvent.FeeRate)
+		assert.Equal(t, 0.0, fillEvent.Fee)
+	})
+
+	t.Run("No settings for the user falls back to configured rates", func(t *testing.T) {
+		ctx := context.Background()
+		store := tradewind.NewMemSettingsStore()
+		settings := tradewind.NewDefaultSettings("someone-else")
+		require.NoError(t, store.SaveSettings(ctx, settings))
+
+		fillEvent := placeMarketBuy(t, newEngine(t, store), ctx)
+		assert.Equal(t, tradewind.FeeTypeTaker, fillEvent.FeeType)
+		assert.Equal(t, 0.0005, fillEvent.FeeRate)
+		assert.InDelta(t, 2.0*fillEvent.Price*0.0005, fillEvent.Fee, 1e-6)
+	})
+
+	t.Run("Maker fills resolve the maker rate", func(t *testing.T) {
+		ctx := context.Background()
+		store := tradewind.NewMemSettingsStore()
+		settings := tradewind.NewDefaultSettings("user-2")
+		settings.MakerFeeRate = 0.001
+		settings.TakerFeeRate = 0.002
+		require.NoError(t, store.SaveSettings(ctx, settings))
+
+		engine := newEngine(t, store)
+		fillChan := make(chan tradewind.EngineFillEvent, 1)
+		engine.OnFill(func(event *tradewind.EngineFillEvent) {
+			if event != nil {
+				fillChan <- *event
+			}
+		})
+
+		order := &tradewind.Order{
+			ID:        "limit-fee",
+			UserID:    "user-2",
+			Symbol:    "BTCUSDT",
+			Side:      tradewind.SideBuy,
+			Type:      tradewind.OrderTypeLimit,
+			Price:     49800.0,
+			Quantity:  1.5,
+			Status:    tradewind.OrderStatusNew,
+			CreatedAt: time.Now(),
+		}
+		executed, err := engine.ExecuteOrderDirect(ctx, order)
+		require.NoError(t, err)
+		require.Equal(t, tradewind.OrderStatusNew, executed.Status)
+
+		require.NoError(t, engine.ApplyTrade(&tradewind.Trade{
+			Symbol:    "BTCUSDT",
+			Price:     49800.0,
+			Quantity:  2.0,
+			Side:      tradewind.SideSell,
+			Timestamp: time.Now(),
+		}))
+
+		select {
+		case fillEvent := <-fillChan:
+			assert.Equal(t, tradewind.FeeTypeMaker, fillEvent.FeeType)
+			assert.Equal(t, 0.001, fillEvent.FeeRate)
+			assert.InDelta(t, 1.5*49800.0*0.001, fillEvent.Fee, 1e-6)
+		case <-time.After(2 * time.Second):
+			t.Fatal("expected fill event for trade match timed out")
+		}
+	})
+}
+
+func TestPaperMatchingEngine_MarketOrderUnknownSideRejected(t *testing.T) {
+	ctx := context.Background()
+	engine := tradewind.NewPaperMatchingEngine(ctx, &tradewind.PaperEngineConfig{
+		LatencyConfig: tradewind.LatencyConfig{
+			LatencyFunc: func() time.Duration { return 0 },
+		},
+	})
+	defer func() { _ = engine.Close() }()
+	require.NoError(t, engine.ApplyDepth(createTestDepth("BTCUSDT", 50000.0, 50100.0)))
+
+	order := &tradewind.Order{
+		ID:        "mkt-bad-side",
+		UserID:    "user-1",
+		Symbol:    "BTCUSDT",
+		Side:      tradewind.Side("BOGUS"),
+		Type:      tradewind.OrderTypeMarket,
+		Quantity:  1.0,
+		Status:    tradewind.OrderStatusNew,
+		CreatedAt: time.Now(),
+	}
+	rejected, err := engine.ExecuteOrderDirect(ctx, order)
+	require.ErrorIs(t, err, tradewind.ErrInvalidSide)
+	require.Equal(t, tradewind.OrderStatusRejected, rejected.Status)
+}
+
 func TestPaperMatchingEngine_MarketOrderPartialFillCancelsRemainder(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -363,6 +529,46 @@ func TestPaperMatchingEngine_ReduceOnlyFlagEnforcement(t *testing.T) {
 	executed, err := engine.ExecuteOrderDirect(ctx, clampedOrder)
 	require.NoError(t, err)
 	assert.Equal(t, 1.5, executed.FilledQty)
+
+	// Reduce-only on the wrong side of an existing position is a
+	// distinct error: the position exists, the side is wrong.
+	wrongSideOrder := &tradewind.Order{
+		ID:         "ro-3",
+		UserID:     "user-1",
+		Symbol:     "BTCUSDT",
+		Side:       tradewind.SideBuy,
+		Type:       tradewind.OrderTypeMarket,
+		Quantity:   1.0,
+		ReduceOnly: true,
+	}
+
+	_, err = engine.PlaceOrder(ctx, wrongSideOrder)
+	assert.ErrorIs(t, err, tradewind.ErrReduceOnlyWrongSide)
+	assert.NotErrorIs(t, err, tradewind.ErrPositionNotFound)
+}
+
+func TestPaperMatchingEngine_ExecuteOrderDirect_RejectsNonPositiveQuantity(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	engine := tradewind.NewPaperMatchingEngine(ctx, nil)
+	defer func() {
+		_ = engine.Close()
+	}()
+
+	for _, qty := range []float64{0, -1.0} {
+		order := &tradewind.Order{
+			ID:       "direct-qty",
+			UserID:   "user-1",
+			Symbol:   "BTCUSDT",
+			Side:     tradewind.SideBuy,
+			Type:     tradewind.OrderTypeLimit,
+			Price:    50000.0,
+			Quantity: qty,
+		}
+		_, err := engine.ExecuteOrderDirect(ctx, order)
+		assert.ErrorIs(t, err, tradewind.ErrInvalidQuantity, "quantity %v", qty)
+	}
 }
 
 func TestPaperMatchingEngine_IOC_And_FOK_OrderFlags(t *testing.T) {
@@ -495,6 +701,144 @@ func TestPaperMatchingEngine_ApplyFunding(t *testing.T) {
 	assert.InDelta(t, 9990.0, updatedPos.Collateral, 1e-6)
 }
 
+func TestPaperMatchingEngine_ApplyFunding_SymbolNormalisation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	engine := tradewind.NewPaperMatchingEngine(ctx, nil)
+	defer func() {
+		_ = engine.Close()
+	}()
+
+	lastFunding := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	engine.SetPosition(&tradewind.MarginPosition{
+		ID:              "pos-fund",
+		UserID:          "user-1",
+		Symbol:          "BTC/USDT",
+		Side:            tradewind.PositionSideLong,
+		Quantity:        2.0,
+		EntryPrice:      50000.0,
+		Collateral:      10000.0,
+		LastFundingTime: lastFunding,
+	})
+
+	nowAtBoundary := time.Date(2025, 1, 1, 8, 0, 5, 0, time.UTC)
+	require.NoError(t, engine.ApplyFunding("btc_usdt", 50000.0, 0.0001, nowAtBoundary))
+
+	updatedPos, ok := engine.Position("user-1", "BTCUSDT")
+	require.True(t, ok)
+	assert.InDelta(t, 9990.0, updatedPos.Collateral, 1e-6)
+}
+
+func TestPaperMatchingEngine_ApplyDepth_WiresDepthDeltaToQueue(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	engine := tradewind.NewPaperMatchingEngine(ctx, nil)
+	defer func() {
+		_ = engine.Close()
+	}()
+
+	fillEvents := make(chan *tradewind.EngineFillEvent, 1)
+	engine.OnFill(func(event *tradewind.EngineFillEvent) {
+		fillEvents <- event
+	})
+
+	// Rest a buy limit at 50000 with 10.0 of volume ahead of it.
+	require.NoError(t, engine.ApplyDepth(&tradewind.Depth{
+		Symbol:    "BTCUSDT",
+		Bids:      []tradewind.Level{{Price: 50000.0, Quantity: 10.0}},
+		Asks:      []tradewind.Level{{Price: 50100.0, Quantity: 10.0}},
+		Timestamp: time.Now(),
+	}))
+	placed, err := engine.ExecuteOrderDirect(ctx, &tradewind.Order{
+		ID:       "queue-delta-1",
+		UserID:   "user-1",
+		Symbol:   "BTCUSDT",
+		Side:     tradewind.SideBuy,
+		Type:     tradewind.OrderTypeLimit,
+		Price:    50000.0,
+		Quantity: 2.0,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, tradewind.OrderStatusNew, placed.Status)
+
+	// The book thins at 50000 from 10.0 to 4.0: ApplyDepth reports the
+	// drop to the queue tracker, which pulls the whole volume ahead.
+	require.NoError(t, engine.ApplyDepth(&tradewind.Depth{
+		Symbol:    "BTCUSDT",
+		Bids:      []tradewind.Level{{Price: 50000.0, Quantity: 4.0}},
+		Asks:      []tradewind.Level{{Price: 50100.0, Quantity: 10.0}},
+		Timestamp: time.Now(),
+	}))
+
+	// A 1.0 sell trade now fills: without the depth-delta wiring the
+	// 10.0 volume ahead would have absorbed it.
+	require.NoError(t, engine.ApplyTrade(&tradewind.Trade{
+		Symbol:    "BTCUSDT",
+		Price:     50000.0,
+		Quantity:  1.0,
+		Side:      tradewind.SideSell,
+		Timestamp: time.Now(),
+	}))
+
+	select {
+	case event := <-fillEvents:
+		assert.Equal(t, "queue-delta-1", event.OrderID)
+		assert.Equal(t, 1.0, event.FillQty)
+		assert.False(t, event.IsFull)
+	case <-time.After(1 * time.Second):
+		t.Fatal("expected a fill once the depth drop pulled the volume ahead")
+	}
+}
+
+func TestPaperMatchingEngine_FillsPopulateOrderFeeAndNotional(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	engine := tradewind.NewPaperMatchingEngine(ctx, nil)
+	defer func() {
+		_ = engine.Close()
+	}()
+
+	require.NoError(t, engine.ApplyDepth(&tradewind.Depth{
+		Symbol:    "BTCUSDT",
+		Bids:      []tradewind.Level{{Price: 50000.0, Quantity: 10.0}},
+		Asks:      []tradewind.Level{{Price: 50100.0, Quantity: 10.0}},
+		Timestamp: time.Now(),
+	}))
+
+	// Market buy: the filled order itself carries the fee and the
+	// filled notional, not just the fill event.
+	market, err := engine.ExecuteOrderDirect(ctx, &tradewind.Order{
+		ID: "fee-notional-1", UserID: "user-1", Symbol: "BTCUSDT",
+		Side: tradewind.SideBuy, Type: tradewind.OrderTypeMarket,
+		Quantity: 1.0,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, tradewind.OrderStatusFilled, market.Status)
+	assert.InDelta(t, market.FilledQty*market.AvgFillPrice, market.Notional, 1e-9)
+	assert.InDelta(t, market.Notional*0.0005, market.Fee, 1e-9)
+
+	// Resting limit buy: a passive fill accrues the maker fee and the
+	// filled notional onto the same order pointer. The trade must
+	// first burn the 10.0 of volume ahead at 50000.
+	resting, err := engine.ExecuteOrderDirect(ctx, &tradewind.Order{
+		ID: "fee-notional-2", UserID: "user-1", Symbol: "BTCUSDT",
+		Side: tradewind.SideBuy, Type: tradewind.OrderTypeLimit,
+		Price: 50000.0, Quantity: 1.0,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, tradewind.OrderStatusNew, resting.Status)
+	require.NoError(t, engine.ApplyTrade(&tradewind.Trade{
+		Symbol: "BTCUSDT", Price: 50000.0, Quantity: 11.0,
+		Side: tradewind.SideSell, Timestamp: time.Now(),
+	}))
+	assert.Equal(t, tradewind.OrderStatusFilled, resting.Status)
+	assert.InDelta(t, 50000.0, resting.Notional, 1e-9)
+	assert.InDelta(t, 10.0, resting.Fee, 1e-9) // 50000 * 0.0002
+}
+
 func TestPaperMatchingEngine_ApplyFunding_InvalidMarkPrice(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -534,7 +878,7 @@ func TestPaperMatchingEngine_PrecisionRulesAndOrderValidation(t *testing.T) {
 		StepSize:    0.01,
 		MinNotional: 10.0,
 	}
-	engine.SetPrecisionRules(rule)
+	require.NoError(t, engine.SetPrecisionRules(rule))
 
 	// Order with invalid min notional requirement (price 5.0 * quantity 1.0 = 5.0 < minNotional 10.0)
 	order := &tradewind.Order{

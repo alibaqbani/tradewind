@@ -2,6 +2,7 @@ package tradewind
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"sync"
 	"time"
@@ -112,13 +113,54 @@ type LiquidationStatus struct {
 // EngineOption is a functional option passed to NewMarginEngine, for example WithMarginTiers to replace the default tiers or WithClearancePenaltyRate to change the liquidation penalty.
 type EngineOption func(*MarginEngine)
 
-// WithMarginTiers replaces the engine's tiers when NewMarginEngine applies the option, and silently keeps the current tiers when the slice is empty.
+// WithMarginTiers replaces the engine's tiers when NewMarginEngine applies the option, and silently keeps the current tiers when the slice is empty or fails validation.
 func WithMarginTiers(tiers []MarginTier) EngineOption {
 	return func(e *MarginEngine) {
-		if len(tiers) > 0 {
+		if len(tiers) > 0 && validateTiers(tiers) == nil {
 			e.tiers = tiers
 		}
 	}
+}
+
+// validateTiers checks a tier table: MinNotional non-negative and strictly increasing, bands contiguous (each Min equals the previous Max), MaxNotional unbounded (0 or MaxFloat64) only on the last tier and otherwise greater than MinNotional, and positive MaintenanceMarginRate and MaxLeverage on every tier.
+// The first Min need not be 0 and the last tier need not be unbounded; Tier falls back to the last tier for notionals above every band.
+func validateTiers(tiers []MarginTier) error {
+	if len(tiers) == 0 {
+		return ErrInvalidTiers
+	}
+	for i, tier := range tiers {
+		if tier.MinNotional < 0 {
+			return fmt.Errorf("%w: tier %d has a negative MinNotional", ErrInvalidTiers, tier.Tier)
+		}
+		if tier.MaintenanceMarginRate <= 0 {
+			return fmt.Errorf("%w: tier %d has a non-positive MaintenanceMarginRate", ErrInvalidTiers, tier.Tier)
+		}
+		if tier.MaxLeverage <= 0 {
+			return fmt.Errorf("%w: tier %d has a non-positive MaxLeverage", ErrInvalidTiers, tier.Tier)
+		}
+		unbounded := tier.MaxNotional <= 0 || tier.MaxNotional == math.MaxFloat64
+		if unbounded && i != len(tiers)-1 {
+			return fmt.Errorf("%w: only the last tier may be unbounded", ErrInvalidTiers)
+		}
+		if !unbounded && tier.MaxNotional <= tier.MinNotional {
+			return fmt.Errorf("%w: tier %d has MaxNotional not above MinNotional", ErrInvalidTiers, tier.Tier)
+		}
+		if i > 0 {
+			prev := tiers[i-1]
+			if tier.MinNotional <= prev.MinNotional {
+				return fmt.Errorf("%w: MinNotional must strictly increase", ErrInvalidTiers)
+			}
+			prevMax := prev.MaxNotional
+			if prevMax <= 0 || prevMax == math.MaxFloat64 {
+				return fmt.Errorf("%w: only the last tier may be unbounded", ErrInvalidTiers)
+			}
+			if tier.MinNotional != prevMax {
+				return fmt.Errorf("%w: tier %d MinNotional does not continue the previous MaxNotional", ErrInvalidTiers, tier.Tier)
+			}
+		}
+	}
+
+	return nil
 }
 
 // WithClearancePenaltyRate replaces the engine's liquidation penalty rate when NewMarginEngine applies the option, and silently keeps the current rate for a negative value.
@@ -150,10 +192,10 @@ func NewMarginEngine(opts ...EngineOption) *MarginEngine {
 	return e
 }
 
-// SetTiers replaces the engine's tiers for later calculations, returning ErrInvalidTiers and changing nothing when the slice is empty.
+// SetTiers replaces the engine's tiers for later calculations, returning ErrInvalidTiers and changing nothing when the slice is empty or fails validation.
 func (e *MarginEngine) SetTiers(tiers []MarginTier) error {
-	if len(tiers) == 0 {
-		return ErrInvalidTiers
+	if err := validateTiers(tiers); err != nil {
+		return err
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -162,7 +204,7 @@ func (e *MarginEngine) SetTiers(tiers []MarginTier) error {
 	return nil
 }
 
-// Tier returns the tier whose notional band contains the absolute value of notional, falling back to a 0.5% / 125x tier when no tiers are set and to the last tier when notional exceeds every band;
+// Tier returns the tier whose notional band contains the absolute value of notional, falling back to a 0.5% / 125x tier when no tiers are set and to the last tier when notional exceeds every band (even when the last tier is bounded);
 // a MaxNotional of 0 or less means unbounded.
 func (e *MarginEngine) Tier(notional float64) MarginTier {
 	e.mu.RLock()

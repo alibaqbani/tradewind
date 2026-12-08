@@ -13,6 +13,8 @@ var (
 	ErrCrossedBook = errors.New("crossed order book anomaly detected")
 	// ErrInvalidDepth is returned when a nil depth is provided.
 	ErrInvalidDepth = errors.New("invalid depth: depth must not be nil")
+	// ErrNoPaperEngine is returned when an adapter method needs the paper engine and the adapter has none.
+	ErrNoPaperEngine = errors.New("no paper engine: adapter was not created with NewSimulatedAdapter")
 )
 
 // OrderBook maintains a thread-safe L2 order book with sorted bids and asks.
@@ -158,7 +160,7 @@ func (ob *OrderBook) WalkMarketOrder(side Side, qty float64) (vwap, filledQty, r
 		return totalCost / filled, filled, remaining, nil
 
 	default:
-		return 0, 0, qty, ErrInsufficientLiquidity
+		return 0, 0, qty, ErrInvalidSide
 	}
 }
 
