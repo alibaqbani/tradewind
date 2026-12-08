@@ -15,8 +15,11 @@ var (
 	ErrOrderFOKFailed     = errors.New("fok order cannot be fully filled")
 	ErrEngineClosed       = errors.New("paper matching engine is closed")
 
-	// ErrUnsupportedOrderType is returned by PlaceOrder and matchOrder for an order type the engine cannot match. v1 supports market, limit and post-only orders only.
-	ErrUnsupportedOrderType = errors.New("unsupported order type: v1 supports market, limit and post-only orders")
+	// ErrUnsupportedOrderType is returned by PlaceOrder and matchOrder for an order type the engine cannot match. v1 supports market, limit, post-only and stop orders only.
+	ErrUnsupportedOrderType = errors.New("unsupported order type: v1 supports market, limit, post-only and stop orders")
+
+	// ErrStopPriceRequired is returned by PlaceOrder and ExecuteOrderDirect for a stop order with no stop price set.
+	ErrStopPriceRequired = errors.New("stop order requires a stop price greater than zero")
 
 	// ErrReduceOnlyWrongSide is returned by PlaceOrder and ExecuteOrderDirect for a reduce-only order on the same side as
 	// the position: the position exists, but the order would add to it instead of reducing it.
@@ -337,6 +340,10 @@ func (pme *PaperMatchingEngine) ApplyDepth(depth *Depth) error {
 
 	pme.applyQueueDepthDeltas(symKey, prev, depth)
 
+	// Depth is the price-update path: a new best bid or ask may
+	// cross a resting stop price.
+	pme.triggerStopOrders(symKey)
+
 	return nil
 }
 
@@ -500,7 +507,13 @@ func (pme *PaperMatchingEngine) PlaceOrder(ctx context.Context, order *Order) (*
 		}
 	}
 
-	// 3. PostOnly Enforcement against current OrderBook state
+	// 3. Stop orders rest until the reference price crosses the stop
+	// price; they never enter the latency buffer before triggering.
+	if formattedOrder.Type == OrderTypeStop {
+		return pme.restStopOrder(formattedOrder)
+	}
+
+	// 4. PostOnly Enforcement against current OrderBook state
 	if formattedOrder.TimeInForce == TimeInForcePostOnly || formattedOrder.Type == OrderTypePostOnly {
 		ob := pme.getOrderBook(formattedOrder.Symbol)
 		if pme.wouldCrossOrderBook(formattedOrder, ob) {
@@ -520,6 +533,81 @@ func (pme *PaperMatchingEngine) PlaceOrder(ctx context.Context, order *Order) (*
 	return formattedOrder, nil
 }
 
+// restStopOrder stores a stop order as resting and unfilled, without
+// submitting it to the latency buffer: a stop must not match before
+// its trigger. A stop whose price the current book already crossed
+// triggers at once instead of resting. A stop with no stop price is
+// rejected with ErrStopPriceRequired.
+func (pme *PaperMatchingEngine) restStopOrder(order *Order) (*Order, error) {
+	if order.Price <= 0 {
+		order.Status = OrderStatusRejected
+		order.UpdatedAt = time.Now()
+
+		return order, ErrStopPriceRequired
+	}
+
+	order.Status = OrderStatusNew
+	order.UpdatedAt = time.Now()
+
+	pme.mu.Lock()
+	pme.orders[order.ID] = order
+	pme.mu.Unlock()
+
+	pme.triggerStopOrders(order.Symbol)
+
+	return order, nil
+}
+
+// triggerStopOrders executes resting stop orders for symbol whose stop
+// price the current best bid or ask has crossed: a buy stop triggers
+// when the ask reaches the stop price, a sell stop when the bid
+// reaches it. A triggered stop executes as a market order through
+// matchMarketOrder, keeping its STOP type; the fill event carries the
+// execution. Orders whose price has not crossed stay resting, and an
+// order already cancelled, filled or triggered is left alone.
+func (pme *PaperMatchingEngine) triggerStopOrders(symbol string) {
+	bestBid, bestAsk := pme.BestBidAsk(symbol)
+	if bestBid <= 0 && bestAsk <= 0 {
+		return
+	}
+
+	pme.mu.RLock()
+	candidates := make([]*Order, 0)
+	for _, ord := range pme.orders {
+		if ord.Type != OrderTypeStop || ord.Status != OrderStatusNew {
+			continue
+		}
+		if normalizeSymbol(ord.Symbol) != normalizeSymbol(symbol) {
+			continue
+		}
+		candidates = append(candidates, ord)
+	}
+	pme.mu.RUnlock()
+
+	for _, ord := range candidates {
+		triggered := false
+		if ord.Side == SideBuy && bestAsk > 0 && bestAsk >= ord.Price {
+			triggered = true
+		}
+		if ord.Side == SideSell && bestBid > 0 && bestBid <= ord.Price {
+			triggered = true
+		}
+		if !triggered {
+			continue
+		}
+
+		pme.mu.Lock()
+		current, ok := pme.orders[ord.ID]
+		stillResting := ok && current.Status == OrderStatusNew && current.Type == OrderTypeStop
+		pme.mu.Unlock()
+		if !stillResting {
+			continue
+		}
+
+		_, _ = pme.matchMarketOrder(pme.ctx, current, pme.getDepth(current.Symbol), pme.getOrderBook(current.Symbol))
+	}
+}
+
 // CancelOrder submits cancellation request to LatencyBuffer and removes from QueueTracker.
 // Lock hierarchy: LatencyBuffer -> OrderBook -> QueueTracker
 func (pme *PaperMatchingEngine) CancelOrder(ctx context.Context, orderID string) error {
@@ -530,6 +618,20 @@ func (pme *PaperMatchingEngine) CancelOrder(ctx context.Context, orderID string)
 		return ErrEngineClosed
 	}
 	pme.mu.RUnlock()
+
+	// Resting stop orders never entered the latency buffer, so a
+	// buffer cancel would fail with ErrOrderNotFound: cancel them
+	// directly in the orders map instead.
+	pme.mu.Lock()
+	if ord, ok := pme.orders[orderID]; ok && ord.Type == OrderTypeStop && ord.Status == OrderStatusNew {
+		ord.Status = OrderStatusCancelled
+		ord.UpdatedAt = time.Now()
+		pme.mu.Unlock()
+		pme.queueTracker.CancelOrder(orderID)
+
+		return nil
+	}
+	pme.mu.Unlock()
 
 	// 1. LatencyBuffer cancel
 	err := pme.latencyBuffer.CancelOrder(ctx, orderID)
@@ -584,6 +686,12 @@ func (pme *PaperMatchingEngine) ExecuteOrderDirect(ctx context.Context, order *O
 		}
 	}
 
+	// A stop order rests even on the direct path: it executes only
+	// when a depth update crosses its stop price.
+	if formattedOrder.Type == OrderTypeStop {
+		return pme.restStopOrder(formattedOrder)
+	}
+
 	return pme.matchOrder(ctx, formattedOrder)
 }
 
@@ -604,10 +712,10 @@ func (pme *PaperMatchingEngine) processOutboundOrders() {
 }
 
 // validateOrderType rejects order types the engine cannot match.
-// v1 supports market, limit and post-only orders only.
+// v1 supports market, limit, post-only and stop orders only.
 func validateOrderType(orderType OrderType) error {
 	switch orderType {
-	case OrderTypeMarket, OrderTypeLimit, OrderTypePostOnly:
+	case OrderTypeMarket, OrderTypeLimit, OrderTypePostOnly, OrderTypeStop:
 		return nil
 	default:
 		return fmt.Errorf("%w: %q", ErrUnsupportedOrderType, orderType)

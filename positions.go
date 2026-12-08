@@ -17,6 +17,11 @@ type PositionWatcher interface {
 	OnPriceUpdate(ctx context.Context, p *Position, price float64)
 }
 
+// DefaultPriceSanityBand is the entry-price sanity band OpenPosition
+// applies when no band was set with WithPriceSanityBand: an entry
+// price more than 10% from the context market price is rejected.
+const DefaultPriceSanityBand = 0.10
+
 // Positions is safe for concurrent use; the zero value is not usable, use NewPositions.
 type Positions struct {
 	store         PositionStore
@@ -25,6 +30,14 @@ type Positions struct {
 	settingsStore SettingsStore
 	feeProvider   FeeProvider
 	watchers      []PositionWatcher
+	logger        Logger
+
+	// allowStopWidening lifts the non-widening rule in
+	// UpdateStopLoss; the bracket-sanity check still applies.
+	allowStopWidening bool
+	// priceSanityBand is the entry-price sanity band as a fraction
+	// of the context price; 0 means DefaultPriceSanityBand.
+	priceSanityBand float64
 
 	latestPrices map[string]float64
 	priceMu      sync.RWMutex
@@ -60,12 +73,12 @@ func (m *Positions) ensureStore() PositionStore {
 // journaler may both be nil: with a nil bus no position events
 // are published, and with a nil journaler nothing is journaled.
 // Positions are always tracked in memory regardless.
-func NewPositions(store PositionStore, bus Bus, journaler Journaler) *Positions {
+func NewPositions(store PositionStore, bus Bus, journaler Journaler, opts ...PositionsOption) *Positions {
 	if store == nil || isNilStore(store) {
 		store = NewMemPositionStore()
 	}
 
-	return &Positions{
+	m := &Positions{
 		store:              store,
 		bus:                bus,
 		journaler:          journaler,
@@ -74,6 +87,63 @@ func NewPositions(store PositionStore, bus Bus, journaler Journaler) *Positions 
 		lastPriceBroadcast: make(map[string]time.Time),
 		rules:              make(map[string]MarketRules),
 	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(m)
+		}
+	}
+
+	return m
+}
+
+// PositionsOption is a functional option passed to NewPositions; a nil option is ignored.
+type PositionsOption func(*Positions)
+
+// WithPositionsLogger supplies the logger this manager writes to;
+// without one it writes to the process-global logger installed with
+// SetLogger, and with neither set it is silent.
+func WithPositionsLogger(l Logger) PositionsOption {
+	return func(m *Positions) {
+		if l != nil {
+			m.logger = l
+		}
+	}
+}
+
+// WithAllowStopWidening lifts the non-widening rule in UpdateStopLoss:
+// a widened stop is accepted, so a host may give a trade room. The
+// default is false (widening is rejected); the bracket-sanity check
+// still applies either way, so a widened stop must stay on the
+// correct side of entry.
+func WithAllowStopWidening(allow bool) PositionsOption {
+	return func(m *Positions) {
+		m.allowStopWidening = allow
+	}
+}
+
+// WithPriceSanityBand sets the entry-price sanity band OpenPosition
+// applies, as a fraction of the context market price: 0.20 allows a
+// 20% deviation. A negative band is ignored and keeps the current
+// band, and 0 keeps the default; the default is
+// DefaultPriceSanityBand (10%). Set a large band to allow volatile
+// opens instead of disabling the check.
+func WithPriceSanityBand(band float64) PositionsOption {
+	return func(m *Positions) {
+		if band >= 0 {
+			m.priceSanityBand = band
+		}
+	}
+}
+
+// effectivePriceSanityBand returns the band OpenPosition applies: the
+// band set with WithPriceSanityBand, or DefaultPriceSanityBand when
+// none was set.
+func (m *Positions) effectivePriceSanityBand() float64 {
+	if m == nil || m.priceSanityBand == 0 {
+		return DefaultPriceSanityBand
+	}
+
+	return m.priceSanityBand
 }
 
 // SetPrecisionRules stores rule under its normalised symbol, replacing any rule already held for that symbol; positions opened afterwards are clamped and validated against it.
@@ -154,11 +224,11 @@ func (m *Positions) AddWatcher(w PositionWatcher) {
 	m.watchers = append(m.watchers, w)
 }
 
-func validatePriceSanity(contextPrice, entryPrice float64) error {
+func validatePriceSanity(contextPrice, entryPrice, band float64) error {
 	if contextPrice > 0 && entryPrice > 0 {
-		if math.Abs(entryPrice-contextPrice)/contextPrice > 0.10 {
-			return fmt.Errorf("%w: entry price %.4f deviates >10%% from context market price %.4f",
-				ErrPriceDeviation, entryPrice, contextPrice)
+		if math.Abs(entryPrice-contextPrice)/contextPrice > band {
+			return fmt.Errorf("%w: entry price %.4f deviates >%.0f%% from context market price %.4f",
+				ErrPriceDeviation, entryPrice, band*100, contextPrice)
 		}
 	}
 
@@ -260,7 +330,7 @@ func (m *Positions) OpenPosition(ctx context.Context, params OpenPositionParams)
 		return nil, ErrQuantityPositive
 	}
 
-	if err := validatePriceSanity(params.ContextPrice, entryPrice); err != nil {
+	if err := validatePriceSanity(params.ContextPrice, entryPrice, m.effectivePriceSanityBand()); err != nil {
 		return nil, err
 	}
 
@@ -276,10 +346,10 @@ func (m *Positions) OpenPosition(ctx context.Context, params OpenPositionParams)
 
 	if m.bus != nil {
 		if err := m.bus.PublishPositionEvent(ctx, p, EventTypeOpened); err != nil {
-			LogError(ctx, "Failed to publish POSITION_OPENED", "error", err, "id", p.ID)
+			logErrorTo(m.logger, ctx, "Failed to publish POSITION_OPENED", "error", err, "id", p.ID)
 		}
 	}
-	LogActivity(ctx, "EXECUTION", "INFO", fmt.Sprintf("Opened %s position for %s at %.4f", p.Side, p.Symbol, p.EntryPrice), p.Symbol, map[string]any{"notional": p.Notional, "quantity": p.Quantity})
+	logActivityTo(m.logger, ctx, "EXECUTION", "INFO", fmt.Sprintf("Opened %s position for %s at %.4f", p.Side, p.Symbol, p.EntryPrice), p.Symbol, map[string]any{"notional": p.Notional, "quantity": p.Quantity})
 
 	return p, nil
 }
@@ -415,10 +485,10 @@ func (m *Positions) ClosePosition(ctx context.Context, userID, id string, price 
 	// Publish Event AFTER successful transaction
 	if m.bus != nil {
 		if err := m.bus.PublishPositionEvent(ctx, p, EventTypeClosed); err != nil {
-			LogError(ctx, "Failed to publish POSITION_CLOSED", "error", err, "id", p.ID)
+			logErrorTo(m.logger, ctx, "Failed to publish POSITION_CLOSED", "error", err, "id", p.ID)
 		}
 	}
-	LogActivity(ctx, "EXECUTION", "INFO", fmt.Sprintf("Closed %s position for %s (Reason: %s)", p.Side, p.Symbol, reason), p.Symbol, map[string]any{"realized_pnl": p.RealizedPnL, "close_price": p.CurrentPrice})
+	logActivityTo(m.logger, ctx, "EXECUTION", "INFO", fmt.Sprintf("Closed %s position for %s (Reason: %s)", p.Side, p.Symbol, reason), p.Symbol, map[string]any{"realized_pnl": p.RealizedPnL, "close_price": p.CurrentPrice})
 
 	return p, nil
 }
@@ -551,7 +621,7 @@ func (m *Positions) UpdatePrice(ctx context.Context, symbol string, price float6
 
 		if shouldBroadcast && m.bus != nil {
 			if err := m.bus.PublishPositionEvent(ctx, p, EventTypeUpdated); err != nil {
-				LogError(ctx, "Failed to publish POSITION_UPDATED on price update", "error", err, "id", p.ID)
+				logErrorTo(m.logger, ctx, "Failed to publish POSITION_UPDATED on price update", "error", err, "id", p.ID)
 			}
 		}
 	}
@@ -622,8 +692,8 @@ func (m *Positions) ListPositionsClosedSince(ctx context.Context, userID string,
 	return list, nil
 }
 
-func validateStopLossMonotonicity(p *Position, newStop float64) error {
-	if p.StopLoss <= 0 {
+func (m *Positions) validateStopLossMonotonicity(p *Position, newStop float64) error {
+	if p.StopLoss <= 0 || m.allowStopWidening {
 		return nil
 	}
 
@@ -638,7 +708,8 @@ func validateStopLossMonotonicity(p *Position, newStop float64) error {
 	return nil
 }
 
-// UpdateStopLoss updates position's stop loss ensuring non-widening risk monotonicity.
+// UpdateStopLoss updates position's stop loss ensuring non-widening risk monotonicity, unless the manager was built with
+// WithAllowStopWidening: widening is then accepted, so a host may give a trade room.
 // The new stop must also sit on the correct side of entry, except for
 // the enforcer's breakeven and trailing stops, which sit on the far
 // side by design.
@@ -658,7 +729,7 @@ func (m *Positions) UpdateStopLoss(ctx context.Context, userID, id string, newSt
 		return nil, fmt.Errorf("%w: %s", ErrPositionClosed, id)
 	}
 
-	if err := validateStopLossMonotonicity(p, newStop); err != nil {
+	if err := m.validateStopLossMonotonicity(p, newStop); err != nil {
 		return nil, err
 	}
 
@@ -694,7 +765,7 @@ func (m *Positions) UpdateStopLoss(ctx context.Context, userID, id string, newSt
 
 	if m.bus != nil {
 		if err := m.bus.PublishPositionEvent(ctx, p, EventTypeUpdated); err != nil {
-			LogError(ctx, "Failed to publish POSITION_UPDATED on stop loss update", "error", err, "id", p.ID)
+			logErrorTo(m.logger, ctx, "Failed to publish POSITION_UPDATED on stop loss update", "error", err, "id", p.ID)
 		}
 	}
 
@@ -784,7 +855,7 @@ func (m *Positions) publishPositionUpdated(ctx context.Context, p *Position, log
 		return
 	}
 	if err := m.bus.PublishPositionEvent(ctx, p, EventTypeUpdated); err != nil {
-		LogError(ctx, logMsg, "error", err, "id", p.ID)
+		logErrorTo(m.logger, ctx, logMsg, "error", err, "id", p.ID)
 	}
 }
 
@@ -827,7 +898,7 @@ func (m *Positions) ClosePartialPosition(ctx context.Context, userID, id string,
 	// The closed leg is a closed position in its own right, so it gets a CLOSED event alongside the remainder's UPDATED event.
 	if m.bus != nil {
 		if err := m.bus.PublishPositionEvent(ctx, &partialPos, EventTypeClosed); err != nil {
-			LogError(ctx, "Failed to publish POSITION_CLOSED on partial close", "error", err, "id", partialPos.ID)
+			logErrorTo(m.logger, ctx, "Failed to publish POSITION_CLOSED on partial close", "error", err, "id", partialPos.ID)
 		}
 	}
 
@@ -861,7 +932,7 @@ func (m *Positions) UpdatePosition(ctx context.Context, p *Position) error {
 
 	if m.bus != nil {
 		if err := m.bus.PublishPositionEvent(ctx, p, EventTypeUpdated); err != nil {
-			LogError(ctx, "Failed to publish POSITION_UPDATED", "error", err, "id", p.ID)
+			logErrorTo(m.logger, ctx, "Failed to publish POSITION_UPDATED", "error", err, "id", p.ID)
 		}
 	}
 

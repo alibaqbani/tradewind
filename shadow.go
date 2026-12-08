@@ -27,13 +27,35 @@ type ShadowRecoveryEngine struct {
 	shadowRecoveryVerifiedFlag bool
 	riskStatus                 string
 	shadowWinStreakCount       int
+	logger                     Logger
 }
 
 // NewShadowRecoveryEngine returns an engine starting in normal risk status with a throttling ratio of 1.0, meaning no size reduction.
-func NewShadowRecoveryEngine() *ShadowRecoveryEngine {
-	return &ShadowRecoveryEngine{
+func NewShadowRecoveryEngine(opts ...ShadowRecoveryOption) *ShadowRecoveryEngine {
+	e := &ShadowRecoveryEngine{
 		riskThrottlingScaleRatio: 1.0,
 		riskStatus:               RiskStatusNormal,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(e)
+		}
+	}
+
+	return e
+}
+
+// ShadowRecoveryOption is a functional option passed to NewShadowRecoveryEngine; a nil option is ignored.
+type ShadowRecoveryOption func(*ShadowRecoveryEngine)
+
+// WithShadowLogger supplies the logger the engine writes to; without
+// one it writes to the process-global logger installed with SetLogger,
+// and with neither set it is silent. A nil logger is ignored.
+func WithShadowLogger(l Logger) ShadowRecoveryOption {
+	return func(e *ShadowRecoveryEngine) {
+		if l != nil {
+			e.logger = l
+		}
 	}
 }
 
@@ -111,7 +133,7 @@ func (e *ShadowRecoveryEngine) RecordShadowOutcome(ctx context.Context, pnl floa
 		e.lossStreakConsecutiveCount = 0
 		e.riskThrottlingScaleRatio = 1.0
 
-		LogActivity(ctx, "RISK", "INFO", "Paper-Recovery Validation Engine verified 2 consecutive paper wins: Trading resumed", "", nil)
+		logActivityTo(e.logger, ctx, "RISK", "INFO", "Paper-Recovery Validation Engine verified 2 consecutive paper wins: Trading resumed", "", nil)
 	}
 
 	return e.shadowRecoveryVerifiedFlag, nil

@@ -26,6 +26,7 @@ type Risk struct {
 	settingsStore *cachedSettingsStore
 	publisher     EventPublisher
 	sizer         Sizer
+	logger        Logger
 
 	killSwitch *KillSwitch
 
@@ -65,7 +66,11 @@ func (m *Risk) ensureStore() PositionStore {
 	return m.positionStore
 }
 
-// RiskOption is a functional option passed to NewRisk; WithSizer is the only one, supplying a custom Sizer, and without it the risk manager uses DefaultSizer.
+// RiskOption is a functional option passed to NewRisk; WithSizer
+// supplies a custom Sizer, and WithRiskLogger supplies the logger the
+// risk manager and the kill switch, circuit breaker, throttler and
+// shadow engine it owns write to. Without a logger the manager uses
+// DefaultSizer and the process-global logger.
 type RiskOption func(*Risk)
 
 // WithSizer supplies the Sizer the risk manager uses for position
@@ -75,6 +80,33 @@ func WithSizer(sizer Sizer) RiskOption {
 	return func(r *Risk) {
 		if sizer != nil {
 			r.sizer = sizer
+		}
+	}
+}
+
+// WithRiskLogger supplies the logger the risk manager writes to, and
+// propagates it to the kill switch, circuit breaker, throttler and
+// shadow engine NewRisk builds, so one logger covers the whole risk
+// stack. Without one the manager writes to the process-global logger
+// installed with SetLogger, and with neither set it is silent. A nil
+// logger is ignored.
+func WithRiskLogger(l Logger) RiskOption {
+	return func(r *Risk) {
+		if l == nil {
+			return
+		}
+		r.logger = l
+		if r.killSwitch != nil {
+			r.killSwitch.logger = l
+		}
+		if r.circuitBreaker != nil {
+			r.circuitBreaker.logger = l
+		}
+		if r.throttler != nil {
+			r.throttler.logger = l
+		}
+		if r.shadowEngine != nil {
+			r.shadowEngine.logger = l
 		}
 	}
 }
@@ -208,7 +240,7 @@ func (m *Risk) OpenPositions(ctx context.Context, exchange, symbol string) ([]*P
 	store := m.ensureStore()
 	positions, err := store.ListOpenBySymbol(ctx, "", symbol)
 	if err != nil {
-		LogError(ctx, "Failed to check for open positions by symbol", "symbol", symbol, "error", err)
+		logErrorTo(m.logger, ctx, "Failed to check for open positions by symbol", "symbol", symbol, "error", err)
 
 		return nil, fmt.Errorf("list open positions by symbol %s: %w", symbol, err)
 	}
@@ -273,7 +305,7 @@ func (m *Risk) HandleSettingsUpdate(ctx context.Context, set *Settings) {
 	if set == nil {
 		return
 	}
-	LogInfo(ctx, "️ Risk Manager: Updating cached settings", "userID", set.UserID)
+	logInfoTo(m.logger, ctx, "️ Risk Manager: Updating cached settings", "userID", set.UserID)
 	m.settingsStore.Update(set)
 }
 
@@ -289,7 +321,7 @@ func (m *Risk) CheckKillSwitch(ctx context.Context, userID string) (halted bool,
 
 	userSettings, err := m.getSettings(ctx, userID)
 	if err != nil {
-		LogError(ctx, "Failed to fetch user settings", "user", userID, "error", err)
+		logErrorTo(m.logger, ctx, "Failed to fetch user settings", "user", userID, "error", err)
 	}
 
 	if userSettings == nil {
@@ -349,7 +381,7 @@ func (m *Risk) performBreakerCheck(ctx context.Context, userID string, state *us
 	m.mu.Unlock()
 
 	if tripped {
-		LogActivity(ctx, "RISK", "WARN", fmt.Sprintf("Circuit breaker trip evaluated: %s", reason), "", nil)
+		logActivityTo(m.logger, ctx, "RISK", "WARN", fmt.Sprintf("Circuit breaker trip evaluated: %s", reason), "", nil)
 	}
 
 	return tripped, reason, nil
@@ -363,7 +395,7 @@ func (m *Risk) performThrottleCheck(ctx context.Context, userID string, state *u
 	if time.Since(lastCheck) > 5*time.Second {
 		multiplier, throttleHalted, until, throttleReason, err := m.throttler.CalculateThrottles(ctx, userID, s)
 		if err != nil {
-			LogError(ctx, "Failed to calculate throttles", "user", userID, "error", err)
+			logErrorTo(m.logger, ctx, "Failed to calculate throttles", "user", userID, "error", err)
 		} else {
 			m.mu.Lock()
 			state.sizeMultiplier = multiplier
@@ -404,7 +436,7 @@ func (m *Risk) CanTrade(ctx context.Context, userID string, size float64) (allow
 	// Fetch settings outside the lock
 	userSettings, err := m.getSettings(ctx, userID)
 	if err != nil {
-		LogError(ctx, "Failed to fetch user settings for trade check", "user", userID, "error", err)
+		logErrorTo(m.logger, ctx, "Failed to fetch user settings for trade check", "user", userID, "error", err)
 	}
 
 	if userSettings == nil {
@@ -451,14 +483,14 @@ func (m *Risk) CanTradeSetup(ctx context.Context, setup *Setup, size float64) (a
 
 	halted, reason, err := m.CheckKillSwitch(ctx, setup.UserID)
 	if err != nil || halted {
-		LogActivity(ctx, "RISK", "WARN", fmt.Sprintf("Candidate setup for %s blocked by kill switch: %s", setup.Symbol, reason), setup.Symbol, nil)
+		logActivityTo(m.logger, ctx, "RISK", "WARN", fmt.Sprintf("Candidate setup for %s blocked by kill switch: %s", setup.Symbol, reason), setup.Symbol, nil)
 
 		return false, reason, err
 	}
 
 	userSettings, err := m.getSettings(ctx, setup.UserID)
 	if err != nil {
-		LogError(ctx, "Failed to fetch user settings for trade setup check", "user", setup.UserID, "error", err)
+		logErrorTo(m.logger, ctx, "Failed to fetch user settings for trade setup check", "user", setup.UserID, "error", err)
 	}
 	if userSettings == nil {
 		userSettings = NewDefaultSettings(setup.UserID)
@@ -466,9 +498,9 @@ func (m *Risk) CanTradeSetup(ctx context.Context, setup *Setup, size float64) (a
 
 	allowed, reason, err = m.validateSetupRiskLimits(ctx, setup, size, userSettings)
 	if !allowed {
-		LogActivity(ctx, "RISK", "WARN", fmt.Sprintf("Risk limits rejected candidate for %s: %s", setup.Symbol, reason), setup.Symbol, nil)
+		logActivityTo(m.logger, ctx, "RISK", "WARN", fmt.Sprintf("Risk limits rejected candidate for %s: %s", setup.Symbol, reason), setup.Symbol, nil)
 	} else {
-		LogActivity(ctx, "RISK", "INFO", fmt.Sprintf("Risk limits cleared candidate setup for %s", setup.Symbol), setup.Symbol, nil)
+		logActivityTo(m.logger, ctx, "RISK", "INFO", fmt.Sprintf("Risk limits cleared candidate setup for %s", setup.Symbol), setup.Symbol, nil)
 	}
 
 	return allowed, reason, err
@@ -850,7 +882,7 @@ func (m *Risk) SizeFor(ctx context.Context, setup *Setup, conviction float64) (f
 
 	userSettings, err := m.getSettings(ctx, setup.UserID)
 	if err != nil {
-		LogError(ctx, "Failed to fetch user settings for size calculation", "user", setup.UserID, "error", err)
+		logErrorTo(m.logger, ctx, "Failed to fetch user settings for size calculation", "user", setup.UserID, "error", err)
 	}
 
 	if userSettings == nil {

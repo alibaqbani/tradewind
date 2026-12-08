@@ -21,6 +21,7 @@ type KillSwitch struct {
 	consecutiveErrors int
 
 	publisher EventPublisher
+	logger    Logger
 }
 
 // KillSwitchOption configures a KillSwitch; a nil option is ignored.
@@ -40,6 +41,18 @@ func WithErrorThreshold(n int) KillSwitchOption {
 	return func(ks *KillSwitch) {
 		if n > 0 {
 			ks.errorThreshold = n
+		}
+	}
+}
+
+// WithKillSwitchLogger supplies the logger the kill switch writes to;
+// without one it writes to the process-global logger installed with
+// SetLogger, and with neither set it is silent. A nil logger is
+// ignored.
+func WithKillSwitchLogger(l Logger) KillSwitchOption {
+	return func(ks *KillSwitch) {
+		if l != nil {
+			ks.logger = l
 		}
 	}
 }
@@ -134,8 +147,8 @@ func (ks *KillSwitch) Resume(ctx context.Context) {
 	ks.haltReason = ""
 	ks.haltType = ""
 	ks.consecutiveErrors = 0
-	LogInfo(ctx, "Trading RESUMED")
-	LogActivity(ctx, "RISK", "INFO", "Trading operations resumed and clear", "", nil)
+	logInfoTo(ks.logger, ctx, "Trading RESUMED")
+	logActivityTo(ks.logger, ctx, "RISK", "INFO", "Trading operations resumed and clear", "", nil)
 	ks.broadcastStatus(ctx)
 }
 
@@ -146,8 +159,8 @@ func (ks *KillSwitch) halt(ctx context.Context, reason, haltType string) {
 	ks.halted = true
 	ks.haltReason = reason
 	ks.haltType = haltType
-	LogWarn(ctx, "Trading HALTED", "reason", reason, "type", haltType)
-	LogActivity(ctx, "RISK", "WARN", fmt.Sprintf("Kill switch activated: %s", reason), "", map[string]any{"halt_type": haltType})
+	logWarnTo(ks.logger, ctx, "Trading HALTED", "reason", reason, "type", haltType)
+	logActivityTo(ks.logger, ctx, "RISK", "WARN", fmt.Sprintf("Kill switch activated: %s", reason), "", map[string]any{"halt_type": haltType})
 	ks.broadcastStatus(ctx)
 }
 
@@ -162,6 +175,6 @@ func (ks *KillSwitch) broadcastStatus(ctx context.Context) {
 		Time:     time.Now().UTC(),
 	}
 	if err := ks.publisher.PublishSystemStatus(ctx, event); err != nil {
-		LogError(ctx, "Failed to broadcast system status", "error", err)
+		logErrorTo(ks.logger, ctx, "Failed to broadcast system status", "error", err)
 	}
 }
