@@ -2,11 +2,13 @@ package tradewind
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -655,6 +657,85 @@ func TestCircuitBreaker_Check_ZeroValueSemantics(t *testing.T) {
 	tripped, _, _, err = cb3.Check(ctx, userID, 10000, 1.0, 0)
 	require.NoError(t, err)
 	assert.False(t, tripped)
+}
+
+func TestCircuitBreaker_ConsecutiveLossAndBoundaries(t *testing.T) {
+	ctx := context.Background()
+	baseTime := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+
+	newMockBreaker := func(userID string, positions []*Position, storeErr error) (*CircuitBreaker, *MockStore) {
+		store := new(MockStore)
+		store.On("ListPositionsClosedSince", mock.Anything, userID, mock.Anything).Return(positions, storeErr)
+		return NewCircuitBreaker(store, nil), store
+	}
+
+	t.Run("consecutiveLossLimit of 1 trips on a single loss", func(t *testing.T) {
+		cb, store := newMockBreaker("u1", []*Position{
+			{ID: "loss1", UserID: "u1", Status: PositionStatusClosed, RealizedPnL: -1.0, UpdatedAt: baseTime},
+		}, nil)
+
+		tripped, reason, haltType, err := cb.Check(ctx, "u1", 10000, 1.0, 1)
+		require.NoError(t, err)
+		assert.True(t, tripped)
+		assert.Contains(t, reason, "Consecutive loss limit reached")
+		assert.Equal(t, HaltTypeCircuitBreaker, haltType)
+		store.AssertExpectations(t)
+	})
+
+	t.Run("win after earlier losses resets consecutive loss streak", func(t *testing.T) {
+		// Oldest-first, the reverse of the newest-first order the breaker needs.
+		cb, store := newMockBreaker("u2", []*Position{
+			{ID: "l1", UserID: "u2", Status: PositionStatusClosed, RealizedPnL: -10.0, UpdatedAt: baseTime.Add(1 * time.Minute)},
+			{ID: "l2", UserID: "u2", Status: PositionStatusClosed, RealizedPnL: -10.0, UpdatedAt: baseTime.Add(2 * time.Minute)},
+			{ID: "w1", UserID: "u2", Status: PositionStatusClosed, RealizedPnL: 5.0, UpdatedAt: baseTime.Add(3 * time.Minute)},
+			{ID: "l3", UserID: "u2", Status: PositionStatusClosed, RealizedPnL: -10.0, UpdatedAt: baseTime.Add(4 * time.Minute)},
+		}, nil)
+
+		tripped, reason, haltType, err := cb.Check(ctx, "u2", 10000, 1.0, 2)
+		require.NoError(t, err)
+		assert.False(t, tripped)
+		assert.Empty(t, reason)
+		assert.Empty(t, haltType)
+		store.AssertExpectations(t)
+	})
+
+	t.Run("sub-dollar epsilon boundaries are ignored for daily and consecutive checks", func(t *testing.T) {
+		// Exact -0.0001 must not trip daily limit=0 or count as a consecutive loss.
+		cb, store := newMockBreaker("u3", []*Position{
+			{ID: "eps-loss", UserID: "u3", Status: PositionStatusClosed, RealizedPnL: -1e-4, UpdatedAt: baseTime},
+		}, nil)
+
+		tripped, _, _, err := cb.Check(ctx, "u3", 10000, 0, 1)
+		require.NoError(t, err)
+		assert.False(t, tripped)
+		store.AssertExpectations(t)
+
+		// Exact +0.0001 win does not reset an existing consecutive loss streak.
+		cb2, store2 := newMockBreaker("u3b", []*Position{
+			{ID: "l1", UserID: "u3b", Status: PositionStatusClosed, RealizedPnL: -5.0, UpdatedAt: baseTime.Add(1 * time.Minute)},
+			{ID: "eps-win", UserID: "u3b", Status: PositionStatusClosed, RealizedPnL: 1e-4, UpdatedAt: baseTime.Add(2 * time.Minute)},
+			{ID: "l2", UserID: "u3b", Status: PositionStatusClosed, RealizedPnL: -5.0, UpdatedAt: baseTime.Add(3 * time.Minute)},
+		}, nil)
+
+		tripped, reason, haltType, err := cb2.Check(ctx, "u3b", 10000, 1.0, 2)
+		require.NoError(t, err)
+		assert.True(t, tripped)
+		assert.Contains(t, reason, "Consecutive loss limit reached")
+		assert.Equal(t, HaltTypeCircuitBreaker, haltType)
+		store2.AssertExpectations(t)
+	})
+
+	t.Run("store error returns tripped false and wraps error", func(t *testing.T) {
+		storeErr := errors.New("store unavailable")
+		cb, store := newMockBreaker("u4", nil, storeErr)
+
+		tripped, reason, haltType, err := cb.Check(ctx, "u4", 10000, 0.05, 2)
+		require.ErrorIs(t, err, storeErr)
+		assert.False(t, tripped)
+		assert.Empty(t, reason)
+		assert.Empty(t, haltType)
+		store.AssertExpectations(t)
+	})
 }
 
 func TestRisk_ResetUserState(t *testing.T) {
